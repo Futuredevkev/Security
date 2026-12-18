@@ -1,0 +1,351 @@
+"""Lifecycle adapter for the Frigate dispatcher and persistent workers."""
+
+import json
+import logging
+import queue
+import shutil
+import threading
+import time
+from collections.abc import Callable, Mapping
+from functools import partial
+from typing import Any
+
+import requests
+
+from frigate.comms.base_communicator import Communicator
+from frigate.const import CLIPS_DIR, CONFIG_DIR, RECORD_DIR
+
+from .channels import (
+    AlertChannel,
+    DeterrenceActuator,
+    DryRunProvider,
+    EmailSmtpChannel,
+    SipAsteriskProvider,
+    TelegramChannel,
+    VlmVerifier,
+    WebhookChannel,
+    message,
+    snapshot,
+)
+from .config import Rule, SecurityAlertsConfig
+from .policy import CameraHealthWatchdog, Clock, SecurityPolicyEngine
+from .store import IncidentRepository, Record
+
+logger = logging.getLogger(__name__)
+
+
+class SecurityService(Communicator):
+    def __init__(
+        self,
+        config: SecurityAlertsConfig,
+        metrics: Mapping[str, Any],
+        cameras: Mapping[str, Any],
+        broker: Any = None,
+        path: str = f"{CONFIG_DIR}/security-alerts.db",
+        clock: Clock = time.time,
+    ) -> None:
+        self.config = config
+        self.metrics = metrics
+        self.cameras = cameras
+        self.broker = broker
+        self.clock = clock
+        self.repo = IncidentRepository(path, config, clock)
+        self.policy = SecurityPolicyEngine(config, clock)
+        self.watch = CameraHealthWatchdog(config.offline_threshold_seconds, clock)
+        self.watch.failed.update(self.repo.load("outages", []))
+        self.verifier = VlmVerifier(config)
+        self.verification: threading.Thread | None = None
+        self.inbox: queue.Queue[tuple[str, Any]] = queue.Queue(4096)
+        self.stop_event = threading.Event()
+        self.threads: list[threading.Thread] = []
+        self.telegram = TelegramChannel(config)
+        self.preview = DryRunProvider(config)
+        self.channels: dict[str, AlertChannel] = {
+            "preview": self.preview,
+            "telegram": self.telegram,
+            "clip": self.telegram,
+            "email": EmailSmtpChannel(config),
+            "voice": SipAsteriskProvider(config),
+            "webhook": WebhookChannel(config),
+            "on": DeterrenceActuator(config),
+            "off": DeterrenceActuator(config),
+        }
+
+    def subscribe(self, receiver: Callable) -> None:
+        """This observer never injects dispatcher commands."""
+
+    def publish(self, topic: str, payload: Any, retain: bool = False) -> None:
+        """Bound memory and never block Frigate's publisher on network or disk."""
+        if topic in ("events", "tracked_object_update") or topic.endswith(
+            ("/motion", "/audio/yell", "/audio/shatter", "/audio/glass")
+        ):
+            try:
+                self.inbox.put_nowait((topic, payload))
+            except queue.Full:
+                logger.warning("Security event queue full")
+
+    def start(self) -> None:
+        """Recover pending jobs and start independently scheduled workers."""
+        if self.repo.load("running"):
+            self.repo.detect("system", "", "unexpected_restart", "high", verify=False)
+        with self.repo.transaction():
+            self.repo.save("running", True)
+        tasks: dict[str, tuple[Callable[[], bool | None], float]] = {
+            "events": (self.consume, 0.2),
+            "health": (self.health, 2.0),
+        }
+        if self.config.telegram and not self.config.dry_run:
+            tasks["callbacks"] = (self.poll, 1.0)
+        for name in ["verify", *self.channels]:
+            if (
+                name in ("verify", "preview")
+                or (name == "clip" and self.config.telegram and self.config.public_url)
+                or getattr(self.config, name, None)
+                or (name in ("on", "off") and self.config.relay)
+            ):
+                tasks[name] = (partial(self.work, name), 0.25)
+        for name, (task, interval) in tasks.items():
+            thread = threading.Thread(
+                name=f"security-{name}",
+                target=self._run,
+                args=(task, interval),
+                daemon=True,
+            )
+            self.threads.append(thread)
+            thread.start()
+
+    def _run(self, task: Callable[[], bool | None], interval: float) -> None:
+        while not self.stop_event.is_set():
+            try:
+                if task():
+                    continue
+            except Exception as exc:
+                logger.error(
+                    "Security worker %s failed (%s)",
+                    threading.current_thread().name,
+                    type(exc).__name__,
+                )
+            self.stop_event.wait(interval)
+
+    def stop(self) -> None:
+        """Leave interrupted jobs for explicit recovery on the next start."""
+        self.stop_event.set()
+        deadline = time.monotonic() + self.config.timeout_seconds + 1
+        for thread in self.threads:
+            thread.join(max(0, deadline - time.monotonic()))
+        if not any(t.is_alive() for t in self.threads):
+            with self.repo.transaction():
+                self.repo.save("running", False)
+            self.repo.db.close()
+
+    def consume(self) -> None:
+        """Evaluate occupancy and audio outside the publishing thread."""
+        for _ in range(256):
+            try:
+                topic, payload = self.inbox.get_nowait()
+            except queue.Empty:
+                break
+            if topic in ("events", "tracked_object_update") and isinstance(
+                payload, (str, bytes)
+            ):
+                payload = json.loads(payload)
+            for rule in self.policy.ingest(topic, payload):
+                self.evaluate(rule, {})
+        override = self.repo.load("override")
+        if override and self.clock() >= override["until"]:
+            with self.repo.transaction():
+                if self.repo.load("override") == override:
+                    self.repo.save("override", None)
+                    self.repo.audit("", "override_expired", mode=self.policy.mode())
+        for rule, event in self.policy.ready():
+            self.evaluate(rule, event)
+
+    def evaluate(self, rule: Rule, event: Record) -> None:
+        """Record a suppression or create an incident at the current mode."""
+        if self.policy.mode(self.repo.load("override")) not in rule.modes:
+            return
+        match = self.policy.authorized(rule, event) if event else None
+        if match:
+            with self.repo.transaction():
+                if self.repo.once(
+                    f"{rule.camera}/{rule.zone or ''}/{rule.kind}/{event['id']}"
+                ):
+                    self.repo.audit(
+                        "",
+                        "authorized_face",
+                        person=match[0],
+                        confidence=match[1],
+                        event=event["id"],
+                        camera=rule.camera,
+                        zone=rule.zone,
+                    )
+            return
+        self.repo.detect(
+            rule.camera,
+            rule.zone or "",
+            rule.kind,
+            rule.severity,
+            event.get("id", ""),
+            rule.verify,
+        )
+
+    def _image(self, item: Record) -> bytes:
+        if self.config.dry_run:
+            return b""
+        try:
+            return snapshot(item, self.config.timeout_seconds)
+        except Exception as exc:
+            logger.warning("Security snapshot unavailable (%s)", type(exc).__name__)
+            return b""
+
+    def _verify(self, item: Record) -> Record:
+        """Bound total latency including DNS, snapshot retrieval and slow responses."""
+        if not self.config.vlm or not item["verify"] or self.config.dry_run:
+            return self.verifier.verify(item, b"")
+        result: queue.Queue[Record] = queue.Queue(1)
+        if self.verification and self.verification.is_alive():
+            return {"vlm_status": "unavailable"}
+
+        def check() -> None:
+            try:
+                result.put(self.verifier.verify(item, self._image(item)))
+            except Exception as exc:
+                logger.warning("Security verifier failed (%s)", type(exc).__name__)
+                result.put({"vlm_status": "unavailable"})
+
+        self.verification = threading.Thread(
+            target=check, name="security-vision", daemon=True
+        )
+        self.verification.start()
+        try:
+            return result.get(timeout=self.config.timeout_seconds)
+        except queue.Empty:
+            return {"vlm_status": "unavailable"}
+
+    def work(self, channel: str) -> bool:
+        """Run one claimed job, keeping network waits outside transactions."""
+        job = self.repo.claim(channel)
+        if not job:
+            return False
+        i = job["incident"]
+        item = self.repo.get(i)
+        if channel == "verify":
+            try:
+                verdict = self._verify(item)
+            except Exception as exc:
+                logger.warning(
+                    "Security verification unavailable (%s)", type(exc).__name__
+                )
+                verdict = {"vlm_status": "unavailable"}
+            with self.repo.transaction():
+                self.repo.notify(i, verdict)
+                self.repo.finish(job, True)
+            return True
+        try:
+            adapter = self.preview if self.config.dry_run else self.channels[channel]
+            image = self._image(item) if channel in ("email", "telegram") else b""
+            if channel == "voice" and self.repo.get(i)["state"] != "escalated":
+                with self.repo.transaction():
+                    self.repo.db.execute(
+                        "UPDATE jobs SET status='cancelled' WHERE id=?", (job["id"],)
+                    )
+                    self.repo.audit(i, "call_cancelled")
+                return True
+            answer = adapter.send(job, item, image)
+            if answer and channel == "voice" and self.config.voice:
+                operator = self.config.voice.contacts[int(job["id"].split(":")[-1])]
+                self.repo.action(i, answer, f"sip/{operator}", job["id"])
+        except Exception as exc:
+            logger.warning(
+                "Security delivery %s failed (%s)", channel, type(exc).__name__
+            )
+            with self.repo.transaction():
+                self.repo.finish(job, False)
+        else:
+            with self.repo.transaction():
+                if channel == "telegram" and "clip_index" in job:
+                    self.repo.enqueue(i, "clip", 8, job["clip_index"])
+                if self.config.dry_run:
+                    self.repo.audit(
+                        i,
+                        "simulated",
+                        channel=channel,
+                        preview=message(item, self.config),
+                    )
+                self.repo.finish(job, True)
+        return True
+
+    def poll(self) -> None:
+        """Consume authenticated Bot API updates with a persistent cursor."""
+        updates = self.telegram.call(
+            "getUpdates",
+            {
+                "offset": self.repo.load("offset", 0),
+                "allowed_updates": ["callback_query"],
+                "limit": 20,
+            },
+        )
+        for update in updates:
+            query = update.get("callback_query")
+            try:
+                if query:
+                    i, action, actor = self.telegram.authorize(query)
+                    self.repo.action(i, action, actor, str(query["id"]))
+            except (PermissionError, ValueError, KeyError, TypeError):
+                logger.warning("Rejected security callback")
+            with self.repo.transaction():
+                self.repo.save("offset", update["update_id"] + 1)
+            if query:
+                self.telegram.call(
+                    "answerCallbackQuery", {"callback_query_id": query["id"]}
+                )
+
+    def sample(self, key: str, ok: bool) -> None:
+        """Publish a single edge per health change."""
+        change = self.watch.sample(key, ok)
+        if change:
+            with self.repo.transaction():
+                self.repo.save("outages", sorted(self.watch.failed))
+            kind, _, source = change.partition("/")
+            if change.endswith("_recovered"):
+                source = key.partition("/")[2]
+            self.repo.detect(
+                source if key.startswith("camera_") else "system",
+                source,
+                kind,
+                "low" if kind.endswith("_recovered") else "high",
+                verify=False,
+            )
+
+    def health(self) -> None:
+        """Read the same capture and frame metrics used by Frigate."""
+        for name, camera in list(self.cameras.items()):
+            if camera.enabled:
+                metric = self.metrics.get(name)
+                self.sample(
+                    f"camera_offline/{name}",
+                    bool(
+                        metric
+                        and metric.camera_fps.value > 0
+                        and self.clock() - metric.detection_frame.value < 5
+                    ),
+                )
+        if self.broker is not None:
+            client = self.broker.client
+            self.sample("mqtt_offline", bool(client and client.is_connected()))
+        for path in (RECORD_DIR, CLIPS_DIR):
+            try:
+                ok = shutil.disk_usage(path).free >= self.config.disk_min_mb * 1024**2
+            except OSError:
+                ok = False
+            self.sample("disk_low/" + path.rsplit("/", 1)[1], ok)
+        if self.config.wan_url and not self.config.dry_run:
+            try:
+                ok = requests.head(
+                    str(self.config.wan_url),
+                    timeout=self.config.timeout_seconds,
+                    allow_redirects=False,
+                ).ok
+            except requests.RequestException:
+                ok = False
+            self.sample("wan_offline", ok)

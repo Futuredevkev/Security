@@ -23,6 +23,7 @@ from frigate.detectors import ModelConfig
 from frigate.detectors.detector_config import DEFAULT_SCENE
 from frigate.detectors.device import DeviceParseError, DeviceSpec, parse_device
 from frigate.plus import PlusApi
+from frigate.security_alerts.config import SecurityAlertsConfig
 from frigate.util.builtin import (
     deep_merge,
     get_ffmpeg_arg_list,
@@ -581,6 +582,10 @@ class FrigateConfig(FrigateBaseModel):
     mqtt: MqttConfig = Field(
         title="MQTT",
         description="Settings for connecting and publishing telemetry, snapshots, and event details to an MQTT broker.",
+    )
+    security_alerts: SecurityAlertsConfig = Field(
+        default_factory=SecurityAlertsConfig,
+        description="Optional security incident response.",
     )
     notifications: NotificationConfig = Field(
         default_factory=NotificationConfig,
@@ -1480,6 +1485,24 @@ class FrigateConfig(FrigateBaseModel):
                 logger.warning(
                     f"Role '{role}' references non-existent cameras: {invalid_cameras}. "
                 )
+
+        if self.security_alerts.enabled:
+            for rule in self.security_alerts.rules:
+                camera = self.cameras.get(rule.camera)
+                if not camera or (rule.zone and rule.zone not in camera.zones):
+                    raise ValueError("Unknown security alert camera or zone")
+                if rule.kind != "intrusion":
+                    labels = (
+                        {"yell"}
+                        if rule.kind == "audio_critical"
+                        else {"glass", "shatter"}
+                    )
+                    if not camera.audio.enabled or not labels.intersection(
+                        camera.audio.listen
+                    ):
+                        raise ValueError(
+                            "Security rule requires matching camera audio labels"
+                        )
 
         return self
 

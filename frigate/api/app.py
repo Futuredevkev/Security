@@ -297,6 +297,9 @@ def config(request: Request):
 
     is_admin = request.headers.get("remote-role") == "admin"
 
+    # Keep operator contacts, private endpoints and face allowlists out of the UI.
+    config.pop("security_alerts", None)
+
     # hide environment_vars, the notification email and ffmpeg args (which
     # can carry auth headers) from non-admin users
     if not is_admin:

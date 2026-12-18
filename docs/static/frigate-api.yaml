@@ -3552,6 +3552,288 @@ paths:
       security:
         - frigateUserAuth: []
       x-required-role: any
+  /security-alerts/mode:
+    get:
+      tags:
+        - Notifications
+      summary: Security Mode
+      description: |-
+        **Access:** Admin role required.
+
+        Return the effective schedule and any active temporary override.
+      operationId: security_mode_security_alerts_mode_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Security Mode Security Alerts Mode Get
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    post:
+      tags:
+        - Notifications
+      summary: Override Mode
+      description: |-
+        **Access:** Admin role required.
+
+        Temporarily replace the schedule for up to one day.
+      operationId: override_mode_security_alerts_mode_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Override'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Override Mode Security Alerts Mode Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /security-alerts/health:
+    get:
+      tags:
+        - Notifications
+      summary: Security Health
+      description: |-
+        **Access:** Admin role required.
+
+        Return latest health readings and debounced failures.
+      operationId: security_health_security_alerts_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Security Health Security Alerts Health Get
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /security-alerts/incidents:
+    get:
+      tags:
+        - Notifications
+      summary: Incidents
+      description: |-
+        **Access:** Admin role required.
+
+        List incidents in reverse chronological order.
+      operationId: incidents_security_alerts_incidents_get
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 100
+            minimum: 1
+            default: 25
+            title: Limit
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 1000000
+            minimum: 0
+            default: 0
+            title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Incidents Security Alerts Incidents Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /security-alerts/audit:
+    get:
+      tags:
+        - Notifications
+      summary: Security Audit
+      description: |-
+        **Access:** Admin role required.
+
+        Include mode changes and suppressions without an incident.
+      operationId: security_audit_security_alerts_audit_get
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 100
+            minimum: 1
+            default: 25
+            title: Limit
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 1000000
+            minimum: 0
+            default: 0
+            title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Security Audit Security Alerts Audit Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /security-alerts/incidents/{incident_id}:
+    get:
+      tags:
+        - Notifications
+      summary: Incident Detail
+      description: |-
+        **Access:** Admin role required.
+
+        Return transitions, evidence references and delivery state.
+      operationId: securityIncidentDetail
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-f0-9]{32}$
+            title: Incident Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Securityincidentdetail
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /security-alerts/incidents/{incident_id}/{action}:
+    post:
+      tags:
+        - Notifications
+      summary: Incident Action
+      description: |-
+        **Access:** Admin role required.
+
+        Record a human decision. Confirmation never dispatches emergency services.
+      operationId: securityIncidentAction
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-f0-9]{32}$
+            title: Incident Id
+        - name: action
+          in: path
+          required: true
+          schema:
+            enum:
+              - ack
+              - false_alarm
+              - confirm_threat
+              - resolve
+              - silence
+              - deterrence
+            type: string
+            title: Action
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Securityincidentaction
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /security-alerts/test-notification:
+    post:
+      tags:
+        - Notifications
+      summary: Test Notification
+      description: |-
+        **Access:** Admin role required.
+
+        Queue a rate-limited test without voice escalation.
+      operationId: securityTestNotification
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Securitytestnotification
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /exports:
     get:
       tags:
@@ -9332,6 +9614,26 @@ components:
       required:
         - id
       title: NoticeIdBody
+    Override:
+      properties:
+        mode:
+          type: string
+          enum:
+            - armed_home
+            - armed_away
+            - disarmed
+          title: Mode
+        ttl_seconds:
+          type: integer
+          maximum: 86400.0
+          minimum: 1.0
+          title: Ttl Seconds
+      additionalProperties: false
+      type: object
+      required:
+        - mode
+        - ttl_seconds
+      title: Override
     PlaybackSourceEnum:
       type: string
       enum:

@@ -1,0 +1,228 @@
+# Security alerts decision record
+
+Use an optional outbound Communicator on the existing dispatcher. It receives the
+same publications as MQTT without requiring a broker or accepting commands.
+Keep the detection, recording and WebSocket paths unchanged. Use a dedicated
+SQLite file under CONFIG_DIR instead of migrating the shared event database.
+Serialize short transactions, use an append-only journal and a persistent outbox.
+Run verification, each channel, private operator paging and actuator work on
+independent threads. Use UTC deadlines and an injected clock. The scheduler
+rechecks state before claiming a call. External gateways must deduplicate by
+job ID and enforce a local expiring actuator lease even during a network failure.
+
+New files
+* docs/security-alerts.md records the decision and pilot.
+* frigate/security_alerts/__init__.py identifies the package.
+* frigate/security_alerts/config.py validates rules and secret references.
+* frigate/security_alerts/policy.py owns Clock, SecurityPolicyEngine and CameraHealthWatchdog.
+* frigate/security_alerts/store.py owns IncidentRepository and EscalationStateMachine.
+* frigate/security_alerts/channels.py implements AlertChannel, VlmVerifier,
+  VoiceEscalationProvider and DeterrenceActuator adapters.
+* frigate/security_alerts/service.py connects publications, workers and timers.
+* frigate/api/security_alerts.py exposes admin operations.
+* frigate/test/test_security_alerts.py covers policy, delivery, recovery and API.
+
+Existing integration points
+* frigate/config/config.py registers and cross-checks the optional section.
+* frigate/app.py registers the communicator for startup and shutdown.
+* frigate/api/app.py omits private operator settings from the shared config response.
+* frigate/api/fastapi_app.py and generate_api_auth_spec.py register the router
+  for runtime and generated docs/static/frigate-api.yaml respectively.
+
+Use Telegram polling to keep inbound ports closed. Use a private SIP gateway
+with signed responses instead of a public phone webhook. No public dialing,
+emergency dispatch or automatic police protocol exists. Confirmation records
+a human decision only. Use a separate OpenAI-compatible vision endpoint because
+Frigate's description methods do not impose this verdict schema. Model output
+is advisory and cannot cancel a rule. Defer the optional UI.
+
+
+## Upstream audit
+
+Based on dev aa063a28da370fd4ef6951ed36f22256fec2be2a, 644 commits past
+v0.18.4. AGENTS.md specifies Python 3.11, unittest, English source, Ruff
+and generated OpenAPI. CONTRIBUTING.md calls for a maintainer discussion
+and personal review before submission. pyproject.toml enables import sorting,
+modern syntax, logging, async I/O and exception chaining checks.
+
+The dispatcher publishes these payloads without the configurable MQTT prefix
+(default frigate). See docs/docs/integrations/mqtt.md and audio-labelmap.txt.
+
+| Topic | Data and use |
+| --- | --- |
+| available | online or offline. Reconnection is not proof of process restart. |
+| restart | Exit command. Never publish it from this integration. |
+| events | JSON type new/update/end, before and after. Read after.id, camera, label, current_zones, false_positive and sub_label [name, score]. |
+| tracked_object_update | Face attempts include type face, id, name, score, camera and timestamp. Require a matching confirmed sub_label too. Description, LPR and classification updates cannot authorize a face. |
+| reviews | JSON type, before and after with severity and data including detections and audio. Not a second event source. |
+| triggers | Semantic trigger name, camera, event_id, type and score. Not a security command. |
+| CAMERA/audio/glass, CAMERA/audio/shatter, CAMERA/audio/yell | ON and OFF edges from AudioActivityManager. ON creates a candidate. |
+| CAMERA/motion | ON updates the most recent activity time. Person updates also qualify. |
+| stats | Same source as GET /api/stats. Read camera_fps and detection_frame directly from CameraMetrics. |
+
+The existing events maintainers, audio classifier, face processor and GenAI
+description providers remain unchanged. The API already serves
+/api/events/{event_id}/snapshot.jpg, /api/events/{event_id}/clip.mp4,
+/api/{camera_name}/latest.jpg, /api/export/{camera_name}/start/{start_time}/end/{end_time}
+and /api/jobs/export/{export_id}. Do not export a second recording.
+Event media is checked against the Peewee Event model. Numbered migrations
+remain dedicated to the upstream database. The util package supplies secret
+resolution. Tests live in frigate/test. A later web view can reuse the Radix
+dialog, button and badge in web/src/components/ui.
+
+## Store pilot
+
+Merge into your configuration. Replace the example stream with a camera that
+provides audio and define FRIGATE_STORE_RTSP through Frigate's environment or
+secrets.yaml. The first block runs without any delivery credentials.
+
+~~~yaml
+mqtt:
+  enabled: false
+cameras:
+  tienda:
+    ffmpeg:
+      inputs:
+        - path: "{FRIGATE_STORE_RTSP}"
+          roles: [detect, audio, record]
+    detect: {width: 1920, height: 1080, fps: 5}
+    audio:
+      enabled: true
+      listen: [glass, shatter, yell]
+    record: {enabled: true}
+    snapshots: {enabled: true}
+    zones:
+      muro_trasero:
+        coordinates: "0.1,0.1,0.9,0.1,0.9,0.5,0.1,0.5"
+security_alerts:
+  enabled: true
+  dry_run: true
+  timezone: America/Montevideo
+  base_mode: disarmed
+  schedules:
+    - days: [0, 1, 2, 3, 4, 5, 6]
+      start: "21:00"
+      end: "07:30"
+      mode: armed_away
+  holidays:
+    "2027-01-01": armed_away
+  authorized_faces: [Owner]
+  confidence: 0.96
+  rules:
+    - camera: tienda
+      zone: muro_trasero
+      min_duration_seconds: 5
+      modes: [armed_away, armed_home]
+    - camera: tienda
+      kind: glass_shatter
+      severity: critical
+      modes: [disarmed, armed_home, armed_away]
+      correlation_seconds: 8
+    - camera: tienda
+      kind: audio_critical
+      severity: high
+  offline_threshold_seconds: 30
+  ack_timeout_seconds: 60
+  cooldown_seconds: 90
+  per_minute: 30
+~~~
+
+Monday is 0. First matching schedule wins. An overnight tail belongs to the
+previous start day. A holiday replaces the current local day. A manual override
+takes priority until its UTC expiry. Set correlation_seconds to 0 for audio
+without prior motion. Set up face recognition separately and use an exact
+enrolled name. A zero dwell can alert before recognition completes.
+Only presence can be suppressed by a face. Silence applies to the same camera
+and zone for 900 seconds. Health alerts bypass modes and silence.
+
+Add selected keys below to security_alerts. Replace every example hostname,
+alias and ID. Use individual high-entropy signing keys. Put only placeholders
+in the configuration. Never put secrets in URL paths or query strings.
+
+~~~yaml
+  public_url: https://nvr.example.org:8971
+  telegram:
+    token: "{FRIGATE_STORE_BOT}"
+    allowed_chat_ids: [-1001234567890]
+    allowed_user_ids: [123456789]
+  email:
+    host: smtp.example.org
+    port: 587
+    sender: nvr@example.org
+    recipient: owner@example.org
+    password: "{FRIGATE_STORE_SMTP}"
+  webhook:
+    url: https://notify.example.org/incidents
+    secret: "{FRIGATE_STORE_HMAC}"
+  vlm:
+    url: https://vision.example.org/v1/chat/completions
+    model: vision
+    secret: "{FRIGATE_STORE_VLM}"
+  voice:
+    url: https://pbx.example.org/private-page
+    secret: "{FRIGATE_STORE_PBX}"
+    contacts: [operator_owner, operator_backup]
+    fallback_seconds: 45
+    immediate_critical: true
+  relay:
+    url: https://relay.example.org/lease
+    secret: "{FRIGATE_STORE_RELAY}"
+    max_duration_seconds: 15
+~~~
+
+Restart after changing settings. In simulation the verifier uses a synthetic
+unknown result when configured. No frames leave Frigate. Delivery previews
+and timers run locally. WAN probes and Telegram polling stay off. For a live
+pilot set dry_run to false with one private notification channel first.
+Verify TLS, access controls, attachment delivery, cooldown, outages and ACK
+before adding a voice gateway or relay. Use an exclusive polling bot without
+an active webhook. Enable a WAN probe only with a trusted HTTPS wan_url.
+An optional public_url must point at authenticated Frigate. Keep 5000 private.
+A Telegram clip button is added by editing the original message after recording
+is available. The retry window is finite. Long events may outlast it.
+
+## API and transport contracts
+
+Use the authenticated admin session on 8971 with the normal Frigate CSRF
+headers. Internal anonymous admins are rejected. All paths below use
+/api/security-alerts. A disabled service returns 404 to a named admin.
+
+| Method and suffix | Contract |
+| --- | --- |
+| GET /mode | Effective mode, active override and dry_run |
+| POST /mode | JSON {"mode":"armed_home","ttl_seconds":900}, TTL 1 to 86400 |
+| GET /health | Latest signals, sustained failures and queue depth |
+| GET /incidents and GET /audit | limit 1 to 100 and offset, newest first |
+| GET /incidents/{id} | Evidence, journal entries and outbox |
+| POST /incidents/{id}/{action} | ack, false_alarm, confirm_threat, resolve, silence or deterrence |
+| POST /test-notification | Rate-limited test with no automatic call |
+
+HTTPS gateways receive a version 1 JSON body with job and an Idempotency-Key
+header. Verify X-Security-Signature as lowercase hexadecimal HMAC-SHA256 of
+the exact bytes. The generic webhook can override the header and carries
+incident. No public callback endpoints are required. The PBX must map
+operator_[a-z]+ to authenticated private accounts only, with no trunk,
+forwarding, emergency routes or transfers. It receives operator, incident
+ID and category. Return JSON with the same job and operator plus digit
+"1" for ACK, "2" for false alarm, "9" for human confirmation or an empty
+string for no answer. Sign the raw response with the PBX key and the same
+header. The response must arrive within voice.response_timeout_seconds (default 30, max 90).
+A failed request advances the contact list. A successful page without a digit
+waits for fallback_seconds. No automatic call to authorities exists.
+A relay accepts active and max_duration_seconds. Require an independent
+device-side shutdown timer and replay protection. Test network loss before
+connecting a load. Software alone cannot de-energize disconnected equipment.
+
+## Operational boundaries
+
+One Frigate process owns /config/security-alerts.db. Back up SQLite including
+WAL state, restrict file access and monitor growth. There is no automatic
+audit retention policy. SQL triggers reject updates and deletes but cannot
+protect against a privileged file replacement. A crash during dispatch leaves
+uncertain work for manual review. Verification and off jobs are replayable.
+An ACK before the final dispatch check cancels pending calls. An already
+submitted external call cannot be recalled. A lost response may result in a
+retry for ordinary notifications. Gateways must deduplicate by job ID.
+The bounded in-memory event queue may drop publications under overload.
+Health uses frame progress, not visual comparison of identical pixels.
+Never expose the internal HTTP port or a header-spoofable reverse proxy.

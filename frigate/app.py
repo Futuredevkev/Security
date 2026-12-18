@@ -367,6 +367,19 @@ class FrigateApp:
         if notification_cameras:
             comms.append(WebPushClient(self.config, self.stop_event))
 
+        if self.config.security_alerts.enabled:
+            from frigate.security_alerts.service import SecurityService
+
+            broker = next((c for c in comms if isinstance(c, MqttClient)), None)
+            comms.append(
+                SecurityService(
+                    self.config.security_alerts,
+                    self.camera_metrics,
+                    self.config.cameras,
+                    broker,
+                )
+            )
+
         comms.append(WebSocketClient(self.config))
         comms.append(self.inter_process_communicator)
 

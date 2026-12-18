@@ -1,0 +1,180 @@
+"""Validated security policy and delivery configuration."""
+
+import re
+from datetime import date
+from typing import Annotated, Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+
+from frigate.util.env import substitute_frigate_vars
+
+Mode = Literal["armed_home", "armed_away", "disarmed"]
+Severity = Literal["low", "medium", "high", "critical"]
+Name = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
+Secret = Annotated[str, Field(pattern=r"^\{FRIGATE_[A-Z0-9_]+\}$")]
+Hour = Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]
+Seconds = Annotated[int, Field(ge=1, le=86400, strict=True)]
+Kind = Literal["intrusion", "glass_shatter", "audio_critical", "sabotage"]
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", hide_input_in_errors=True, allow_inf_nan=False
+    )
+
+
+class Schedule(Settings):
+    days: list[Annotated[int, Field(ge=0, le=6)]] = Field(min_length=1)
+    start: Hour
+    end: Hour
+    mode: Mode
+
+
+class Rule(Settings):
+    camera: Name
+    zone: Name | None = None
+    kind: Kind = "intrusion"
+    modes: list[Mode] = Field(default=["armed_home", "armed_away"], min_length=1)
+    severity: Severity = "high"
+    min_duration_seconds: int = Field(default=0, ge=0, le=3600)
+    correlation_seconds: int = Field(default=0, ge=0, le=300)
+    verify: bool = True
+
+    @model_validator(mode="after")
+    def validate_rule(self) -> Self:
+        """Reject ambiguous audio or video rules."""
+        if (
+            self.kind == "sabotage"
+            or (self.kind != "intrusion" and (self.zone or self.min_duration_seconds))
+            or (self.kind == "intrusion" and self.correlation_seconds)
+        ):
+            raise ValueError(
+                "Use camera-wide audio correlation or zone-based intrusion"
+            )
+        return self
+
+
+class Telegram(Settings):
+    token: Secret
+    allowed_chat_ids: list[int] = Field(min_length=1)
+    allowed_user_ids: list[Annotated[int, Field(gt=0)]] = Field(min_length=1)
+
+
+class Email(Settings):
+    host: str = Field(pattern=r"^[a-zA-Z0-9.-]+$")
+    port: int = Field(default=587, ge=1, le=65535)
+    implicit_tls: bool = False
+    sender: str = Field(pattern=r"^[^\s<>@,]+@[^\s<>@,]+$")
+    recipient: str = Field(pattern=r"^[^\s<>@,]+@[^\s<>@,]+$")
+    password: Secret
+
+
+class Endpoint(Settings):
+    url: HttpUrl
+    secret: Secret
+
+
+class Webhook(Endpoint):
+    header: str = Field(
+        default="X-Security-Signature", pattern=r"^X-[A-Za-z0-9-]{1,48}$"
+    )
+
+
+class Vision(Endpoint):
+    model: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$")
+
+
+def private_operator(value: str) -> bool:
+    """Only accept named private SIP accounts without dialing syntax."""
+    return bool(re.fullmatch(r"operator_[a-z]{2,32}", value))
+
+
+class Voice(Endpoint):
+    contacts: list[str] = Field(min_length=1, max_length=8)
+    fallback_seconds: Seconds = 45
+    response_timeout_seconds: int = Field(default=30, ge=1, le=90)
+    immediate_critical: bool = False
+
+    @model_validator(mode="after")
+    def validate_contacts(self) -> Self:
+        """Keep emergency numbers and external destinations out of the gateway."""
+        if not all(map(private_operator, self.contacts)) or len(
+            set(self.contacts)
+        ) != len(self.contacts):
+            raise ValueError("Use distinct private operator aliases")
+        return self
+
+
+class Relay(Endpoint):
+    max_duration_seconds: int = Field(default=15, ge=1, le=120)
+
+
+class SecurityAlertsConfig(Settings):
+    enabled: bool = Field(default=False, strict=True)
+    dry_run: bool = Field(default=True, strict=True)
+    language: Literal["es", "en"] = "es"
+    timezone: str = "UTC"
+    base_mode: Mode = "disarmed"
+    schedules: list[Schedule] = []
+    holidays: dict[date, Mode] = {}
+    rules: list[Rule] = []
+    authorized_faces: list[str] = []
+    confidence: float = Field(default=0.95, ge=0, le=1)
+    never_suppress: list[Kind] = ["glass_shatter", "audio_critical", "sabotage"]
+    cooldown_seconds: Seconds = 90
+    ack_timeout_seconds: Seconds = 60
+    offline_threshold_seconds: Seconds = 30
+    disk_min_mb: int = Field(default=1024, ge=0)
+    per_minute: int = Field(default=30, ge=1, le=600)
+    timeout_seconds: int = Field(default=5, ge=1, le=15)
+    public_url: HttpUrl | None = None
+    wan_url: HttpUrl | None = None
+    telegram: Telegram | None = None
+    email: Email | None = None
+    webhook: Webhook | None = None
+    voice: Voice | None = None
+    relay: Relay | None = None
+    vlm: Vision | None = None
+
+    @model_validator(mode="after")
+    def validate_settings(self) -> Self:
+        """Resolve references during config loading while retaining only placeholders."""
+        try:
+            ZoneInfo(self.timezone)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("Invalid time zone") from exc
+        urls = [self.public_url, self.wan_url]
+        refs = []
+        for target in (self.webhook, self.voice, self.relay, self.vlm):
+            if target:
+                urls.append(target.url)
+                refs.append(target.secret)
+        if self.email:
+            refs.append(self.email.password)
+        if self.telegram:
+            refs.append(self.telegram.token)
+        for url in urls:
+            if url and (
+                url.scheme != "https"
+                or url.port == 5000
+                or url.username
+                or url.password
+                or url.query
+                or url.fragment
+            ):
+                raise ValueError("Use HTTPS without credentials, query or fragment")
+        if self.enabled:
+            if self.relay and self.voice and self.relay.url == self.voice.url:
+                raise ValueError("Use distinct voice and actuator endpoints")
+            for ref in refs:
+                value = substitute_frigate_vars(ref)
+                if not value or value == ref or any(c in value for c in "\r\n"):
+                    raise ValueError(f"Missing or invalid {ref}")
+            if self.telegram and not re.fullmatch(
+                r"[0-9]+:[\w-]+", substitute_frigate_vars(self.telegram.token)
+            ):
+                raise ValueError("Invalid Telegram token reference")
+            if not self.dry_run and not (self.telegram or self.email or self.webhook):
+                raise ValueError("Live mode requires a notification channel")
+        return self
