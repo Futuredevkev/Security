@@ -32,6 +32,7 @@ export interface Session extends Pick<
   organization_id: string;
   organization: Organization;
   csrf: string;
+  insights?: boolean;
 }
 export interface Audit {
   seq: number;
@@ -99,7 +100,7 @@ export async function api<T>(
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
-export function useRead<T>(path: string) {
+export function useRead<T>(path: string, interval = 0) {
   const [revision, setRevision] = useState(0);
   const key = path + "#" + revision;
   const [state, setState] = useState<{
@@ -109,15 +110,29 @@ export function useRead<T>(path: string) {
   }>();
   useEffect(() => {
     const controller = new AbortController();
-    api<T>(path, { signal: controller.signal })
-      .then((data) => {
-        if (!controller.signal.aborted) setState({ key, data });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setState({ key, error: code(error) });
-      });
-    return () => controller.abort();
-  }, [key, path]);
+    let timer: number | undefined;
+    const read = () =>
+      api<T>(path, { signal: controller.signal })
+        .then((data) => {
+          if (!controller.signal.aborted) setState({ key, data });
+        })
+        .catch((error) => {
+          if (!controller.signal.aborted) setState({ key, error: code(error) });
+        })
+        .finally(() => {
+          if (interval && !controller.signal.aborted)
+            timer = window.setTimeout(poll, interval);
+        });
+    function poll() {
+      if (!document.hidden) void read();
+      else timer = window.setTimeout(poll, interval);
+    }
+    void read();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [key, path, interval]);
   return {
     ...(state?.key === key ? state : {}),
     refresh: () => setRevision((n) => n + 1),

@@ -53,6 +53,37 @@
     @apply outline outline-2 outline-offset-2 outline-selected !important;
   }
 }
+@media print {
+  @page {
+    size: landscape;
+  }
+  header,
+  nav,
+  button,
+  .print\:hidden {
+    display: none !important;
+  }
+  body,
+  main,
+  #root > div {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .panel {
+    break-inside: avoid;
+    padding: 4pt !important;
+  }
+  table,
+  th,
+  td {
+    font-size: 8pt !important;
+    min-width: 0 !important;
+    padding: 3pt !important;
+  }
+  tr {
+    break-inside: avoid;
+  }
+}
 @layer components {
   .panel {
     @apply rounded-xl border bg-background_alt p-4 sm:p-6;

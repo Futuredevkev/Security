@@ -146,6 +146,18 @@
     "users": {
       "create": "Usuario creado",
       "update": "Usuario actualizado"
+    },
+    "access": {
+      "configure": "Acceso",
+      "calibrate": "Calibración"
+    },
+    "occupancy": {
+      "opening": "Ocupación estimada actual de la instalación · Apertura",
+      "correction": "Ocupación estimada actual de la instalación · Corrección",
+      "recovery": "Ocupación estimada actual de la instalación · Recuperación"
+    },
+    "insights": {
+      "export": "Exportar CSV"
     }
   },
   "errors": {
@@ -174,5 +186,59 @@
     "installations": "Editar instalación",
     "registers": "Editar caja",
     "users": "Editar usuario"
+  },
+  "insights": "Análisis comercial",
+  "flow": {
+    "end": "Hasta",
+    "days": "Días comerciales",
+    "hour": "Por hora",
+    "day": "Día",
+    "week": "Semana",
+    "month": "Mes",
+    "period": "Período",
+    "access": "Acceso",
+    "all": "Todos los accesos",
+    "mode": "Modo",
+    "normal": "Tránsito observado",
+    "calibration": "Calibración",
+    "unknown": "Sin datos",
+    "noDevice": "Creá una instalación primero.",
+    "opens": "El día empieza a las",
+    "degraded": "Fuente no disponible o en recuperación. Cobertura desconocida.",
+    "partial": "Cobertura sin verificar. Los intervalos sin datos no indican tránsito cero.",
+    "slots": "Intervalos de cinco minutos con evidencia",
+    "last": "Última observación recibida",
+    "occupancy": "Ocupación estimada actual de la instalación",
+    "anchor": "Verificar ocupación",
+    "entries": "Entradas",
+    "exits": "Salidas",
+    "visits": "Visitas completas estimadas",
+    "visit_seconds": "Visita media (s)",
+    "samples": "Muestras de permanencia",
+    "dwell_seconds": "Permanencia media adentro (s)",
+    "ambiguous": "Ambiguos",
+    "incomplete": "Incompletos",
+    "late": "Tardíos",
+    "gaps": "Señales de pérdida",
+    "previous": "Anterior",
+    "matched": "Evidencia comparable en el período anterior desde",
+    "unmatched": "Sin evidencia equivalente para comparar.",
+    "report": "Resultados observados por período",
+    "empty": "No hay mediciones para esta selección.",
+    "heat": "Entradas por día y hora local. Un punto indica que falta la medición.",
+    "print": "Imprimir página",
+    "export": "Exportar CSV",
+    "add": "Agregar acceso",
+    "off": "Inactivo",
+    "camera": "Cámara autorizada",
+    "outside": "Zona exterior",
+    "inside": "Zona interior",
+    "enabled": "Habilitado",
+    "hint": "Usá los nombres exactos de las zonas. La calibración excluye este acceso de los totales operativos. Al guardar, verificá la ocupación de nuevo.",
+    "people": "Cantidad de personas verificada",
+    "reason": "Motivo",
+    "opening": "Apertura",
+    "correction": "Corrección",
+    "recovery": "Recuperación"
   }
 }

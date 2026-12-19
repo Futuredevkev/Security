@@ -114,7 +114,9 @@
   "target": "Resource ID",
   "request": "Request ID",
   "actions": {
-    "owner": { "console_reset": "Owner password reset from console" },
+    "owner": {
+      "console_reset": "Owner password reset from console"
+    },
     "logout": "Signed out",
     "login": "Signed in",
     "setup": "Owner created",
@@ -144,6 +146,18 @@
     "users": {
       "create": "User created",
       "update": "User updated"
+    },
+    "access": {
+      "configure": "Access point",
+      "calibrate": "Calibration"
+    },
+    "occupancy": {
+      "opening": "Estimated occupancy now (installation) · Opening",
+      "correction": "Estimated occupancy now (installation) · Correction",
+      "recovery": "Estimated occupancy now (installation) · Recovery"
+    },
+    "insights": {
+      "export": "Export CSV"
     }
   },
   "errors": {
@@ -172,5 +186,59 @@
     "installations": "Edit installation",
     "registers": "Edit register",
     "users": "Edit user"
+  },
+  "insights": "Business Insights",
+  "flow": {
+    "end": "Through",
+    "days": "Business days",
+    "hour": "Hourly",
+    "day": "Day",
+    "week": "Week",
+    "month": "Month",
+    "period": "Period",
+    "access": "Access point",
+    "all": "All access points",
+    "mode": "Mode",
+    "normal": "Observed traffic",
+    "calibration": "Calibration",
+    "unknown": "Unknown",
+    "noDevice": "Create an installation first.",
+    "opens": "Day starts at",
+    "degraded": "Source unavailable or recovering. Coverage is unknown.",
+    "partial": "Coverage is unverified. Missing intervals do not mean zero traffic.",
+    "slots": "Five-minute intervals with evidence",
+    "last": "Last observation received",
+    "occupancy": "Estimated occupancy now (installation)",
+    "anchor": "Verify occupancy",
+    "entries": "Entries",
+    "exits": "Exits",
+    "visits": "Estimated complete visits",
+    "visit_seconds": "Mean visit (s)",
+    "samples": "Dwell samples",
+    "dwell_seconds": "Mean inside dwell (s)",
+    "ambiguous": "Ambiguous",
+    "incomplete": "Incomplete",
+    "late": "Late",
+    "gaps": "Loss signals",
+    "previous": "Previous",
+    "matched": "Matched evidence in the preceding period starting",
+    "unmatched": "No equivalent evidence for comparison.",
+    "report": "Observed results by period",
+    "empty": "No measurements for this selection.",
+    "heat": "Entries by weekday and local hour. A dot means no measurement.",
+    "print": "Print page",
+    "export": "Export CSV",
+    "add": "Add access point",
+    "off": "Inactive",
+    "camera": "Authorized camera",
+    "outside": "Outside zone",
+    "inside": "Inside zone",
+    "enabled": "Enabled",
+    "hint": "Use exact zone names. Calibration excludes this access from live totals. Saving requires a new occupancy check.",
+    "people": "Verified people count",
+    "reason": "Reason",
+    "opening": "Opening",
+    "correction": "Correction",
+    "recovery": "Recovery"
   }
 }

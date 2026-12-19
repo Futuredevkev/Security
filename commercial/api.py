@@ -19,6 +19,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from .db import DatabaseBusy, InvalidDatabase
 from .insights.access import Access
+from .insights.export import Exports
 from .insights.occupancy import Anchor
 from .insights.report import Window
 from .insights.views import report
@@ -220,6 +221,17 @@ def create_app(settings: Settings) -> FastAPI:
     def organization(body: OrganizationUpdate, session: _Auth, key: _Key) -> Row:
         """Update the owner's organization defaults."""
         return service.command(session, str(key), "organizations", body)
+
+    exports = Exports()
+
+    @api.post("/insights/export")
+    def download(session: _Auth, window: Annotated[Window, Query()]) -> Response:
+        """Download one bounded aggregate report."""
+        return Response(
+            exports.build(runtime, session, window),
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="insights.csv"'},
+        )
 
     @api.post("/insights/access")
     def configure_access(body: Access, session: _Auth, key: _Key) -> Row:

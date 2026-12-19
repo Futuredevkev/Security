@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
+  ChartColumn,
   Contrast,
   Building2,
   Store,
@@ -24,6 +25,7 @@ import { api, code, type Session, useWrite } from "./api";
 import { Credentials, ErrorNotice, Loading } from "./Common";
 import { Resources, OrganizationEditor } from "./Resources";
 import { AuditView, HealthView } from "./Monitoring";
+import { Insights } from "./Insights";
 import { cn } from "./utils";
 
 function Options() {
@@ -164,6 +166,7 @@ const sections = {
   users: Users,
   health: Activity,
   audit: ScrollText,
+  insights: ChartColumn,
 };
 type Section = keyof typeof sections;
 function Workspace({
@@ -179,11 +182,13 @@ function Workspace({
   const logout = useWrite(session.csrf);
   const { role, organization, username } = session;
   const visible = (Object.keys(sections) as Section[]).filter((key) =>
-    role === "cashier"
-      ? ["businesses", "branches", "registers"].includes(key)
-      : role === "manager"
-        ? !["users", "health"].includes(key)
-        : true,
+    key === "insights"
+      ? Boolean(session.insights) && role !== "cashier"
+      : role === "cashier"
+        ? ["businesses", "branches", "registers"].includes(key)
+        : role === "manager"
+          ? !["users", "health"].includes(key)
+          : true,
   );
   const [current, setCurrent] = useState<Section>(visible[0]);
   return (
@@ -243,7 +248,9 @@ function Workspace({
         <h1 className="mb-6 text-xl font-semibold" aria-live="polite">
           {t(current)}
         </h1>
-        {current === "organization" ? (
+        {current === "insights" ? (
+          <Insights session={session} />
+        ) : current === "organization" ? (
           <OrganizationEditor session={session} update={update} />
         ) : current === "health" ? (
           <HealthView session={session} />
