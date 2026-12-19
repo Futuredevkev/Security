@@ -16,7 +16,7 @@ git log --oneline commercial/phase-01-integrated..HEAD
 git diff --check commercial/phase-01-integrated..HEAD
 ```
 
-## Current state
+## Project status
 
 | Status | Scope |
 | --- | --- |
@@ -26,7 +26,8 @@ git diff --check commercial/phase-01-integrated..HEAD
 | Blocked for production | Validate recording continuity, resource limits, Linux regressions, installation security, legal basis, licensing, retention, and restore objectives. Review preexisting alert risks separately before active use. |
 | Integrated locally | Phase 2 Business Insights. See [runbook](insights.md) and [F2-01 through F2-50 evidence](phase-02.md). |
 | Integrated locally | Phase 3 Customers. See [staff guide](customers.md) and [validation](phase-03.md). |
-| Pending | Representative validation and implementation of phases 4 through 9. Security hardening needs its own authorization. |
+| Local branch | Phase 4 Sales and Loyalty. See [validation](phase-04.md) and the laptop mandate below. |
+| Pending | Representative validation and phases 5 through 9 subject to the gates below. Security hardening needs its own authorization. |
 
 Keep the external-first adapter, existing Frigate visual language, independent permissions and data, voluntary QR, authoritative shared redemptions, and default-off biometrics. Preserve the [decisions](architecture.md) and [domain contracts](contracts.md). Commercial execution is optional. Do not start development servers, build Docker images, access real data, or publish without authorization.
 
@@ -86,7 +87,7 @@ Verified clean phase 2 HEAD and remote tracking tip at 31bc0541e442e226c703e2e69
 
 Schema 003, private customers flag off by default, branch-specific voluntary enrollment, separate visit permission, opaque cards, staff confirmations, search, rights and recovery are documented in [Customers](customers.md). See [commits, measurements and review](phase-03.md). Final local checks passed 58 commercial tests, 33 isolated alert tests and 24 browser scenarios. No known open synthetic test failure. Keep protected pre-upgrade backups. Restore closes active profiles. Reconcile deletions in isolation.
 
-## Current handoff for phase 4 design
+## Historical handoff for phase 4 design
 
 The owner subsequently approved local integration of phases 2 and 3 and requested phase 4 design in a fresh chat. In the commercial worktree, codex/commercial-platform advanced by fast-forward from 4cb4aa6bd to 31bc0541e (16 commits), then to 25d7cb388 (6 commits). Both feature branches retain their original tips. The stable NVR branch remains at b0c13d07b. No push or deployment.
 
@@ -95,3 +96,43 @@ Only phase 4 design is authorized. Review the master engineering request, curren
 Linux validation, representative accuracy and coexistence (F2-48 and F2-49), physical QR trials, privacy clearance, publication and real-site work remain separate gates.
 
 Local integration verification on Windows passed 58 commercial tests, 33 isolated alert tests, 24 Chromium scenarios, dependency checks, Ruff, strict mypy, ESLint, Prettier, translation parity, TypeScript and the production build. Commercial files match 25d7cb388 exactly. The integration follow-up only updates documentation and removes a trailing blank line. Local recovery tags commercial/phase-02-integrated and commercial/phase-03-integrated mark the phase 2 tip and the documented integration tip. These tags do not back up application data.
+
+## Laptop continuation mandate, December 19, 2026
+
+This section supersedes the historical phase 4 design restriction. In thread `01a28eea-7dda-7c61-81ff-a288668acf11` the owner requested completion of the local commercial project from phase 4 through phase 9 on this laptop. Preserve that thread and the prior history above. Current path is `C:\Users\proyector\Desktop\frigate`, project `69089396-d21e-42c0-9959-c9043ec09d0d`. Git 2.56.1.windows.2. The clean checkout initially tracked phase 2 at `31bc0541e`. Fetched from `https://github.com/Futuredevkev/Security.git` and switched to track `origin/codex/phase-04-sales-loyalty` at the exact owner checkpoint `dc58b7d6524d84c07bc0707814411de42ac22db9`. Stable branch remained at `b0c13d07b`. No D: worktree is needed.
+
+The owner explicitly approved each of the following local scopes in this thread. These approvals cover implementation and sequential local phase branches only. Keep all external gates open until evidence is available.
+
+| Phase | Authority and limits |
+| --- | --- |
+| 4 | Resume existing checkout, finish local validation and document sales and loyalty. |
+| 5 | CSV/XLSX, human-reviewed OCR, provider contracts, offline synchronization with retries and reconciliation. Local simulations only. Keep real connections pending. |
+| 6 | Conditional only. No documented legal or technical clearance. Record a blocked decision at the phase 5 handoff and skip implementation unless both gates are independently met. Keep biometrics off. No branch for unapproved biometric development. |
+| 7 | After local phase 5 closure and recording the phase 6 block, implement deterministic metrics, trends, recommendations, retention, campaign drafts, reports and assisted queries with verifiable provenance. No external AI, sending, arbitrary SQL or autonomous irreversible actions. |
+| 8 | Synthetic credentials, goals, attribution, incentives, audit and appeals. Labor review remains mandatory before real personnel use. |
+| 9 | Local integrated regression, accessibility, load, optimization, migrations, recovery and manuals. Pilot and production remain blocked. |
+
+The owner explicitly authorized a second agent for independent read-only review of each phase before closure. Use a single writer. For every phase read AGENTS.md and all versioned commercial documents, inspect Git state and verify the exact parent. Implement, test, address findings, document acceptance criteria, commits, risks, recovery and pending evidence. Commit locally and verify a clean tree. Create the next approved branch directly from the final phase commit without merging or moving any earlier branch. Start a fresh local Codex thread for that phase with the final hash, branch, path, owner mandate, source thread and handoff. Verify receipt once and transfer exclusive ownership. Do not run concurrent writers or lose earlier chats. The receiving thread continues this sequence through phase 9.
+
+Use Uruguayan Spanish with the owner and American English for code, comments and documentation. Preserve independent commercial UI, i18n, tenant and branch boundaries, audit, privacy, idempotency, recovery and resource limits. Never modify Frigate, security_alerts or the stable branch. No integration, publication, real data, Docker, development servers, deployment or external services. No fabricated measurements, field results, legal conclusions or real integrations. Use synthetic data and the production bundle with the in-process test bridge. Use per-command Codex <codex@localhost> for local commits, as in phase 2. No global identity changes.
+
+The laptop has a Python 3.11 test environment under `.git/p2/Scripts`, isolated alert dependencies under `.git/nvr`, Node 24 and npm via `node .git/package/bin/npm-cli.js`. Resolve the CLI and COMMERCIAL_PYTHON to absolute paths before entering commercial/web. Limit PYTHONPATH for NVR fixtures to the isolated alert check. Keep logs outside tracked files.
+
+## Phase 4 laptop checkpoint and transition
+
+From the integrated phase 3 record `0e0ebb06d`, the published history contains `c62108d59` for ledger, rules and migrations, `508107b79` for registers, reports, verification and portal services, `6884d209e` for staff and customer interfaces, and `dc58b7d65` for the synthetic benchmark. Local commits on `codex/phase-04-sales-loyalty` follow.
+
+| Commit | Evidence |
+| --- | --- |
+| f76ed3a28 | Independent review fixes, closed-link index 007, branch reattachment and interrupted-response regression cases. |
+| 27c845c07 | Process loss before and after commit, same-key recovery under contention, foreign owner denials and 100-profile benchmark stage. |
+| 6a55f526f | Bounded retries and explicit 503 counts for the load fixture. No application timeout increase. |
+
+Local checks passed 92 commercial tests, 33 isolated alert tests, 42 Chromium
+scenarios, pip check, Ruff, strict mypy, npm ci, ESLint, Prettier, locale
+parity, TypeScript and both production builds. Upgrade checks from commercial
+schema 003 and 006 passed. The full Linux NVR suite remains pending.
+
+See the [phase 4 evidence](phase-04.md) for criterion coverage, test conditions, performance misses and recovery. No dependency lock changes. Staff sales and customer features remain opt-in. An independent reviewer confirmed the two fixes on a second pass. The benchmark completed through 10,000 profiles with two 503 retries. Keep slow account reads, long-tail writer contention and deep lot expiration on the phase 9 optimization list. Require representative host tests, physical trials, privacy and legal review, Linux regressions, recovery objectives and separate release approval. No production acceptance.
+
+The documentation commit containing this record is the phase 4 branch tip. Resolve its hash with `git rev-parse codex/phase-04-sales-loyalty`. Phase 5 starts at that exact commit on `codex/phase-05-integrations`. Verify a clean tree and equal tips before the first phase 5 edit. Keep phase 4 intact. Start by reviewing [contracts](contracts.md), [operations](operations.md), [sales](sales.md), [privacy](privacy.md) and the approved phase 5 scope above. Keep imported economics behind the same authoritative transaction, identity and duplicate controls as manual operations.

@@ -1,6 +1,6 @@
 # Domain and contract design
 
-This document describes the target domain. See the [phase 1 runbook](foundation.md) for implemented endpoints and actual administrative guarantees. Economic commands are future scope. See [Insights](insights.md) for the phase 2 counting contract.
+This document describes the target domain. See the [phase 1 runbook](foundation.md) for implemented endpoints and actual administrative guarantees. See [Sales](sales.md) for the implemented local economic commands and their limits. See [Insights](insights.md) for the phase 2 counting contract.
 
 ## Ownership
 

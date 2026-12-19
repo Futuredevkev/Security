@@ -19,7 +19,7 @@ Use bounded queues, workers, requests, retries, deadlines, page sizes, caches, i
 | Chains | Evaluate 100,000/1,000,000 and 1,000,000/10,000,000 only on suitable test infrastructure. Replay partitions, duplicate and delayed sync, clock changes, and simultaneous debits. |
 | Multiple organizations | Test colliding identifiers, warm caches, revocation, exports, background work, per-tenant quotas, and noisy neighbors. Require zero cross-scope disclosures. |
 
-Initial local p95 targets for later phases are 100 ms for balance, 150 ms for customer search, 250 ms for a sale, and 500 ms for aggregate dashboards. Validate against representative hardware. For crossings, compare labeled human counts by entrance, direction, lighting, crowding, and occlusion. Report precision, recall, F1, sample size, ambiguity, interval error, coverage, and occupancy drift. A proposed F1 target of 0.95 per direction requires field evidence. No benchmark has run.
+Initial local p95 targets for later phases are 100 ms for balance, 150 ms for customer search, 250 ms for a sale, and 500 ms for aggregate dashboards. Validate against representative hardware. For crossings, compare labeled human counts by entrance, direction, lighting, crowding, and occlusion. Report precision, recall, F1, sample size, ambiguity, interval error, coverage, and occupancy drift. A proposed F1 target of 0.95 per direction requires field evidence. See the phase records for synthetic measurements. Representative validation remains open.
 
 ## Recovery
 

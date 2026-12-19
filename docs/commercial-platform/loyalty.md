@@ -21,7 +21,9 @@ visit benefit are program-wide. History, local movement sequence, coupon use,
 purchase count, spend, segmentation permission and optional birthday month
 are branch-specific. Staff cannot read the birthday month through the account
 view. Withdrawal deletes the month. A closed link removes that branch's
-identity mapping. The final unlink deactivates membership. Pseudonymous
+identity mapping. A closed branch cannot reattach that shared membership,
+even if another branch still has an active link. Obtain fresh consent for a
+new membership with no prior history. The final unlink deactivates membership. Pseudonymous
 financial rows remain for reconciliation, corrections and approved retention.
 A pending portal closure blocks new use through that identity. Never interpret
 an erased identifier as proof of anonymization. Timing and referential data
