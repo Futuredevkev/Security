@@ -9,6 +9,10 @@ export default defineConfig({
       use: { viewport: { width: 1366, height: 768 }, colorScheme: "light" },
     },
     {
+      name: "tablet",
+      use: { viewport: { width: 820, height: 1024 } },
+    },
+    {
       name: "mobile",
       use: {
         viewport: { width: 375, height: 812 },

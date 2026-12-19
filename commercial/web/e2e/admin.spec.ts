@@ -287,3 +287,72 @@ test("configured source requires explicit confirmation", async ({
     .click();
   await expect(page.getByText("MQTT source · Stopped")).toBeVisible();
 });
+
+test("Insights empty, degraded and calibration filters", async ({
+  admin: page,
+}, info) => {
+  await setup(page);
+  await create(page, "Businesses", "business", "Demo");
+  await create(page, "Branches", "branch", "North");
+  await create(page, "Installations", "installation", "Entrance");
+  await button(page, "Business Insights").click();
+  await expect(
+    page.getByText("No measurements for this selection."),
+  ).toBeVisible();
+  await expect(page.getByText(/Source unavailable/)).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Mode", exact: true })
+    .selectOption("true");
+  await expect(
+    page.getByRole("heading", { name: "Entrance · Calibration" }),
+  ).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Period", exact: true })
+    .selectOption("hour");
+  await button(page, "High contrast").click();
+  await button(page, "Switch to Spanish").click();
+  await expect(
+    page.getByText("No hay mediciones para esta selección."),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("insights.png") });
+});
+
+test("Insights measurements, owner calibration, keyboard and download", async ({
+  admin: page,
+}, info) => {
+  await setup(page);
+  await create(page, "Businesses", "business", "Test");
+  await create(page, "Branches", "branch", "Demo");
+  await create(page, "Installations", "installation", "Synthetic");
+  await button(page, "Business Insights").click();
+  await expect(
+    page.getByRole("region", { name: /Entries by weekday/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("table", { name: /Observed results/ }),
+  ).toBeVisible();
+  const pending = page.waitForEvent("download");
+  await button(page, "Export CSV").click();
+  expect((await pending).suggestedFilename()).toBe("insights.csv");
+  await button(page, "Add access point").click();
+  await page.getByLabel("Name", { exact: true }).fill("Calibration");
+  await page.getByLabel("Outside zone").fill("Outdoor");
+  await page.getByLabel("Inside zone").fill("Indoor");
+  await expect(
+    page.getByRole("checkbox", { name: "Calibration" }),
+  ).toBeChecked();
+  await button(page, "Save").click();
+  await expect(page.getByText("Calibration · v1")).toBeVisible();
+  await button(page, "Edit").click();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Edit")).toBeFocused();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.screenshot({
+    path: info.outputPath("measurements.png"),
+    fullPage: true,
+  });
+});

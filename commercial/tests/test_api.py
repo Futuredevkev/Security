@@ -25,7 +25,7 @@ ORIGIN = "https://store.test"
 PASSWORD = "a test credential only"
 
 
-class Administration(unittest.TestCase):
+class AdministrationFixture(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = self.enterContext(tempfile.TemporaryDirectory())
         self.token = secrets.token_urlsafe()
@@ -103,6 +103,8 @@ class Administration(unittest.TestCase):
         company = self.change("businesses", name=name)
         return str(self.change("branches", name=name, business_id=company["id"])["id"])
 
+
+class Administration(AdministrationFixture):
     def test_setup_and_session_safety(self) -> None:
         self.assertFalse(self.client.get(ROOT + "status").json()["setup_required"])
         self.assertEqual(self.identity["organization"]["currency"], "UYU")

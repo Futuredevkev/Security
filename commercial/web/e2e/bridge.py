@@ -2,6 +2,7 @@
 
 import json
 import sys
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -9,7 +10,9 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from commercial.api import create_app
+from commercial.db import Database
 from commercial.models import Settings
+from commercial.mqtt import MqttSettings
 
 
 def main() -> None:
@@ -22,6 +25,7 @@ def main() -> None:
                 "secret": "x" * 32,
                 "setup_token": "t" * 32,
                 "min_free_mb": 1,
+                "insights": {"allow_export": True},
             }
         )
         with TestClient(create_app(settings), base_url=settings.origin) as client:
@@ -34,6 +38,35 @@ def main() -> None:
                     content=request["body"],
                     headers=request["headers"],
                 )
+                if (
+                    request["path"] == "/api/v1/installations"
+                    and request["method"] == "POST"
+                    and response.status_code == 200
+                    and response.json()["name"] == "Synthetic"
+                ):
+                    # Provision an offline fixture only. No broker is started.
+                    device = response.json()["id"]
+                    org = response.json()["organization_id"]
+                    settings.mqtt = MqttSettings.model_validate(
+                        dict(
+                            organization_id=org,
+                            installation_id=device,
+                            host="example.test",
+                            topic_prefix="test",
+                            cameras=["door"],
+                            username="test",
+                            password="test",
+                        )
+                    )
+                    with Database(settings.database).transaction(write=True) as conn:
+                        conn.execute(
+                            "INSERT INTO access_revision VALUES(?,?,?,1,'','past','A','B','Archive',0,0,0,0)",
+                            (org, device, "a" * 32),
+                        )
+                        conn.execute(
+                            "INSERT INTO flow_bucket(organization_id,installation_id,access_id,version,ts,entries,exits) VALUES(?,?,?,1,?,4,3)",
+                            (org, device, "a" * 32, int(time.time()) // 300 * 300),
+                        )
                 print(
                     json.dumps(
                         {
