@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
-from . import customers
+from . import customers, sales, sales_inputs
 from .customer_inputs import Read, Write
 from .db import DatabaseBusy, InvalidDatabase
 from .insights.access import Access
@@ -42,6 +42,7 @@ from .models import (
     Setup,
 )
 from .runtime import Runtime
+from .sales_verification import Verification
 from .service import Refusal, Service, Session
 from .store import Row
 
@@ -74,10 +75,13 @@ def create_app(settings: Settings) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await run_in_threadpool(service.db.migrate)
         await run_in_threadpool(runtime.reconcile)
+        checks = Verification(runtime)
+        checks.start()
         logger.info("Commercial administration ready")
         try:
             yield
         finally:
+            await run_in_threadpool(checks.stop)
             await run_in_threadpool(runtime.stop)
             logger.info("Commercial administration stopped")
 
@@ -233,6 +237,16 @@ def create_app(settings: Settings) -> FastAPI:
     def change_customer(body: Write, session: _Auth, key: _Key) -> Row:
         """Perform one voluntary customer operation."""
         return customers.execute(service, session, body, str(key))
+
+    @api.post("/sales/read")
+    def sales_read(body: sales_inputs.Read, session: _Auth) -> Row:
+        """Read one scoped counter, report or program view."""
+        return sales.read(service, session, body)
+
+    @api.post("/sales/write")
+    def sales_write(body: sales_inputs.Write, session: _Auth, key: _Key) -> Row:
+        """Atomically confirm one economic command."""
+        return sales.write(service, session, body, str(key))
 
     exports = Exports()
 

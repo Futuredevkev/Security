@@ -1,0 +1,401 @@
+"""Exercise register operations through the authenticated ASGI application."""
+
+import sqlite3
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+from unittest.mock import patch
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from commercial.db import Database
+from commercial.insights.limits import Limits
+from commercial.sales_verification import verify_page
+from commercial.service import Service
+from commercial.store import Row, Store
+from commercial.tests.test_api import PASSWORD, ROOT, AdministrationFixture
+from commercial.tests.test_customers import ENROLL
+
+READ = {
+    "overview",
+    "history",
+    "preview",
+    "status",
+    "report",
+    "ranking",
+    "requests",
+    "reconcile",
+    "program",
+    "account",
+    "export",
+    "closures",
+    "rights",
+    "simulate",
+}
+TICKET: Row = dict(
+    amount=25000, payments={"cash": 15000, "card": 10000}, reference="Ticket-01"
+)
+
+
+class Sales(AdministrationFixture):
+    def setUp(self) -> None:
+        """Create one branch and two independent operators."""
+        super().setUp()
+        self.branch_id = self.branch()
+        self.register = self.change("registers", branch_id=self.branch_id, name="Desk")[
+            "id"
+        ]
+        self.config = self.settings.model_copy(
+            update={"sales": True, "customers": True}
+        )
+        self.user = self.change(
+            "users",
+            username="desk",
+            password=PASSWORD,
+            role="cashier",
+            branch_id=self.branch_id,
+        )
+        self.desk = self.login("desk", settings=self.config)
+        self.owner_session = self.operator("owner")
+        self.call("open", opening=50000)
+
+    def operator(self, name: str) -> TestClient:
+        """Share one running staff application across independent cookie jars."""
+        client = TestClient(
+            self.desk.app,
+            base_url=self.config.origin,
+            headers={"Origin": self.config.origin},
+        )
+        self.addCleanup(client.close)
+        response = client.post(
+            ROOT + "login",
+            json={"organization_id": self.org, "username": name, "password": PASSWORD},
+        )
+        response.raise_for_status()
+        client.headers["X-CSRF-Token"] = response.json()["csrf"]
+        return client
+
+    def call(
+        self,
+        action: str,
+        expected: int = 200,
+        *,
+        client: TestClient | None = None,
+        uid: str | None = None,
+        **values: Any,
+    ) -> Row:
+        """Check HTTP and cache boundaries for successful and failed operations."""
+        read = action in READ
+        response = (client or self.desk).post(
+            ROOT + "sales/" + ("read" if read else "write"),
+            json={
+                "branch_id": self.branch_id,
+                "register_id": self.register,
+                "action": action,
+                **values,
+            },
+            headers={} if read else {"Idempotency-Key": uid or str(uuid4())},
+        )
+        self.assertEqual(response.status_code, expected, response.text)
+        self.assertEqual(response.headers.get("cache-control"), "no-store")
+        return dict(response.json())
+
+    def manage(self, action: str, expected: int = 200, **values: Any) -> Row:
+        """Use the independent owner session."""
+        return self.call(action, expected, client=self.owner_session, **values)
+
+    def member(self) -> Row:
+        """Set up a consenting synthetic membership."""
+        self.manage(
+            "publish",
+            config={
+                "unit": 10000,
+                "rewards": [
+                    {
+                        "id": "gift",
+                        "name": "Gift",
+                        "kind": "product",
+                        "cost": 2,
+                        "stock": 1,
+                    }
+                ],
+            },
+            version=0,
+        )
+        response = self.owner_session.post(
+            ROOT + "customers/write",
+            headers={"Idempotency-Key": str(uuid4())},
+            json=dict(action="enroll", branch_id=self.branch_id, **ENROLL),
+        )
+        data = dict(response.json())
+        self.call("join", code=data["code"], consent=True, segmentation=True)
+        return data
+
+    def test_exact_amounts_shift_and_report(self) -> None:
+        """Exercise strict amounts, tender totals, duplicate receipts and shift cash."""
+        self.call("open", 409, opening=0)
+        for value in (-1, 0, 1.5, True, "1", 10**12):
+            self.call("purchase", 422, amount=value, payments={"cash": value})
+        self.call("purchase", 422, amount=20, payments={"cash": 10})
+        self.call(
+            "purchase", 422, **TICKET, items=[dict(sku="A", quantity=1, amount=100)]
+        )
+        self.call("purchase", **TICKET, items=[dict(sku="A", quantity=1, amount=25000)])
+        self.call("purchase", 409, **TICKET)
+        self.call("cash", amount=-1000, reason="Deposit")
+        self.call("cash", 409, amount=-65000, reason="Overspend")
+        self.assertEqual(self.call("overview")["shift"]["expected"], 64000)
+        self.call("close", 422, declared=0)
+        self.assertEqual(
+            self.call("close", declared=63999, reason="Count")["difference"], -1
+        )
+        self.call("purchase", 409, **TICKET)
+        summary = self.manage("report")
+        self.assertEqual(
+            (summary["gross"], summary["average"], summary["tickets"]),
+            (25000, 25000, 1),
+        )
+        self.assertIsNone(summary["entries"])
+        history = self.call("history")["items"]
+        self.assertEqual(history[0]["expected"], 64000)
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+
+    def test_duplicate_and_recovery(self) -> None:
+        """Retry one key concurrently and again after a grant change."""
+        key = str(uuid4())
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(
+                pool.map(lambda _: self.call("purchase", uid=key, **TICKET), range(100))
+            )
+        self.assertEqual(len({row["id"] for row in results}), 1)
+        self.call("purchase", 409, uid=key, amount=100, payments={"cash": 100})
+        self.assertEqual(self.call("status", key=key)["id"], results[0]["id"])
+        self.change(
+            "users/" + self.user["id"],
+            version=1,
+            active=True,
+            role="cashier",
+            branch_id=self.branch_id,
+        )
+        self.call("purchase", 401, uid=key, **TICKET)
+        self.desk = self.login("desk", settings=self.config)
+        with patch("commercial.sales.time", autospec=True) as clock:
+            clock.time.return_value = int(time.time()) + 172800
+            self.assertEqual(self.call("purchase", uid=key, **TICKET), results[0])
+        self.assertEqual(self.manage("report")["tickets"], 1)
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+
+    def test_rollback_and_suspected_duplicate(self) -> None:
+        """Roll back on audit failure and require unreferenced duplicate confirmation."""
+        with patch.object(
+            Store, "audit", side_effect=sqlite3.OperationalError("disk full")
+        ):
+            self.call("purchase", 503, **TICKET)
+        self.assertEqual(self.manage("report")["tickets"], 0)
+        self.assertEqual(self.call("overview")["shift"]["expected"], 50000)
+        self.call("purchase", amount=12, payments={"card": 12})
+        self.assertEqual(
+            self.call("purchase", 409, amount=12, payments={"card": 12})["detail"],
+            "possible_duplicate",
+        )
+        self.call("purchase", amount=12, payments={"card": 12}, acknowledge=True)
+        self.assertEqual(self.manage("report")["tickets"], 2)
+
+    def test_scope_and_feature_flags(self) -> None:
+        """Deny disabled and out-of-scope operations."""
+        self.call("overview", 403, client=self.client)
+        self.call("report", 403)
+        self.call("export", 403)
+        self.call("ranking", 403)
+        self.call("assign", 403, enabled=True, target=self.user["id"])
+        other = self.branch("Remote")
+        self.call("history", 403, branch_id=other)
+        self.manage("overview", 403, branch_id=other)
+        self.manage("purchase", 403, **TICKET)
+        self.manage("assign", target=self.identity["id"], enabled=True)
+        self.manage("purchase", 403, **TICKET)
+        self.call("overview", 403, register_id=None)
+        self.call("overview", 422, organization_id=self.org)
+        self.manage("report", 422, end="2026-02-31")
+
+    def test_returns_and_separation(self) -> None:
+        """Check review separation, balances and tender limits."""
+        sale = self.call("purchase", **TICKET)
+        change: Row = dict(
+            kind="refund",
+            target=sale["id"],
+            amount=10000,
+            reason="Return",
+            payments={"cash": 10000},
+        )
+        requests = [self.call("request", **change)["id"] for _ in range(2)]
+        requests.append(
+            self.call("request", **{**change, "payments": {"card": 10000}})["id"]
+        )
+        self.call("approve", 403, target=requests[0])
+        self.assertEqual(len(self.manage("requests")["items"]), 3)
+        self.manage("approve", target=requests[0])
+        self.manage("approve", 409, target=requests[0])
+        self.call(
+            "request", 409, kind="void", target=sale["id"], amount=0, reason="Cancel"
+        )
+        self.manage("approve", 409, target=requests[1])
+        self.manage("approve", target=requests[2])
+        self.manage("reject", target=requests[1])
+        self.assertEqual(self.manage("requests")["items"], [])
+        r = self.manage("report")
+        self.assertEqual((r["refunds"], r["net"], r["average"]), (20000, 5000, 5000))
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+
+    def test_membership_and_redemption_debt(self) -> None:
+        """Require an independent proof and retain debt when reversing a spent sale."""
+        member = self.member()
+        code = member["code"]
+        quote = self.call("preview", amount=TICKET["amount"], code=code)
+        self.assertEqual(quote["points"], 2)
+        payload: Row = dict(
+            **TICKET,
+            code=code,
+            version=quote["version"],
+            program_version=quote["program_version"],
+            expected_points=quote["points"],
+        )
+        sale = self.call("purchase", **payload)
+        self.assertEqual(sale["points"], 2)
+        ranked = self.manage("ranking")["items"][0]
+        self.assertEqual(ranked["spend"], 25000)
+        self.assertNotIn("subject", ranked)
+        self.assertNotIn("member_id", ranked)
+        self.assertEqual(self.manage("report")["buyers"], 1)
+        version = self.call("account", code=code)["version"]
+        self.call(
+            "redeem",
+            403,
+            code=code,
+            reward_id="gift",
+            version=version,
+            program_version=1,
+            authorization=code,
+        )
+        proof = self.manage("physical", customer_id=member["id"])["code"]
+        self.call(
+            "redeem",
+            code=code,
+            reward_id="gift",
+            version=version,
+            program_version=1,
+            authorization=proof,
+        )
+        self.assertEqual(self.call("account", code=code)["available"], 0)
+        self.assertEqual(self.manage("report")["redeemed"], 2)
+        request = self.call(
+            "request", kind="void", amount=0, target=sale["id"], reason="Cancelled"
+        )
+        self.manage("approve", target=request["id"])
+        self.assertEqual(self.call("account", code=code)["debt"], 2)
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+        with self.db.transaction() as conn:
+            dump = "".join(conn.iterdump())
+        self.assertNotIn(proof, dump)
+        self.assertNotIn(code, dump)
+
+    def test_subject_and_erasure(self) -> None:
+        """Separate personal rights history from retained economic records."""
+        member = self.member()
+        key = member["id"]
+        self.call("rights", 403, customer_id=key)
+        preview = self.call("preview", amount=TICKET["amount"], code=member["code"])
+        self.call(
+            "purchase",
+            **TICKET,
+            code=member["code"],
+            version=preview["version"],
+            program_version=1,
+            expected_points=2,
+        )
+        for sort in ("spend", "average", "new", "tickets", "frequency", "recent"):
+            self.assertEqual(
+                self.manage("ranking", sort=sort)["items"][0]["average"], 25000
+            )
+        self.assertEqual(self.manage("ranking", sort="repeat")["items"], [])
+        self.assertEqual(self.manage("ranking", min_age=3)["items"], [])
+        for version, action in enumerate(("close", "erase"), start=1):
+            response = self.owner_session.post(
+                ROOT + "customers/write",
+                headers={"Idempotency-Key": str(uuid4())},
+                json=dict(
+                    action=action, id=key, branch_id=self.branch_id, version=version
+                ),
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            if action == "close":
+                items = self.manage("rights", customer_id=key)["items"]
+                self.assertEqual(items[0]["action"], "close")
+                self.assertTrue(any(item.get("amount") == 25000 for item in items))
+                self.assertNotIn(member["code"], str(items))
+                self.assertEqual(self.manage("ranking")["items"], [])
+        self.manage("rights", 404, customer_id=key)
+        self.assertEqual(self.manage("report")["net"], 25000)
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+
+    def test_aggregate_coverage(self) -> None:
+        """Reject incomplete or calibration data for aggregate conversion."""
+        installation = self.change(
+            "installations", name="Synthetic", branch_id=self.branch_id
+        )["id"]
+        self.owner_session = self.login(
+            settings=self.config.model_copy(update={"insights": Limits()})
+        )
+        with self.db.transaction(write=True) as conn:
+            conn.execute(
+                """INSERT INTO access_revision VALUES(?,?,'door',1,'source','camera','out','in','Door',1,0,0,1)""",
+                (self.org, installation),
+            )
+            conn.executemany(
+                """INSERT INTO flow_bucket(organization_id,installation_id,access_id,version,ts,entries)
+            VALUES(?,?,'door',1,?,1)""",
+                ((self.org, installation, 1735700400 + i * 300) for i in range(288)),
+            )
+        period: Row = dict(end="2025-01-01", days=1)
+        self.assertEqual(self.manage("report", **period)["entries"], 288)
+        with self.db.transaction(write=True) as conn:
+            conn.execute("UPDATE flow_bucket SET gaps=1 WHERE ts=1735700400")
+        self.assertIsNone(self.manage("report", **period)["entries"])
+        with self.db.transaction(write=True) as conn:
+            conn.execute("UPDATE flow_bucket SET gaps=0")
+            conn.execute("UPDATE access_revision SET calibration=1")
+        self.assertIsNone(self.manage("report", **period)["entries"])
+
+    def test_post_commit_verification(self) -> None:
+        """Recover unacknowledged work and freeze on a corrupt receipt."""
+        service = Service(self.config)
+        with patch("commercial.sales_verification.verify_page", return_value=0):
+            self.call("purchase", **TICKET)
+            self.assertGreater(verify_page(service), 0)
+            self.assertEqual(verify_page(service), 0)
+            self.call("purchase", amount=1, payments={"card": 1})
+            with patch("commercial.sales_verification.json") as decoder:
+                decoder.loads.return_value = {}
+                self.assertEqual(verify_page(service), 1)
+            self.assertEqual(verify_page(service), 0)
+            self.assertTrue(self.call("overview")["frozen"])
+            self.call("purchase", 409, amount=42, payments={"card": 42})
+
+    def test_restore_freeze(self) -> None:
+        """Require post-restore reconciliation and refuse unresolved mismatches."""
+        self.call("purchase", **TICKET)
+        copy = self.settings.database.with_name("restored.db")
+        self.db.restore(copy)
+        settings = self.config.model_copy(update={"database": copy})
+        self.owner_session = self.login(settings=settings)
+        self.desk = self.login("desk", settings=settings)
+        self.assertTrue(self.call("overview")["frozen"])
+        self.call("purchase", 409, **TICKET)
+        self.manage("resume", 409, reason="Verification")
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+        self.manage("resume", reason="Checked independent record")
+        with Database(copy).transaction(write=True) as conn:
+            conn.execute("UPDATE sales_shift SET expected=0")
+        self.assertTrue(self.manage("reconcile")["frozen"])
+        self.manage("resume", 409, reason="Unresolved")

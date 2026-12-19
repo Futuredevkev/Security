@@ -7,6 +7,7 @@ import sqlite3
 import time
 import unicodedata
 
+from . import portal_access
 from .customer_inputs import (
     Consent,
     Counter,
@@ -20,6 +21,7 @@ from .customer_inputs import (
     Visit,
     Write,
 )
+from .loyalty import Loyalty
 from .service import Refusal, Service, Session
 from .store import Row, Store
 
@@ -51,7 +53,10 @@ def _profile(row: sqlite3.Row) -> Row:
 class Registry:
     """Run a single request inside a serialized transaction including access audit."""
 
-    def __init__(self, store: Store, actor: Row, body: Read | Write):
+    def __init__(
+        self, store: Store, actor: Row, body: Read | Write, portal: bool = False
+    ):
+        self.portal = portal
         self.visibility = "" if actor["role"] == "owner" else " AND active=1"
         self.conn = store.conn
         self.actor = actor
@@ -79,6 +84,12 @@ class Registry:
         presented = isinstance(body, (Lookup, Visit))
         condition = "digest=? AND active=1" if presented else "id=?"
         value = _digest(body.code) if isinstance(body, (Lookup, Visit)) else body.id
+        if self.portal and isinstance(body, (Lookup, Visit)):
+            dynamic = portal_access.resolve(self.conn, *self.scope, body.code)
+            if dynamic:
+                condition, value = "id=? AND active=1", dynamic
+        if body.action not in {"history", "export", "close", "erase"}:
+            condition += " AND NOT EXISTS(SELECT 1 FROM portal_request WHERE customer_id=customer.id)"
         row = self.conn.execute(
             f"SELECT {_PROFILE} FROM customer WHERE {_SCOPE} AND {condition}{self.visibility}",
             (*self.scope, value),
@@ -242,7 +253,7 @@ def execute(
         raise Refusal(403, "forbidden")
     with service.store(write=True) as store:
         actor = service.actor(store, session, write=True)
-        registry = Registry(store, actor, body)
+        registry = Registry(store, actor, body, bool(service.settings.portal_origin))
         if isinstance(body, (Search, History, Lookup)):
             result = registry.read(body)
         else:
@@ -254,7 +265,28 @@ def execute(
                 if receipt["fingerprint"] != fingerprint:
                     raise Refusal(409, "conflict")
                 return dict(json.loads(receipt["result"]))
+            if isinstance(body, Lifecycle) and body.action == "close":
+                Loyalty(
+                    store.conn,
+                    *registry.scope,
+                    actor["id"],
+                    now(),
+                    secrets.token_hex(16),
+                ).close(body.id)
             result = registry.write(body)
+            if isinstance(body, Visit) and service.settings.sales:
+                if store.conn.execute(
+                    "SELECT 1 FROM sales_freeze WHERE organization_id=?",
+                    (actor["organization_id"],),
+                ).fetchone():
+                    raise Refusal(409, "frozen")
+                Loyalty(
+                    store.conn,
+                    *registry.scope,
+                    actor["id"],
+                    now(),
+                    secrets.token_hex(16),
+                ).visit(result["id"], result["version"] * 2)
             store.remember(
                 actor,
                 key,

@@ -1,0 +1,201 @@
+"""Serve the customer-only application on its own private HTTPS hostname."""
+
+import argparse
+import os
+import re
+import shutil
+import sqlite3
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware.base import RequestResponseEndpoint
+
+from .db import DatabaseBusy, InvalidDatabase
+from .models import Settings
+from .portal_auth import Auth, Login, Register
+from .portal_service import Command, Proof, execute
+from .service import Refusal, Session
+from .store import Row
+
+_COOKIE = "__Host-customer"
+_DIST = Path(__file__).parent / "web" / "portal" / "dist"
+
+
+def _error(status: int, code: str) -> JSONResponse:
+    return JSONResponse(
+        {"detail": code}, status_code=status, headers={"Cache-Control": "no-store"}
+    )
+
+
+def create_app(settings: Settings) -> FastAPI:
+    """Create only customer routes, without staff, telemetry or NVR handlers."""
+    origin = settings.portal_origin
+    if not origin or not settings.sales or not settings.customers:
+        raise ValueError("Portal disabled")
+    auth = Auth(settings)
+    app = FastAPI(
+        title="Customer portal",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        redirect_slashes=False,
+    )
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Enforce a fixed origin, private responses and bounded JSON writes."""
+        headers = request.headers
+        if headers.get("host") != origin.removeprefix("https://"):
+            return _error(400, "invalid_origin")
+        if request.method not in {"GET", "HEAD"}:
+            if headers.get("origin") != origin:
+                return _error(403, "invalid_origin")
+            if (
+                headers.get("content-type", "").split(";")[0].strip().lower()
+                != "application/json"
+            ):
+                return _error(415, "invalid_input")
+            length = headers.get("content-length", "")
+            if (
+                not re.fullmatch("[0-9]{1,5}", length)
+                or int(length) > 4096
+                or "transfer-encoding" in headers
+            ):
+                return _error(413, "invalid_input")
+            try:
+                free = (
+                    await run_in_threadpool(shutil.disk_usage, settings.database.parent)
+                ).free
+            except OSError:
+                free = 0
+            if (
+                free < settings.min_free_mb * 1024 * 1024
+                and request.url.path != "/api/v1/logout"
+            ):
+                return _error(503, "unavailable")
+        response = await call_next(request)
+        response.headers.update(
+            {
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+                "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'",
+                "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+            }
+        )
+        return response
+
+    @app.exception_handler(Refusal)
+    async def refusal(request: Request, exc: Refusal) -> JSONResponse:
+        """Return only application-level failure codes."""
+        return _error(exc.status, exc.code)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        """Never reflect submitted passwords or identifiers."""
+        return _error(422, "invalid_input")
+
+    @app.exception_handler(sqlite3.IntegrityError)
+    async def conflict(request: Request, exc: sqlite3.IntegrityError) -> JSONResponse:
+        """Suppress internal constraint and table names."""
+        return _error(409, "conflict")
+
+    async def unavailable(request: Request, exc: Exception) -> JSONResponse:
+        """Fail closed on storage errors."""
+        return _error(503, "unavailable")
+
+    for error in (sqlite3.Error, DatabaseBusy, InvalidDatabase, OSError):
+        app.add_exception_handler(error, unavailable)
+
+    def start(body: Login, response: Response) -> Row:
+        token, identity = auth.authenticate(body)
+        response.set_cookie(
+            _COOKIE,
+            token,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+            max_age=auth.ttl,
+        )
+        return identity
+
+    @app.post("/api/v1/login")
+    def login(body: Login, response: Response) -> Row:
+        """Issue a customer-only session."""
+        return start(body, response)
+
+    @app.post("/api/v1/register")
+    def register(body: Register, response: Response) -> Row:
+        """Exchange one invitation or in-person recovery proof."""
+        return start(body, response)
+
+    @app.get("/api/v1/session")
+    def session(request: Request) -> Row:
+        """Resume a current browser session without exposing personal data."""
+        token = request.cookies.get(_COOKIE, "")
+        with auth.db.transaction() as conn:
+            auth.subject(conn, Session(token), write=False)
+        return dict(csrf=auth.csrf(token))
+
+    @app.post("/api/v1/logout")
+    def logout(request: Request, response: Response) -> Row:
+        """Permit signed logout even under low free space."""
+        return account(Proof(action="logout"), request, response)
+
+    @app.post("/api/v1/account")
+    def account(body: Command, request: Request, response: Response) -> Row:
+        """Operate exclusively on the customer proven by the session."""
+        session = Session(
+            request.cookies.get(_COOKIE, ""), request.headers.get("X-CSRF-Token", "")
+        )
+        result = execute(auth, session, body)
+        if body.action in ("close", "logout"):
+            response.delete_cookie(
+                _COOKIE, secure=True, httponly=True, samesite="strict"
+            )
+        return result
+
+    if (_DIST / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=_DIST, html=True))
+    return app
+
+
+def main() -> None:
+    """Start one loopback-only worker behind an independent HTTPS gateway."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("settings", type=Path)
+    parser.add_argument("--port", type=int, default=8766)
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error("Invalid port")
+    if not (_DIST / "index.html").is_file():
+        parser.error("Build the customer portal before starting")
+    if os.name == "posix":
+        os.umask(0o077)
+    try:
+        settings = Settings.model_validate_json(args.settings.read_bytes())
+        app = create_app(settings)
+    except (OSError, ValidationError, ValueError):
+        parser.error("Invalid or disabled customer configuration")
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=args.port,
+        proxy_headers=False,
+        server_header=False,
+        access_log=False,
+        backlog=32,
+        limit_concurrency=16,
+        timeout_keep_alive=5,
+        timeout_graceful_shutdown=10,
+    )
+
+
+if __name__ == "__main__":
+    main()

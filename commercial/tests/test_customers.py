@@ -252,7 +252,9 @@ class Customers(AdministrationFixture):
                 )
         source.migrate()
         with source.transaction() as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(
+                conn.execute("PRAGMA user_version").fetchone()[0], len(db._MIGRATIONS)
+            )
             self.assertEqual(
                 conn.execute("SELECT name FROM organizations").fetchone()[0], "Example"
             )

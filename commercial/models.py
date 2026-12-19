@@ -58,6 +58,25 @@ class Settings(Input):
     auth_per_minute: int = Field(default=30, ge=2, le=300)
     min_free_mb: int = Field(default=256, ge=1, le=1048576)
     customers: bool = False
+    sales: bool = False
+    portal_origin: str | None = None
+
+    @model_validator(mode="after")
+    def boundaries(self) -> "Settings":
+        """Isolate browser credentials and require enabled customer operations."""
+        if self.portal_origin is not None:
+            self.validate_origin(self.portal_origin)
+            if (
+                not self.sales
+                or not self.customers
+                or self.portal_origin.split(":")[1].rstrip(".")
+                == self.origin.split(":")[1].rstrip(".")
+            ):
+                raise ValueError(
+                    "A separate portal hostname and enabled sales and customers are required"
+                )
+        return self
+
     insights: Limits | None = None
     mqtt: MqttSettings | None = None
 
