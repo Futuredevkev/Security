@@ -1,0 +1,29 @@
+mqtt:
+  host: broker
+  topic_prefix: lab
+detectors:
+  cpu:
+    type: cpu
+    num_threads: 1
+detect:
+  enabled: true
+  width: 640
+  height: 480
+  fps: 2
+record:
+  enabled: true
+  continuous:
+    days: 1
+cameras:
+  a:
+    ffmpeg:
+      inputs:
+        - path: /tmp/a.mp4
+          input_args: -re -stream_loop -1
+          roles: [detect, record]
+  b:
+    ffmpeg:
+      inputs:
+        - path: /tmp/b.mp4
+          input_args: -re -stream_loop -1
+          roles: [detect, record]
