@@ -174,3 +174,20 @@ codex/phase-08-team directly at that tip. Follow the owner mandate above
 through phase 9. Keep phase 6 blocked. Use synthetic staff credentials only,
 explicit attribution, reviewed goals, reconciled incentives and auditable
 appeals. Real employee use requires labor review. No pilot or production.
+
+## Phase 8 laptop checkpoint
+
+Verified clean start at f2470c199972b1cd1c3966560e7d20170ba4b2b6.
+Local commit 1ae9551bc adds migration 009, optional synthetic Team,
+register-scoped goals, claims, recognition, appeals, UI and tests.
+See [phase 8](phase-08.md) for acceptance, review, recovery and limitations.
+97 commercial tests passed, plus the revised Team test, migration check,
+static checks, both builds and three Chromium profiles. Labor review remains
+mandatory before any real personnel use. Keep phase 6 blocked.
+
+The documentation commit containing this record closes phase 8. Resolve
+with git rev-parse codex/phase-08-team. Start codex/phase-09-validation at
+that exact tip. Follow the laptop mandate above through final local regression,
+accessibility, load, optimization, migrations, recovery and manuals. Include
+the phase 4 latency risks and Team in validation. Preserve every previous
+branch. No pilot, production or further transfer after phase 9.

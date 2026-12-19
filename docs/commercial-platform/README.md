@@ -21,3 +21,5 @@ before starting the next phase.
 8. [Roadmap and phase 1 scope](roadmap.md)
 
 Read [AGENTS.md](../../AGENTS.md) before changing the repository. Keep documents in American English and user discussions in Spanish. Update documentation alongside behavior. Separate design targets from evidence.
+
+See [Synthetic Team and its acceptance record](phase-08.md).
