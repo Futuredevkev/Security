@@ -24,9 +24,9 @@ git diff --check commercial/phase-01-integrated..HEAD
 | Implemented | Independent FastAPI application, local SQLite revision 001, private setup, scoped operator grants and sessions, idempotent changes, audit, bounded MQTT 5 observer, diagnostics, bilingual React console, and recovery tools. No Frigate source changes. See the [runbook](foundation.md). |
 | Partial | Representative performance and NVR regression evidence. Windows lacks the Unix resource module. No physical NVR, TLS broker, shared-host load trial, Linux service deployment, or real store data. |
 | Blocked for production | Validate recording continuity, resource limits, Linux regressions, installation security, legal basis, licensing, retention, and restore objectives. Review preexisting alert risks separately before active use. |
-| Implemented locally | Phase 2 Business Insights on its feature branch. See [runbook](insights.md) and [F2-01 through F2-50 evidence](phase-02.md). |
-| Implemented locally | Phase 3 Customers. See [staff guide](customers.md) and [validation](phase-03.md). |
-| Pending | Representative validation, separate integration approval and phases 4 through 9. Security hardening needs its own authorization. |
+| Integrated locally | Phase 2 Business Insights. See [runbook](insights.md) and [F2-01 through F2-50 evidence](phase-02.md). |
+| Integrated locally | Phase 3 Customers. See [staff guide](customers.md) and [validation](phase-03.md). |
+| Pending | Representative validation and implementation of phases 4 through 9. Security hardening needs its own authorization. |
 
 Keep the external-first adapter, existing Frigate visual language, independent permissions and data, voluntary QR, authoritative shared redemptions, and default-off biometrics. Preserve the [decisions](architecture.md) and [domain contracts](contracts.md). Commercial execution is optional. Do not start development servers, build Docker images, access real data, or publish without authorization.
 
@@ -78,12 +78,20 @@ Before approaching context limits, update this handoff with progress, dirty file
 
 The portable phase 2 specification is [phase-02-approved-design.md](phase-02-approved-design.md). It contains the implementation order, engineering decisions, limits, acceptance criteria, validation requirements, and restrictions. A local attachment from the original chat is not required.
 
-## Current handoff after phase 3
+## Phase 3 implementation history
 
 The original request came from thread 01a28bf1-4e01-7d71-b6fb-6f4b52efada5. The owner requested phase 3 on the desktop after finishing phase 2 on the laptop. Thread 01a28c1b-6c9d-7e21-9daf-ad90fc6be2ac synchronized the commercial checkout by fast-forward and handed off once to the clean phase 3 session 01a28c6b-cded-7bc0-bf1e-2c73070ac7d2. Use D:\proyectos\Security-Commercial on this desktop. Laptop paths above are historical.
 
-Verified clean phase 2 HEAD and remote tracking tip at 31bc0541e442e226c703e2e6935476017349dd51. Local implementation branch codex/phase-03-customers starts there. Integration remains at 4cb4aa6bd and the stable NVR branch remains at b0c13d07b. Resolve the current documentation tip and verify a clean working tree with git status -sb and git log --oneline 31bc0541e..HEAD. No merge, push, deployment, real data, Docker build or development server was authorized or performed for phase 3.
+Verified clean phase 2 HEAD and remote tracking tip at 31bc0541e442e226c703e2e6935476017349dd51. Local implementation branch codex/phase-03-customers starts there. Before local integration, the commercial branch was at 4cb4aa6bd and the stable NVR branch remains at b0c13d07b. Resolve the current documentation tip and verify a clean working tree with git status -sb and git log --oneline 31bc0541e..HEAD. No merge, push, deployment, real data, Docker build or development server was authorized or performed for phase 3.
 
 Schema 003, private customers flag off by default, branch-specific voluntary enrollment, separate visit permission, opaque cards, staff confirmations, search, rights and recovery are documented in [Customers](customers.md). See [commits, measurements and review](phase-03.md). Final local checks passed 58 commercial tests, 33 isolated alert tests and 24 browser scenarios. No known open synthetic test failure. Keep protected pre-upgrade backups. Restore closes active profiles. Reconcile deletions in isolation.
 
-Next action is owner review of the local changes. Phase 2 and phase 3 integration, publication, Linux validation, hardware accuracy and coexistence trials (F2-48 and F2-49), privacy clearance and any real-site work remain separate gates. Do not begin phase 4 without explicit approval in a clean chat. Its proposed scope is purchases, loyalty and the customer portal under the existing roadmap.
+## Current handoff for phase 4 design
+
+The owner subsequently approved local integration of phases 2 and 3 and requested phase 4 design in a fresh chat. In the commercial worktree, codex/commercial-platform advanced by fast-forward from 4cb4aa6bd to 31bc0541e (16 commits), then to 25d7cb388 (6 commits). Both feature branches retain their original tips. The stable NVR branch remains at b0c13d07b. No push or deployment.
+
+Only phase 4 design is authorized. Review the master engineering request, current implementation, roadmap, contracts, architecture, access, privacy, operations and prior validation. Present the proposed scope, design, alternatives, risks, measurable acceptance criteria, tests and rollback to the owner in Spanish. Preserve the visual language, voluntary identification, branch boundaries and authoritative financial transactions. Wait for explicit implementation approval before creating a branch or writing phase 4 code.
+
+Linux validation, representative accuracy and coexistence (F2-48 and F2-49), physical QR trials, privacy clearance, publication and real-site work remain separate gates.
+
+Local integration verification on Windows passed 58 commercial tests, 33 isolated alert tests, 24 Chromium scenarios, dependency checks, Ruff, strict mypy, ESLint, Prettier, translation parity, TypeScript and the production build. Commercial files match 25d7cb388 exactly. The integration follow-up only updates documentation and removes a trailing blank line. Local recovery tags commercial/phase-02-integrated and commercial/phase-03-integrated mark the phase 2 tip and the documented integration tip. These tags do not back up application data.

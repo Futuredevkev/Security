@@ -113,4 +113,3 @@ changes, disabled accesses, and timezone boundaries. Record p50, p95, and p99
 where performance is measured. Do not claim physical precision without human
 reference counts on representative hardware. Do not run a development server,
 Docker builds, deployment, merge, release, or push as part of implementation.
-
