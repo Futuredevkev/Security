@@ -19,18 +19,21 @@ CREATE TABLE customer (
 ) STRICT;
 CREATE INDEX customer_directory ON customer(organization_id,branch_id,sort_key,id);
 
+CREATE INDEX customer_active_directory ON customer(organization_id,branch_id,sort_key,id) WHERE active=1;
+
 CREATE UNIQUE INDEX register_scope ON registers(organization_id,branch_id,id);
 CREATE TABLE customer_event (
     organization_id TEXT NOT NULL,
     branch_id TEXT NOT NULL,
     customer_id TEXT NOT NULL,
-    seq INTEGER PRIMARY KEY,
+    seq INTEGER NOT NULL,
     action TEXT NOT NULL,
     ts INTEGER NOT NULL,
     actor_id TEXT,
     register_id TEXT,
     notice TEXT,
     decision INTEGER CHECK(decision IN (0,1)),
+    PRIMARY KEY(organization_id,branch_id,customer_id,seq),
     CHECK((notice IS NULL) = (decision IS NULL)),
     CHECK((actor_id IS NULL) = (action='restore')),
     FOREIGN KEY(organization_id,branch_id,customer_id)
@@ -39,4 +42,3 @@ CREATE TABLE customer_event (
     FOREIGN KEY(organization_id,branch_id,register_id)
         REFERENCES registers(organization_id,branch_id,id)
 ) STRICT;
-CREATE INDEX customer_timeline ON customer_event(organization_id,branch_id,customer_id,seq);

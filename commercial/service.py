@@ -70,6 +70,10 @@ class Service:
     def _sign(self, data: bytes) -> str:
         return hmac.digest(self._secret, data, "sha256").hex()
 
+    def customer_fingerprint(self, body: Input) -> str:
+        """Bind customer receipts to the submitted fields without storing them."""
+        return self._sign(b"customer:" + body.model_dump_json().encode())
+
     @contextmanager
     def _password_work(self) -> Iterator[None]:
         with self._lock:
@@ -109,6 +113,7 @@ class Service:
             **actor,
             "organization": store.find("organizations", org, org),
             "csrf": self._csrf(session),
+            "customers": self.settings.customers,
             "insights": bool(self.settings.insights and actor["role"] != "cashier"),
         }
 

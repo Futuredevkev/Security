@@ -17,6 +17,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
+from . import customers
+from .customer_inputs import Read, Write
 from .db import DatabaseBusy, InvalidDatabase
 from .insights.access import Access
 from .insights.export import Exports
@@ -221,6 +223,16 @@ def create_app(settings: Settings) -> FastAPI:
     def organization(body: OrganizationUpdate, session: _Auth, key: _Key) -> Row:
         """Update the owner's organization defaults."""
         return service.command(session, str(key), "organizations", body)
+
+    @api.post("/customers/read")
+    def read_customer(body: Read, session: _Auth) -> Row:
+        """Read scoped customer data without credentials or names in URLs."""
+        return customers.execute(service, session, body)
+
+    @api.post("/customers/write")
+    def change_customer(body: Write, session: _Auth, key: _Key) -> Row:
+        """Perform one voluntary customer operation."""
+        return customers.execute(service, session, body, str(key))
 
     exports = Exports()
 

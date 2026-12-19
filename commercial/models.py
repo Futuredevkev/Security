@@ -57,6 +57,7 @@ class Settings(Input):
     session_seconds: int = Field(default=28800, ge=300, le=86400)
     auth_per_minute: int = Field(default=30, ge=2, le=300)
     min_free_mb: int = Field(default=256, ge=1, le=1048576)
+    customers: bool = False
     insights: Limits | None = None
     mqtt: MqttSettings | None = None
 

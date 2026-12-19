@@ -180,8 +180,8 @@ class Database:
                         # A snapshot cannot prove that consent is still current.
                         snapshot.execute(
                             """INSERT INTO customer_event
-                            (organization_id,branch_id,customer_id,action,ts)
-                            SELECT organization_id,branch_id,id,'restore',unixepoch()
+                            (organization_id,branch_id,customer_id,seq,action,ts)
+                            SELECT organization_id,branch_id,id,(version+1)*2,'restore',unixepoch()
                             FROM customer WHERE active=1"""
                         )
                         snapshot.execute(
