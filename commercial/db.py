@@ -1,0 +1,199 @@
+"""Versioned local storage and isolated snapshot recovery for commerce."""
+
+import argparse
+import os
+import sqlite3
+import tempfile
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+_APPLICATION_ID = 0x434F4D4D  # COMM
+_MIGRATIONS = (Path(__file__).with_name("migrations") / "001_foundation.sql",)
+_BUSY_SECONDS = 1.0
+_COPY_SECONDS = 300.0
+
+
+class DatabaseBusy(RuntimeError):
+    """The storage lock deadline expired."""
+
+
+class InvalidDatabase(RuntimeError):
+    """Storage belongs to another application or failed validation."""
+
+
+def _version(conn: sqlite3.Connection, *, initializing: bool = False) -> int:
+    application = conn.execute("PRAGMA application_id").fetchone()[0]
+    version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    if initializing and application == version == 0:
+        if not conn.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone():
+            return 0
+    if application != _APPLICATION_ID or not 1 <= version <= len(_MIGRATIONS):
+        raise InvalidDatabase("Unsupported database identity or schema version")
+    if not initializing and version != len(_MIGRATIONS):
+        raise InvalidDatabase("Migration required")
+    return version
+
+
+def _apply(conn: sqlite3.Connection, version: int) -> None:
+    # executescript commits an open transaction before running its first statement.
+    for index, file in enumerate(_MIGRATIONS[version:], start=version + 1):
+        statement = ""
+        for line in file.read_text(encoding="utf-8").splitlines(keepends=True):
+            statement += line
+            if sqlite3.complete_statement(statement):
+                conn.execute(statement)
+                statement = ""
+        if statement.strip():
+            raise InvalidDatabase("Incomplete migration")
+        conn.execute(f"PRAGMA user_version = {index}")
+    conn.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
+
+
+def _validate(conn: sqlite3.Connection, *, full: bool) -> None:
+    _version(conn)
+    # SQLite maintains internal indexes and statistics independently of migrations.
+    query = (
+        "SELECT type, name, sql FROM sqlite_schema "
+        "WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name"
+    )
+    with closing(sqlite3.connect(":memory:")) as reference:
+        _apply(reference, 0)
+        if [tuple(row) for row in conn.execute(query)] != reference.execute(
+            query
+        ).fetchall():
+            raise InvalidDatabase("Unexpected database schema")
+    if full:
+        if conn.execute("PRAGMA integrity_check(1)").fetchone()[0] != "ok":
+            raise InvalidDatabase("Database integrity check failed")
+        if conn.execute("PRAGMA foreign_key_check").fetchone():
+            raise InvalidDatabase("Database ownership check failed")
+
+
+class Database:
+    """Open a separate, short-lived SQLite connection for each transaction."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path.absolute()
+        self._writer = threading.Lock()
+
+    @contextmanager
+    def _connect(self, mode: str) -> Iterator[sqlite3.Connection]:
+        try:
+            with closing(
+                sqlite3.connect(
+                    f"{self.path.as_uri()}?mode={mode}",
+                    uri=True,
+                    timeout=_BUSY_SECONDS,
+                    isolation_level=None,
+                )
+            ) as conn:
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA trusted_schema = OFF")
+                conn.execute("PRAGMA foreign_keys = ON")
+                conn.execute("PRAGMA recursive_triggers = ON")
+                conn.execute("PRAGMA synchronous = FULL")
+                yield conn
+        except sqlite3.OperationalError as exc:
+            if getattr(exc, "sqlite_errorcode", 0) & 255 in (
+                sqlite3.SQLITE_BUSY,
+                sqlite3.SQLITE_LOCKED,
+            ):
+                raise DatabaseBusy("Storage busy") from exc
+            raise
+
+    def migrate(self) -> None:
+        """Initialize a private database or migrate an existing commercial file."""
+        self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        try:
+            descriptor = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            os.close(descriptor)
+        with self._connect("rw") as conn, conn:
+            _version(conn, initializing=True)
+            if conn.execute("PRAGMA journal_mode = WAL").fetchone()[0] != "wal":
+                raise InvalidDatabase("WAL mode required")
+            conn.execute("BEGIN IMMEDIATE")
+            version = _version(conn, initializing=True)
+            changed = version < len(_MIGRATIONS)
+            if changed:
+                _apply(conn, version)
+            _validate(conn, full=changed)
+
+    @contextmanager
+    def transaction(self, write: bool = False) -> Iterator[sqlite3.Connection]:
+        """Reserve writes up front and roll back on exceptions."""
+        # Keep waiting connections open so the last writer need not checkpoint
+        # and reopen the WAL between consecutive local commands.
+        with self._connect("rw" if write else "ro") as conn:
+            if write and not self._writer.acquire(timeout=_BUSY_SECONDS):
+                raise DatabaseBusy("Commercial writer saturated")
+            try:
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                    _version(conn)
+                    yield conn
+            finally:
+                if write:
+                    self._writer.release()
+
+    def backup(self, destination: Path) -> None:
+        """Publish a validated standalone snapshot without replacing any file."""
+        self._copy(destination, restore=False)
+
+    def restore(self, destination: Path) -> None:
+        """Recover to a new file, revoking sessions and disabling intake."""
+        self._copy(destination, restore=True)
+
+    def _copy(self, destination: Path, *, restore: bool) -> None:
+        target = destination.absolute()
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            if os.path.lexists(f"{target}{suffix}"):
+                raise FileExistsError("Destination or SQLite sidecar already exists")
+        deadline = time.monotonic() + _COPY_SECONDS
+
+        def progress(status: int, remaining: int, total: int) -> None:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Snapshot copy deadline exceeded")
+
+        with tempfile.TemporaryDirectory(dir=target.parent) as directory:
+            temporary = Path(directory) / "snapshot.db"
+            temporary.touch(mode=0o600)
+            with closing(sqlite3.connect(temporary)) as snapshot:
+                snapshot.execute("PRAGMA trusted_schema = OFF")
+                with self.transaction() as source:
+                    source.backup(snapshot, pages=256, progress=progress)
+                snapshot.execute("PRAGMA journal_mode = DELETE")
+                _validate(snapshot, full=True)
+                if restore:
+                    with snapshot:
+                        snapshot.execute("DELETE FROM sessions")
+                        snapshot.execute("UPDATE integration SET enabled = 0")
+            # A same-filesystem hard link publishes the finished file atomically
+            # and fails if another process created the destination in the meantime.
+            os.link(temporary, target)
+
+
+def main() -> None:
+    """Copy an existing database to an unused path in a private directory."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("operation", choices=("backup", "restore"))
+    parser.add_argument("source", type=Path)
+    parser.add_argument("destination", type=Path)
+    args = parser.parse_args()
+    database = Database(args.source)
+    try:
+        if args.operation == "backup":
+            database.backup(args.destination)
+        else:
+            database.restore(args.destination)
+    except (OSError, sqlite3.Error, DatabaseBusy, InvalidDatabase, TimeoutError) as exc:
+        parser.exit(1, f"{args.operation} failed ({type(exc).__name__})\n")
+
+
+if __name__ == "__main__":
+    main()
