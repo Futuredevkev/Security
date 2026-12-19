@@ -15,6 +15,7 @@ from pydantic import (
     model_validator,
 )
 
+from .insights.limits import Limits
 from .mqtt import MqttSettings
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
@@ -56,6 +57,7 @@ class Settings(Input):
     session_seconds: int = Field(default=28800, ge=300, le=86400)
     auth_per_minute: int = Field(default=30, ge=2, le=300)
     min_free_mb: int = Field(default=256, ge=1, le=1048576)
+    insights: Limits | None = None
     mqtt: MqttSettings | None = None
 
     @field_validator("origin")
