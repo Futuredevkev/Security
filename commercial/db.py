@@ -20,6 +20,7 @@ _MIGRATIONS = tuple(
         "004_loyalty.sql",
         "005_portal.sql",
         "006_sales.sql",
+        "007_closed_links.sql",
     )
 )
 _BUSY_SECONDS = 1.0

@@ -289,6 +289,22 @@ class LoyaltyTests(unittest.TestCase):
             self.assertEqual(self.engine(conn).account("a")["spend"], 400)
             self.assertEqual(self.engine(conn).account("a")["available"], 6)
 
+    def test_closed_branch_cannot_inherit_shared_history(self) -> None:
+        """A surviving link cannot restore another branch's erased identity."""
+        with self.db.transaction(write=True) as conn:
+            self.engine(conn).purchase("a", 400)
+            guest = self.engine(conn, "second")
+            guest.share("shop")
+            guest.link("c", "shop", "a")
+            self.engine(conn).close("a")
+            conn.execute("DELETE FROM customer WHERE id='a'")
+            with self.assertRaises(Refusal):
+                self.engine(conn).link("b", "second", "c")
+            self.assertEqual(guest.account("c")["available"], 4)
+            fresh = self.engine(conn).join("b")
+            self.assertEqual(fresh["available"], 0)
+            self.assertEqual(fresh["movements"], [])
+
     def test_closure_and_refund_without_reattachment(self) -> None:
         with self.db.transaction(write=True) as conn:
             sale = self.engine(conn)

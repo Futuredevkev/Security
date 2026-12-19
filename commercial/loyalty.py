@@ -252,6 +252,14 @@ class Loyalty:
         _require(host_branch_id != self.scope[1])
         host = self._member(host_customer_id, host_branch_id)
         _require(host)
+        # A surviving shared balance must never reopen a closed branch history.
+        _require(
+            not self.conn.execute(
+                f"""SELECT 1 FROM loyalty_consent WHERE {_SCOPE}
+                AND host_branch_id=? AND member_id=? AND action='close' LIMIT 1""",
+                (*self.scope, self.host[1], host["id"]),
+            ).fetchone()
+        )
         return self._attach(customer_id, host["id"], segmentation, "link")
 
     def segment(self, customer_id: str, segmentation: bool) -> Row:

@@ -100,7 +100,13 @@ export async function api<T>(
       window.dispatchEvent(new Event("session-expired"));
     throw new Error(error);
   }
-  return response.status === 204 ? (undefined as T) : response.json();
+  if (response.status === 204) return undefined as T;
+  try {
+    return await response.json();
+  } catch {
+    // A lost response body can follow a durable commit.
+    throw new Error("unavailable");
+  }
 }
 
 export function useRead<T>(

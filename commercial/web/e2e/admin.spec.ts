@@ -617,6 +617,34 @@ test("sales: program, enrollment, scanner and identified sale", async ({
   await expect(button(page, "Revisar compra")).toBeVisible();
 });
 
+test("sales: interrupted response body retains the committed purchase key", async ({
+  admin: page,
+}) => {
+  await salesSetup(page);
+  await selectTill(page);
+  await openTill(page);
+  await page.getByLabel("Amount", { exact: true }).first().fill("23");
+  await page.getByLabel("Receipt number").fill("TEST-BODY");
+  await button(page, "Review purchase").click();
+  await page.evaluate(() => {
+    const read = Response.prototype.json;
+    Response.prototype.json = async function () {
+      if (this.ok && this.url.endsWith("/sales/write")) {
+        Response.prototype.json = read;
+        throw new TypeError("Interrupted response stream");
+      }
+      return read.call(this);
+    };
+  });
+  await button(page, "Confirm purchase").click();
+  await button(page, "Check confirmation").click();
+  await expect(page.getByText("Expected cash", { exact: false })).toContainText(
+    "73.00",
+  );
+  await button(page, "Operations").click();
+  await expect(page.getByText(/TEST-BODY/)).toHaveCount(1);
+});
+
 test("sales: lost purchase acknowledgment survives reload and resolves once", async ({
   admin: page,
 }) => {
