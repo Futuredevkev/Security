@@ -76,18 +76,35 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
     await page.getByLabel(en.consent).check();
     await button(en.join).click();
     await expect(page.getByText(en.available)).toBeVisible();
-    const history = page.getByRole("group", { name: en.history });
-    await history.getByRole("button", { name: en.more }).click();
-    await expect(history.getByRole("button", { name: en.more })).toBeDisabled();
-    await history.getByRole("button", { name: en.previous }).click();
+    async function checkPages(list: string) {
+      const group = page.getByRole("group", { name: list, exact: true });
+      const control = (action: string) =>
+        group.getByRole("button", { name: action + " · " + list, exact: true });
+      await control(en.more).click();
+      await expect(control(en.more)).toBeDisabled();
+      await control(en.previous).click();
+      await expect(control(en.previous)).toBeDisabled();
+      await control(en.more).click();
+      await control(en.first).click();
+      await expect(control(en.first)).toBeDisabled();
+    }
+    await checkPages(en.history);
+    await checkPages(en.purchases);
+    await button(en.redeem).click();
+    await checkPages(en.registerLabel);
+    await page.locator("select[name=register_id]").selectOption({ index: 1 });
+    await page
+      .locator("form")
+      .filter({ has: button(en.authorize) })
+      .getByLabel(en.password, { exact: true })
+      .fill("Example.club.42");
+    await page.getByLabel(en.confirm).check();
+    await button(en.authorize).click();
     await expect(
-      history.getByRole("button", { name: en.previous }),
-    ).toBeDisabled();
-    await history.getByRole("button", { name: en.more }).click();
-    await history.getByRole("button", { name: en.first }).click();
-    await expect(
-      history.getByRole("button", { name: en.first }),
-    ).toBeDisabled();
+      page.getByRole("heading", { name: en.approval }),
+    ).toBeFocused();
+    await button(en.cancel).click();
+    await expect(page.locator("code")).toHaveCount(0);
     await button(en.show).click();
     await expect(page.locator("code")).toHaveText(/^[A-F0-9]{32}$/);
     await expect(page.getByRole("heading", { name: en.scan })).toBeFocused();

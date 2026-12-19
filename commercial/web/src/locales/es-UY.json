@@ -48,6 +48,12 @@
   "setup": "Crear cuenta de propietario",
   "login": "Iniciar sesión",
   "logout": "Cerrar sesión",
+  "quick": {
+    "sales": "Compras",
+    "customers": "Clientes",
+    "insights": "Análisis",
+    "more": "Más"
+  },
   "menu": "Menú",
   "navigation": "Administración",
   "businesses": "Comercios",

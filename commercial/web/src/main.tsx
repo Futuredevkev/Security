@@ -201,8 +201,20 @@ function Workspace({
               ? !["users", "health"].includes(key)
               : true,
   );
+  const primary = visible.filter((key) =>
+    ["sales", "customers", "insights"].includes(key),
+  );
+  const secondary = visible.filter((key) => !primary.includes(key));
   const [expanded, setExpanded] = useState(false);
   const [current, setCurrent] = useState<Section>(visible[0]);
+  function selectSection(key: Section) {
+    setCurrent(key);
+    setExpanded(false);
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => {
+      document.getElementById("section-title")?.focus({ preventScroll: true });
+    });
+  }
   return (
     <div className="lg:pl-64">
       <header className="flex min-h-16 items-center justify-between gap-2 border-b px-3 md:px-6">
@@ -240,22 +252,42 @@ function Workspace({
           <Store size={22} className="shrink-0 text-selected" />
           {t("title")}
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          id="section-menu"
-          className="flex h-12 w-full justify-start gap-3 rounded-none px-4 lg:hidden"
-          aria-expanded={expanded}
-          aria-label={t("menu")}
-          aria-controls="sections"
-          onClick={() => setExpanded(!expanded)}
-        >
-          <Menu size={20} />
-          <span>{t("menu")}</span>
-          <span className="ml-auto truncate text-secondary-foreground">
-            {t(current)}
-          </span>
-        </Button>
+        <div className="flex w-full gap-1 p-1.5 lg:hidden">
+          {primary.map((key) => {
+            const Icon = sections[key];
+            return (
+              <button
+                type="button"
+                key={key}
+                aria-label={t(key)}
+                aria-current={current === key ? "page" : undefined}
+                onClick={() => selectSection(key)}
+                className={cn(
+                  "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium [overflow-wrap:anywhere] hover:bg-muted",
+                  current === key && "bg-selected text-white hover:bg-selected",
+                )}
+              >
+                <Icon size={19} />
+                {t("quick." + key)}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            id="section-menu"
+            className={cn(
+              "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium hover:bg-muted",
+              secondary.includes(current) &&
+                "bg-selected text-white hover:bg-selected",
+            )}
+            aria-expanded={expanded}
+            aria-controls="sections"
+            onClick={() => setExpanded(!expanded)}
+          >
+            <Menu size={19} />
+            {t(primary.length ? "quick.more" : "menu")}
+          </button>
+        </div>
         <div
           id="sections"
           className={cn(
@@ -274,21 +306,10 @@ function Workspace({
                 aria-current={current === key ? "page" : undefined}
                 aria-label={t(key)}
                 title={t(key)}
-                onClick={() => {
-                  setCurrent(key);
-                  setExpanded(false);
-                  window.scrollTo(0, 0);
-                  requestAnimationFrame(() => {
-                    document
-                      .getElementById("section-title")
-                      ?.focus({ preventScroll: true });
-                    document
-                      .querySelector('nav [aria-current="page"]')
-                      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-                  });
-                }}
+                onClick={() => selectSection(key)}
                 className={cn(
                   "flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left font-medium hover:bg-muted lg:gap-3",
+                  primary.includes(key) && "hidden lg:flex",
                   current === key && "bg-selected text-white hover:bg-selected",
                 )}
               >

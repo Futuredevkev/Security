@@ -245,7 +245,13 @@ function App() {
       <fieldset className="min-w-0 space-y-4" disabled={busy}>
         {proof && (
           <section className="panel mx-auto grid max-w-sm justify-items-center gap-4 text-center">
-            <h2 tabIndex={-1} ref={proofTitle} className="font-semibold">
+            <h2
+              aria-live="polite"
+              aria-atomic="true"
+              tabIndex={-1}
+              ref={proofTitle}
+              className="font-semibold"
+            >
               {t(proof.approval ? "approval" : "scan")}
             </h2>
             <QRCodeSVG

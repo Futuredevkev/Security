@@ -32,10 +32,16 @@ function Pager({
   );
   return (
     <div role="group" aria-label={title} className="flex flex-wrap gap-2">
-      <Button type="button" disabled={!stack.length} onClick={() => go([])}>
+      <Button
+        aria-label={t("pageAction", { action: t("first"), list: title })}
+        type="button"
+        disabled={!stack.length}
+        onClick={() => go([])}
+      >
         {t("first")}
       </Button>
       <Button
+        aria-label={t("pageAction", { action: t("previous"), list: title })}
         type="button"
         disabled={!stack.length}
         onClick={() => go(stack.slice(0, -1))}
@@ -43,6 +49,7 @@ function Pager({
         {t("previous")}
       </Button>
       <Button
+        aria-label={t("pageAction", { action: t("more"), list: title })}
         type="button"
         disabled={!next}
         onClick={() => next && go([...stack, next])}

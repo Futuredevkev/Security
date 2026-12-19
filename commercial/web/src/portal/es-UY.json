@@ -45,6 +45,7 @@
   "registerLabel": "Caja",
   "choose": "Elegí tu caja",
   "none": "No hay cajas abiertas. Actualizá al llegar a la caja.",
+  "pageAction": "{{action}} · {{list}}",
   "first": "Inicio",
   "previous": "Anterior",
   "more": "Página siguiente",

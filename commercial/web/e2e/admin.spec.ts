@@ -94,6 +94,10 @@ async function navigate(page: Page, name: string, redirected = false) {
   const menu = page.locator("#section-menu");
   await expect(page.getByRole("navigation")).toBeVisible();
   if (
+    !(await page
+      .getByRole("navigation")
+      .getByRole("button", { name, exact: true })
+      .isVisible()) &&
     (await menu.isVisible()) &&
     (await menu.getAttribute("aria-expanded")) === "false"
   )
@@ -207,7 +211,15 @@ test("language, keyboard, error handling, themes and empty state", async ({
 }, info) => {
   await setup(page);
   if (info.project.name !== "desktop") {
-    const menu = button(page, "Menu");
+    const menu = button(page, "More");
+    await expect(button(page, "Sales and loyalty")).toBeInViewport();
+    await expect(button(page, "Customers")).toBeInViewport();
+    await expect(button(page, "Business Insights")).toBeInViewport();
+    await expect(button(page, "Businesses")).toBeHidden();
+    await menu.click();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeFocused();
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
     await menu.click();
     await expect(menu).toHaveAttribute("aria-expanded", "true");
     await expect(button(page, "Businesses")).toBeInViewport();
@@ -540,12 +552,31 @@ async function openTill(page: Page) {
   await button(page, "Grant").click();
   expect((await grant).message()).toContain("Grant");
   expect((await grant).message()).toContain("Centro");
+  expect((await grant).message()).toContain("operator");
   await expect(page.getByText(/Changes saved ·/)).toBeVisible();
   await button(page, "Checkout").click();
   await page.getByLabel("Opening cash").fill("50");
   await button(page, "Open shift").click();
   await expect(page.getByText("Expected cash", { exact: false })).toBeVisible();
 }
+test("register access identifies the action, operator and branch", async ({
+  admin: page,
+}) => {
+  await salesSetup(page);
+  await selectTill(page);
+  await button(page, "Register access").click();
+  for (const action of ["Grant", "Revoke"]) {
+    const dialog = page.waitForEvent("dialog");
+    await button(page, action).click();
+    const message = (await dialog).message();
+    expect(message.split("\n")).toContain(action);
+    expect(message).toContain("operator");
+    expect(message).toContain("Centro");
+    await expect(page.getByText(/Changes saved ·/)).toBeVisible();
+    await button(page, "Close").click();
+  }
+});
+
 test("team: scoped synthetic history", async ({ admin: page }) => {
   await salesSetup(page);
   await selectTill(page);
@@ -651,6 +682,14 @@ test("sales: program, enrollment, scanner and identified sale", async ({
   await expect(amount).toBeFocused();
   await page.clock.install();
   await amount.fill("1250");
+  await page.getByLabel("Receipt number").fill("QR-EXPIRY");
+  await button(page, "Add item").click();
+  await page.getByLabel("Product code", { exact: true }).fill("SKU1");
+  await page.getByLabel("Quantity", { exact: true }).fill("2");
+  await page.getByLabel("Line total", { exact: true }).fill("1250");
+  await page.getByLabel("Split payment").check();
+  await page.getByLabel("Cash", { exact: true }).fill("250");
+  await page.getByLabel("Card", { exact: true }).fill("1000");
   await button(page, "Review purchase").click();
   await expect(page.getByText(/Points \+12/)).toBeVisible();
   await page.clock.fastForward(121000);
@@ -658,6 +697,16 @@ test("sales: program, enrollment, scanner and identified sale", async ({
   await expect(qr).toBeFocused();
   await expect(qr).toHaveValue("");
   await expect(amount).toHaveValue("1250");
+  await expect(page.getByLabel("Receipt number")).toHaveValue("QR-EXPIRY");
+  await expect(page.getByLabel("Product code", { exact: true })).toHaveValue(
+    "SKU1",
+  );
+  await expect(page.getByLabel("Quantity", { exact: true })).toHaveValue("2");
+  await expect(page.getByLabel("Line total", { exact: true })).toHaveValue(
+    "1250",
+  );
+  await expect(page.getByLabel("Cash", { exact: true })).toHaveValue("250");
+  await expect(page.getByLabel("Card", { exact: true })).toHaveValue("1000");
   await qr.fill(code);
   await button(page, "Review purchase").click();
   await button(page, "Confirm purchase").click();

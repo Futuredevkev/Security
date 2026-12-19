@@ -45,6 +45,7 @@
   "registerLabel": "Register",
   "choose": "Choose your register",
   "none": "No open registers. Refresh when you are at checkout.",
+  "pageAction": "{{action}} · {{list}}",
   "first": "First page",
   "previous": "Previous page",
   "more": "Next page",

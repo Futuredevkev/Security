@@ -48,6 +48,12 @@
   "setup": "Create owner account",
   "login": "Sign in",
   "logout": "Sign out",
+  "quick": {
+    "sales": "Sales",
+    "customers": "Customers",
+    "insights": "Insights",
+    "more": "More"
+  },
   "menu": "Menu",
   "navigation": "Administration",
   "businesses": "Businesses",
