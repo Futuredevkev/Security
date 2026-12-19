@@ -1,10 +1,11 @@
 """Owner-managed access revisions bound to a private source grant."""
 
 import time
-from uuid import uuid4
 from typing import Self
+from uuid import uuid4
 
 from pydantic import Field, model_validator
+
 from ..models import Identifier, Input, Name
 from ..store import Row, Store
 

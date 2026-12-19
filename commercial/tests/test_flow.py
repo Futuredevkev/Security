@@ -1,6 +1,7 @@
 """Independent, labeled synthetic sequences."""
 
 import unittest
+
 from commercial.insights.flow import Track
 
 

@@ -16,6 +16,7 @@ from argon2.exceptions import VerificationError
 
 from .db import Database
 from .insights.access import Access, revise
+from .insights.occupancy import Anchor, reconcile
 from .models import EditUser, Input, Integration, Login, NewUser, Settings, Setup
 from .store import Row, Store
 
@@ -259,7 +260,27 @@ class Service:
             if password_hash:
                 fields["password_hash"] = password_hash
             result: Row
-            if isinstance(body, Access):
+            if isinstance(body, Anchor):
+                source = self.settings.mqtt
+                device = store.find("installations", org, body.installation_id)
+                if (
+                    not self.settings.insights
+                    or not source
+                    or source.organization_id != org
+                    or source.installation_id != body.installation_id
+                    or not device
+                    or not store.enabled(org, body.installation_id, self.source_id)
+                ):
+                    raise Refusal(403, "forbidden")
+                if not reconcile(store.conn, actor, body):
+                    raise Refusal(409, "stale_version")
+                result = dict(
+                    id=body.installation_id,
+                    branch_id=device["branch_id"],
+                    version=body.version + 1,
+                )
+                action = "occupancy." + body.reason
+            elif isinstance(body, Access):
                 source = self.settings.mqtt
                 device = store.find("installations", org, body.installation_id)
                 if (
@@ -287,6 +308,11 @@ class Service:
                 store.set_enabled(
                     org, source.installation_id, self.source_id, body.enabled
                 )
+                if not body.enabled:
+                    store.conn.execute(
+                        "UPDATE occupancy SET valid=0 WHERE organization_id=? AND installation_id=?",
+                        (org, source.installation_id),
+                    )
                 result = {"id": source.installation_id}
                 action = "integration.enable" if body.enabled else "integration.disable"
             elif target or table == "organizations":

@@ -6,6 +6,7 @@ import queue
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Literal, Self
 from uuid import uuid4
@@ -134,7 +135,9 @@ class Adapter:
     """Consume one broker source, recording only bounded process-local diagnostics."""
 
     def __init__(self, settings: MqttSettings):
+        self.sink: Callable[[Observation | None, bool], None] | None = None
         self._settings = settings
+        self.poll_seconds = 0.2
         self._topic = settings.topic_prefix + "/events"
         self._inbox: queue.Queue[Observation] = queue.Queue(settings.queue_size)
         self._lock = threading.Lock()
@@ -222,12 +225,19 @@ class Adapter:
                 self._last_loss_at = received
 
     def _consume(self) -> None:
-        # Only bounded fingerprints survive processing. No visit or crossing inference.
+        previous = (0, None)  # type: tuple[int,float|None]
         seen: OrderedDict[bytes, None] = OrderedDict()
         while not self._stop.is_set() or not self._inbox.empty():
             try:
-                obs = self._inbox.get(timeout=0.2)
+                obs = self._inbox.get(timeout=self.poll_seconds)
             except queue.Empty:
+                obs = None
+            with self._lock:
+                current = (self._counts["outages"], self._last_loss_at)
+            if self.sink and (obs is None or current != previous):
+                self.sink(None, current != previous)
+            previous = current
+            if obs is None:
                 continue
             key = hashlib.sha256(
                 repr(
@@ -244,6 +254,8 @@ class Adapter:
             if key in seen:
                 self._record("duplicates")
                 continue
+            if self.sink:
+                self.sink(obs, False)
             seen[key] = None
             if len(seen) > self._settings.dedup_size:
                 seen.popitem(last=False)

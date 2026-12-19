@@ -6,6 +6,7 @@ import sqlite3
 from threading import Lock
 
 from .db import DatabaseBusy, InvalidDatabase
+from .insights.engine import Engine
 from .mqtt import Adapter
 from .service import Refusal, Service, Session
 from .store import Row
@@ -18,6 +19,7 @@ class Runtime:
 
     def __init__(self, service: Service):
         self.service = service
+        self.engine: Engine | None = None
         self.adapter: Adapter | None = None
         self.lock = Lock()
         self.failed = False
@@ -51,6 +53,11 @@ class Runtime:
                 raise
             if enabled and self.adapter is None:
                 adapter = Adapter(source)
+                limits = self.service.settings.insights
+                if limits:
+                    self.engine = Engine(self.service, self.space_available)
+                    adapter.sink = self.engine.tick
+                    adapter.poll_seconds = min(0.2, limits.wait_ms / 1000)
                 try:
                     adapter.start()
                 except (OSError, ValueError):
@@ -63,6 +70,7 @@ class Runtime:
                 self._stop()
 
     def _stop(self) -> None:
+        self.engine = None
         if self.adapter:
             self.adapter.stop()
             self.adapter = None
