@@ -2,6 +2,9 @@
 
 ## Reproduction
 
+For the current default and comparisons see the [CPU follow-up](cpu-tuning.md).
+Set `$env:LAB_PROFILE = "economy"` for the original 2 fps configuration.
+
 Use a trusted single-user test host. The disposable broker accepts anonymous
 loopback clients on TCP 31883. Never connect this lab to a store or use
 production credentials. The NVR has an internal network, no published ports,
@@ -34,7 +37,7 @@ CPU covers the NVR container only, limited to two cores and 3 GiB.
 | Detect rate and CPU threads | Mean cores | Sampled memory bytes | Inference ms | Skipped fps across cameras | Finalized per camera |
 | --- | --- | --- | --- | --- | --- |
 | 5 fps, 2 threads | 2.00 | 795787264 to 799526912 | 107.77 to 313.30 | 1.9 to 3.5 | 5 segments, 50 s, 500 frames, 1465223 bytes |
-| 2 fps, 1 thread (checked in) | 1.59 | 778424320 to 800333824 | 618.21 to 825.62 | 1.2 to 1.7 | 4 segments, 40 s, 400 frames, 1170386 bytes |
+| 2 fps, 1 thread (economy) | 1.59 | 778424320 to 800333824 | 618.21 to 825.62 | 1.2 to 1.7 | 4 segments, 40 s, 400 frames, 1170386 bytes |
 
 Both runs had zero dropped fps in the samples. Adjacent database timestamps
 matched exactly and FFprobe decoded the expected frame counts per segment.

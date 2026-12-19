@@ -371,3 +371,16 @@ stable branch change. No Frigate or security alert source changes. Leave
 the existing demo separate. Preserve the phase branches and matching
 snapshots. Hardware throughput, dual physical capture, actual detector
 counts, sustained storage and independent recovery remain open.
+
+## Local CPU follow-up
+
+Branch codex/local-cpu-tuning started clean at 362d2a5ff. Commit e8a7f8e50
+adds isolated profiles, the video-only probe and rate checks. See the
+[measurements and rollback](cpu-tuning.md). OpenVINO CPU is the new lab
+default. The extended two-channel test passed at 5 fps. The authorized
+HD camera delivered 300 frames at 10 fps in 30 seconds independently of
+the NVR. Nominal 30 fps remains unreliable. Ten lab and MQTT unit tests,
+Ruff, strict mypy and the live synthetic observer passed. The lab was
+removed. No host tuning, stable branch or production changes. Recheck
+accuracy, dual physical capture, competing load and a full shift before
+selecting a deployment profile.
