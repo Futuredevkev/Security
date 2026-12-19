@@ -103,9 +103,8 @@ locale parity, ESLint and Prettier passed. The final Chromium run passed
 in-process bridges. A separate desktop walkthrough smoke test passed in
 15.8 seconds. A visible Spanish walkthrough was also opened. The portal
 fixture verified keyboard focus on the QR, language persistence and
-forward, previous and first page controls on point history. Register and
-purchase pagination use the same control but lack multi-page browser
-evidence. No screen reader, physical mobile device, contrast certification
+forward, previous and first page controls on point history. The initial run covered point history pagination only. See the
+follow-up below for register and purchase coverage. No screen reader, physical mobile device, contrast certification
 or user acceptance claim follows from these checks.
 
 ## Physical checks and recovery
@@ -138,3 +137,36 @@ received. This remains an open gate.
    Close the demo to discard its session. For rollback rebuild both
    bundles from 1707ab193 with matching commercial code. No migration
    or change to the stable branch is involved.
+
+## Follow-up on the six usability findings
+
+The baseline a94b599b4 already kept the draft in its mounted form, cleared
+the scanned code, distinguished the two permission changes, focused the
+QR heading, restored profile language and kept separate cursor stacks.
+The follow-up keeps those behaviors and adds the following checks.
+
+- Exercise the two-minute deadline with a two-unit item, split tender,
+  receipt reference and amount. Require a blank, focused scanner and a
+  successful second scan. Separately cancel review and verify the split
+  and reference remain editable.
+- Grant and revoke the synthetic operator's access and inspect both
+  confirmation messages for action, user and Centro branch.
+- Check focus for both identification and approval codes. The heading
+  includes the two-minute validity text and is a polite live region.
+  Browser checks do not establish speech output on a real screen reader.
+- Smaller screens expose authorized Insights, Customers and Sales
+  shortcuts plus More. More lists secondary sections and supports Escape.
+  With all shortcuts disabled the control retains the Menu label.
+- Include the listing name in each paging button's accessible name.
+  Exercise next, previous and first for registers, points and purchases.
+  The disposable bridge seeds listing rows for 26 sales and 26 additional
+  registers alongside the 51 adjustments. These are test projections
+  only and must never be used for reconciliation or accounting evidence.
+- Verify the saved Spanish preference across reload and sign-in after
+  temporarily switching to English. Keep both language catalogs aligned.
+
+All 15 focused Playwright cases passed in 3.4 minutes across desktop,
+tablet and mobile using the production bundles and disposable bridge.
+The build, TypeScript, lint, formatting, translation checks and strict
+type check for the Python fixture passed. This follow-up ran five
+scenarios per viewport. The full 51-case run predates this follow-up.

@@ -308,3 +308,25 @@ physical video measurements. Repeat with both devices, then validate
 the actual authorized NVR and MQTT path, recording continuity and resource
 budgets. No real personnel or customer data, biometric capture, deployment,
 publication or stable branch change. Field and release gates remain open.
+
+### Phase 10 usability follow-up and local continuation
+
+Commit ffaef0965 covers all six review findings. See [focused results](phase-10.md)
+for the 15 passing browser checks. Screen reader speech remains unverified.
+
+The owner authorized local work through phases 11 to 13. Keep the review
+thread read-only. Use separate branches from the verified local tip.
+Keep stable and Frigate source unchanged. No publication, customer site
+deployment, real personal records or real biometric capture.
+
+- Phase 11. Measure physical camera availability and capture in an empty
+  scene. Exercise local Frigate, detection, counting, MQTT, recording
+  continuity, CPU, memory and storage. Report physical and simulated
+  results separately. Use synthetic sources wherever devices are missing.
+- Phase 12. Test reproducible installation, security, stability, backups,
+  recovery and distribution readiness locally.
+- Phase 13. Rehearse a local pilot with fictional data, fix issues and
+  document remaining field checks before commercial use.
+
+Continue independent work during hardware blockers. The owner handles
+legal review separately. Local results do not clear release gates.
