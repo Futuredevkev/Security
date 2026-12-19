@@ -330,3 +330,15 @@ deployment, real personal records or real biometric capture.
 
 Continue independent work during hardware blockers. The owner handles
 legal review separately. Local results do not clear release gates.
+
+## Phase 11 | Local integration
+
+Source thread 01a28f09-a98c-7bc2-82d8-73f815fd268c transferred exclusive
+writing through phase 13. Clean parent 66c17ebd3. Branch
+codex/phase-11-local-integration contains c641dfb35 and this handoff.
+See [physical and synthetic evidence](phase-11.md). The HD camera worked
+below real time. The owner reported the USB camera broken. CPU saturation
+and skipped processing remain blockers despite complete short recordings.
+The isolated Compose project was removed. No host media or private settings
+were used. Roll back by returning to the prior commercial revision.
+Keep all physical and field gates open.
