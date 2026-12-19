@@ -18,6 +18,10 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
 from .db import DatabaseBusy, InvalidDatabase
+from .insights.access import Access
+from .insights.occupancy import Anchor
+from .insights.report import Window
+from .insights.views import report
 from .models import (
     Branch,
     Business,
@@ -216,6 +220,21 @@ def create_app(settings: Settings) -> FastAPI:
     def organization(body: OrganizationUpdate, session: _Auth, key: _Key) -> Row:
         """Update the owner's organization defaults."""
         return service.command(session, str(key), "organizations", body)
+
+    @api.post("/insights/access")
+    def configure_access(body: Access, session: _Auth, key: _Key) -> Row:
+        """Create or supersede an authorized access mapping."""
+        return service.command(session, str(key), "access", body)
+
+    @api.post("/insights/anchor")
+    def anchor(body: Anchor, session: _Auth, key: _Key) -> Row:
+        """Verify or correct an installation count."""
+        return service.command(session, str(key), "anchor", body)
+
+    @api.get("/insights")
+    def dashboard(session: _Auth, window: Annotated[Window, Query()]) -> Row:
+        """Read observed traffic and incomplete evidence."""
+        return report(runtime, session, window)
 
     @api.get("/{collection}")
     def page(

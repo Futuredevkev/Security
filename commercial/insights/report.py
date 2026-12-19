@@ -18,12 +18,12 @@ class Window(BaseModel):
     model_config = ConfigDict(extra="forbid")
     installation_id: Identifier
     end: date | None = None
-    days: int = Field(7, ge=1, le=366)
+    days: int = Field(default=7, ge=1, le=366)
     period: Literal["hour", "day", "week", "month"] = "day"
     calibration: bool = False
     access_id: Identifier | None = None
-    limit: int = Field(50, ge=1, le=100)
-    offset: int = Field(0, ge=0, le=10000)
+    limit: int = Field(default=50, ge=1, le=100)
+    offset: int = Field(default=0, ge=0, le=10000)
 
 
 def label(local: datetime, day: date, period: str) -> str:

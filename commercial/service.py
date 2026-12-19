@@ -109,6 +109,7 @@ class Service:
             **actor,
             "organization": store.find("organizations", org, org),
             "csrf": self._csrf(session),
+            "insights": bool(self.settings.insights and actor["role"] != "cashier"),
         }
 
     def me(self, session: Session) -> Row:

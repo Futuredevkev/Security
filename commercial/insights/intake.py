@@ -41,7 +41,7 @@ class Buffer:
 
     def take(self, now: float) -> list[Observation]:
         """Drain a single ordered batch."""
-        batch = []
+        batch: list[Observation] = []
         while (
             self.heap
             and self.heap[0].ts <= now - self.limits.ordering
