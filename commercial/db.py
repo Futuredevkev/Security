@@ -24,6 +24,7 @@ _MIGRATIONS = tuple(
         "007_closed_links.sql",
         "008_imports.sql",
         "009_team.sql",
+        "010_assistance.sql",
     )
 )
 _BUSY_SECONDS = 1.0
@@ -212,6 +213,7 @@ class Database:
                         from .portal_access import restore as revoke_portal
 
                         revoke_portal(snapshot)
+                        snapshot.execute("DELETE FROM synthetic_template")
                         snapshot.execute(
                             "INSERT OR IGNORE INTO sales_freeze SELECT id FROM organizations"
                         )

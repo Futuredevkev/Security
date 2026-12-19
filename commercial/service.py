@@ -114,6 +114,9 @@ class Service:
             "organization": store.find("organizations", org, org),
             "csrf": self._csrf(session),
             "customers": self.settings.customers,
+            "synthetic_assistance": self.settings.customers
+            and self.settings.synthetic_assistance
+            and actor["role"] in ("manager", "owner", "cashier"),
             "sales": self.settings.sales,
             "team": self.settings.sales and self.settings.team,
             "portal": bool(self.settings.portal_origin),

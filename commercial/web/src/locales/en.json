@@ -141,7 +141,38 @@
   "actor": "Staff member",
   "target": "Resource ID",
   "request": "Request ID",
+  "simulation": {
+    "title": "Synthetic 1:1 assistance",
+    "notice": "Simulation v1. Optional. Use the fixed QR card only. A random template can be used for 15 minutes or 10 checks. Expired records are cleared on later use. Ask a manager to remove it in the directory. QR service stays available. Never approve a payment or reward from a result.",
+    "consent": "Separate consent given for this simulation",
+    "enroll": "Enroll test template",
+    "scenario": "Test scenario",
+    "select": "Choose a scenario",
+    "clear": "Same fixture",
+    "noise": "Two changed bits",
+    "occluded": "Occluded fixture",
+    "other": "Different fixture",
+    "similar": "Similar impostor",
+    "missing": "Missing probe",
+    "voluntary": "Customer volunteers for this check",
+    "check": "Run simulation",
+    "match": "Synthetic match. Continue with regular checks.",
+    "different": "Synthetic mismatch. Use QR.",
+    "inconclusive": "Inconclusive simulation. Use QR.",
+    "unavailable": "Simulation unavailable. Use QR.",
+    "enrolled": "Test template enrolled. Scan QR again.",
+    "repeat": "Already processed. Scan QR again.",
+    "remove": "Withdraw consent and delete test template"
+  },
   "actions": {
+    "simulation": {
+      "match": "Synthetic match",
+      "different": "Synthetic mismatch",
+      "inconclusive": "Inconclusive simulation",
+      "unavailable": "Simulation unavailable",
+      "enrolled": "Synthetic consent granted",
+      "removed": "Synthetic consent withdrawn"
+    },
     "team": { "read": "Team access", "change": "Team update" },
     "owner": {
       "console_reset": "Owner password reset from console"
@@ -189,6 +220,8 @@
       "export": "Export CSV"
     },
     "customer": {
+      "simulate_enroll": "Synthetic consent granted",
+      "simulate_remove": "Synthetic consent withdrawn",
       "enroll": "Customer enrolled",
       "search": "Directory searched",
       "lookup": "Credential lookup",

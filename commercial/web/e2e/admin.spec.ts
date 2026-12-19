@@ -764,3 +764,53 @@ test("imports: reviewed offline delivery and recovery", async ({
   await button(page, "Post next ticket").click();
   await expect(page.getByText(/Batch reconciled/)).toBeVisible();
 });
+
+test("voluntary synthetic check and removal preserve QR", async ({
+  admin: page,
+}) => {
+  await setup(page);
+  await create(page, "Businesses", "business", "Market");
+  await create(page, "Branches", "branch", "Centro");
+  await button(page, "Staff access").click();
+  await button(page, "Add user").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Username").fill("supervisor");
+  await dialog.getByLabel("Password").fill(password);
+  await dialog.getByLabel("Role").selectOption("manager");
+  await dialog.getByLabel("Branch").selectOption({ index: 1 });
+  await button(page, "Save").click();
+  await expect(page.getByText("supervisor")).toBeVisible();
+  await button(page, "Sign out").click();
+  await page.getByLabel("Username").fill("supervisor");
+  await page.getByLabel("Password").fill(password);
+  await button(page, "Sign in").click();
+  await button(page, "Customers").click();
+  const code = await registerCustomer(page);
+  await scan(page, code);
+  await page.getByText("Synthetic 1:1 assistance").click();
+  await expect(button(page, "Enroll test template")).toBeDisabled();
+  await page.getByLabel(/Separate consent/).check();
+  await button(page, "Enroll test template").click();
+  await expect(page.getByText(/Test template enrolled/)).toBeVisible();
+  await scan(page, code);
+  await page.getByText("Synthetic 1:1 assistance").click();
+  await page.getByLabel("Test scenario").selectOption("clear");
+  await page.getByLabel(/Customer volunteers/).check();
+  await button(page, "Run simulation").click();
+  await expect(page.getByText(/Synthetic match/)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await button(page, "Cancel").click();
+  await page.getByLabel("Alias starts with").fill("te");
+  await button(page, "Search").click();
+  await page.getByRole("button", { name: /Test Alias/ }).click();
+  await button(page, "Withdraw consent and delete test template").click();
+  await expect(page.getByText(/Synthetic consent withdrawn/)).toBeVisible();
+  await button(page, "Back to customers").click();
+  await scan(page, code);
+  await button(page, "Confirm visit").click();
+  await expect(page.getByText("Changes saved")).toBeVisible();
+});

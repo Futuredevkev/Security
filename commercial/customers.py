@@ -129,8 +129,14 @@ class Registry:
         rows = self.conn.execute(
             f"""SELECT seq,action,ts,actor_id,register_id,notice,decision
             FROM customer_event WHERE {_SCOPE} AND customer_id=? AND seq<?
+            AND (? OR notice IS NOT 'simulation-v1')
             ORDER BY seq DESC LIMIT 101""",
-            (*self.scope, body.id, body.before or 2**63 - 1),
+            (
+                *self.scope,
+                body.id,
+                body.before or 2**63 - 1,
+                self.actor["role"] != "admin",
+            ),
         ).fetchall()
         items = [dict(r) for r in rows[:100]]
         for item in items:

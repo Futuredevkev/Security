@@ -28,6 +28,7 @@ def main() -> None:
                 "customers": True,
                 "sales": True,
                 "team": True,
+                "synthetic_assistance": True,
                 "insights": {"allow_export": True},
             }
         )

@@ -201,6 +201,7 @@ function Lookup({ scope, done }: { scope: Scope; done: Done }) {
   const lookup = useWrite(session.csrf);
   const visit = useWrite(session.csrf);
   const [found, setFound] = useState<{ person: Match; code: string }>();
+  const [notice, setNotice] = useState("");
   const [nonce, reset] = useState(0);
   useEffect(() => {
     if (!found) return;
@@ -213,6 +214,18 @@ function Lookup({ scope, done }: { scope: Scope; done: Done }) {
         {found.person.name}
       </strong>
       <p>{t(found.person.visits ? "client.check" : "client.noVisits")}</p>
+      {session.synthetic_assistance &&
+        ["manager", "cashier"].includes(session.role) && (
+          <Simulation
+            scope={scope}
+            person={found.person}
+            code={found.code}
+            finish={(value) => {
+              setFound(undefined);
+              setNotice(value);
+            }}
+          />
+        )}
       <ErrorNotice error={visit.error} />
       <div className="flex flex-wrap gap-2">
         {found.person.visits && (
@@ -248,6 +261,7 @@ function Lookup({ scope, done }: { scope: Scope; done: Done }) {
       onSubmit={(e) => {
         e.preventDefault();
         const code = String(new FormData(e.currentTarget).get("code")).trim();
+        setNotice("");
         reset((n) => n + 1);
         lookup.write<Match>(
           "customers/read",
@@ -256,6 +270,11 @@ function Lookup({ scope, done }: { scope: Scope; done: Done }) {
         );
       }}
     >
+      {notice && (
+        <p role="status" className="basis-full">
+          {t("simulation." + notice)}
+        </p>
+      )}
       <label className="flex-1 basis-52">
         {t("client.code")}
         <Input
@@ -428,6 +447,9 @@ function Detail({
             <div className="flex flex-wrap gap-2">
               {profile.active ? (
                 <>
+                  {scope.session.synthetic_assistance && (
+                    <Removal scope={scope} person={profile} done={done} />
+                  )}
                   {change("edit")}
                   {change("consent")}
                   {change("issue")}
@@ -469,6 +491,7 @@ function Detail({
                   <span>
                     {t("actions.customer." + item.action)} {item.notice}{" "}
                     {item.decision != null &&
+                      item.notice !== "simulation-v1" &&
                       t(item.decision ? "client.yes" : "client.no")}
                   </span>
                   <span className="text-secondary-foreground">
@@ -682,5 +705,158 @@ function Editor({
         label={enroll ? "client.enroll" : "client.confirm"}
       />
     </form>
+  );
+}
+
+function Simulation({
+  scope,
+  person,
+  code,
+  finish,
+}: {
+  scope: Scope;
+  person: Match;
+  code: string;
+  finish: (result: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { session, branch_id, register_id } = scope;
+  const request = useWrite(session.csrf);
+  const [choice, choose] = useState("");
+  const [answer, show] = useState("");
+  const [consent, agree] = useState(false);
+  const [voluntary, allow] = useState(false);
+  const base = { branch_id, id: person.id, version: person.version, code };
+  return (
+    <details className="rounded-md border p-3">
+      <summary className="cursor-pointer font-semibold">
+        {t("simulation.title")}
+      </summary>
+      <fieldset disabled={request.busy} className="mt-3 grid gap-3">
+        <p>{t("simulation.notice")}</p>
+        {session.role === "manager" && (
+          <>
+            <label>
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => agree(e.target.checked)}
+              />{" "}
+              {t("simulation.consent")}
+            </label>
+            <Button
+              disabled={!consent}
+              onClick={() =>
+                request.write<{ simulation: string }>(
+                  "assistance",
+                  {
+                    ...base,
+                    action: "simulate_enroll",
+                    consent,
+                    notice: "simulation-v1",
+                  },
+                  (r) => finish(r.simulation),
+                )
+              }
+            >
+              {t("simulation.enroll")}
+            </Button>
+          </>
+        )}
+        <label>
+          {t("simulation.scenario")}
+          <select
+            className="block w-full"
+            value={choice}
+            onChange={(e) => {
+              choose(e.target.value);
+              show("");
+              allow(false);
+            }}
+          >
+            {[
+              "",
+              "clear",
+              "noise",
+              "occluded",
+              "other",
+              "similar",
+              "missing",
+            ].map((x) => (
+              <option key={x} value={x}>
+                {t("simulation." + (x || "select"))}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={voluntary}
+            onChange={(e) => allow(e.target.checked)}
+          />{" "}
+          {t("simulation.voluntary")}
+        </label>
+        <Button
+          disabled={!choice || !voluntary}
+          onClick={() => {
+            show("");
+            void request.write<{ simulation: string }>(
+              "assistance",
+              {
+                ...base,
+                register_id,
+                action: "simulate_check",
+                voluntary,
+                scenario: choice,
+              },
+              (r) => {
+                show(r.simulation);
+                allow(false);
+              },
+            );
+          }}
+        >
+          {t("simulation.check")}
+        </Button>
+        {answer && <p role="status">{t("simulation." + answer)}</p>}
+        <ErrorNotice error={request.error} />
+      </fieldset>
+    </details>
+  );
+}
+
+function Removal({
+  scope,
+  person,
+  done,
+}: {
+  scope: Scope;
+  person: Match;
+  done: Done;
+}) {
+  const { t } = useTranslation();
+  const request = useWrite(scope.session.csrf);
+  return (
+    <div>
+      <Button
+        disabled={request.busy}
+        onClick={() =>
+          request.write(
+            "assistance",
+            {
+              action: "simulate_remove",
+              branch_id: scope.branch_id,
+              id: person.id,
+              version: person.version,
+            },
+            () => done({ id: person.id, version: person.version + 1 }),
+          )
+        }
+      >
+        {t("simulation.remove")}
+      </Button>
+      <ErrorNotice error={request.error} />
+    </div>
   );
 }

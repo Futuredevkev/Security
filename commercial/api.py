@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
-from . import customers, import_inputs, imports, sales, sales_inputs, team
+from . import assistance, customers, import_inputs, imports, sales, sales_inputs, team
 from .customer_inputs import Read, Write
 from .db import DatabaseBusy, InvalidDatabase
 from .insights.access import Access
@@ -74,6 +74,7 @@ def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await run_in_threadpool(service.db.migrate)
+        await run_in_threadpool(assistance.clear_disabled, service)
         wal = await run_in_threadpool(service.db.open_wal)
         try:
             await run_in_threadpool(runtime.reconcile)
@@ -256,6 +257,11 @@ def create_app(settings: Settings) -> FastAPI:
     def sales_write(body: sales_inputs.Write, session: _Auth, key: _Key) -> Row:
         """Atomically confirm one economic command."""
         return sales.write(service, session, body, str(key))
+
+    @api.post("/assistance")
+    def simulate(body: assistance.Command, session: _Auth, key: _Key) -> Row:
+        """Run one voluntary synthetic exercise without issuing a credential."""
+        return assistance.execute(service, session, body, str(key))
 
     @api.post("/team/read")
     def team_read(body: team.View, session: _Auth) -> Row:

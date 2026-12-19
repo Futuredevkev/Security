@@ -141,7 +141,38 @@
   "actor": "Usuario",
   "target": "ID de recurso",
   "request": "ID de solicitud",
+  "simulation": {
+    "title": "Asistencia sintética 1:1",
+    "notice": "Simulación v1. Opcional. Usá solo la tarjeta QR fija. La plantilla aleatoria se puede usar por 15 minutos o 10 consultas. Las vencidas se borran al volver a usar el módulo. Pedile al encargado que la elimine del directorio. Podés seguir usando el QR. Nunca apruebes pagos ni beneficios por el resultado.",
+    "consent": "Se dio consentimiento separado para esta simulación",
+    "enroll": "Registrar plantilla de prueba",
+    "scenario": "Caso de prueba",
+    "select": "Elegí un caso",
+    "clear": "Misma muestra",
+    "noise": "Dos bits cambiados",
+    "occluded": "Muestra obstruida",
+    "other": "Muestra distinta",
+    "similar": "Impostor similar",
+    "missing": "Sin muestra",
+    "voluntary": "El cliente acepta esta consulta voluntaria",
+    "check": "Ejecutar simulación",
+    "match": "Coincidencia sintética. Seguí con los controles habituales.",
+    "different": "Sin coincidencia sintética. Usá el QR.",
+    "inconclusive": "Simulación sin resultado. Usá el QR.",
+    "unavailable": "Simulación no disponible. Usá el QR.",
+    "enrolled": "Plantilla de prueba registrada. Volvé a leer el QR.",
+    "repeat": "Ya se procesó. Volvé a leer el QR.",
+    "remove": "Retirar consentimiento y borrar plantilla de prueba"
+  },
   "actions": {
+    "simulation": {
+      "match": "Coincidencia sintética",
+      "different": "Sin coincidencia sintética",
+      "inconclusive": "Simulación sin resultado",
+      "unavailable": "Simulación no disponible",
+      "enrolled": "Consentimiento sintético otorgado",
+      "removed": "Consentimiento sintético retirado"
+    },
     "team": { "read": "Acceso a Equipo", "change": "Cambio en Equipo" },
     "owner": {
       "console_reset": "Contraseña del propietario restablecida desde la consola"
@@ -189,6 +220,8 @@
       "export": "Exportar CSV"
     },
     "customer": {
+      "simulate_enroll": "Consentimiento sintético otorgado",
+      "simulate_remove": "Consentimiento sintético retirado",
       "enroll": "Cliente registrado",
       "search": "Búsqueda de clientes",
       "lookup": "Consulta de credencial",

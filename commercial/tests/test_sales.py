@@ -647,6 +647,64 @@ os._exit(38)
         self.assertEqual((r["refunds"], r["net"], r["average"]), (20000, 5000, 5000))
         self.assertEqual(self.manage("reconcile")["mismatches"], 0)
 
+    def test_synthetic_match_cannot_authorize_redemption(self) -> None:
+        """Keep actual reward authorization independent of positive simulations."""
+        self.config.synthetic_assistance = True
+        self.assertTrue(self.desk.get(ROOT + "me").json()["synthetic_assistance"])
+        member = self.member()
+        code = member["code"]
+        quote = self.call("preview", amount=TICKET["amount"], code=code)
+        self.call(
+            "purchase",
+            **TICKET,
+            code=code,
+            version=quote["version"],
+            program_version=quote["program_version"],
+            expected_points=quote["points"],
+        )
+        self.change(
+            "users",
+            username="supervisor",
+            password=PASSWORD,
+            role="manager",
+            branch_id=self.branch_id,
+        )
+        manager = self.operator("supervisor")
+        for action, version, fields, outcome in (
+            (
+                "simulate_enroll",
+                1,
+                dict(consent=True, notice="simulation-v1"),
+                "enrolled",
+            ),
+            ("simulate_check", 2, dict(voluntary=True, scenario="clear"), "match"),
+        ):
+            response = manager.post(
+                ROOT + "assistance",
+                headers={"Idempotency-Key": str(uuid4())},
+                json=dict(
+                    branch_id=self.branch_id,
+                    id=member["id"],
+                    code=code,
+                    action=action,
+                    version=version,
+                    **fields,
+                ),
+            )
+            self.assertEqual(response.json(), {"simulation": outcome})
+        redemption = dict(
+            code=code,
+            reward_id="gift",
+            version=self.call("account", code=code)["version"],
+            program_version=1,
+        )
+        self.call("redeem", 422, authorization="match", **redemption)
+        self.call("redeem", 403, authorization=code, **redemption)
+        self.assertEqual(self.call("account", code=code)["available"], 2)
+        proof = self.manage("physical", customer_id=member["id"])["code"]
+        self.call("redeem", authorization=proof, **redemption)
+        self.assertEqual(self.call("account", code=code)["available"], 0)
+
     def test_membership_and_redemption_debt(self) -> None:
         """Require an independent proof and retain debt when reversing a spent sale."""
         member = self.member()
