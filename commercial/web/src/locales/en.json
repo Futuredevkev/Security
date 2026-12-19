@@ -1,0 +1,171 @@
+{
+  "identifiers": "Identifiers",
+  "contrast": "High contrast",
+  "copyFailed": "Select and copy the ID manually.",
+  "close": "Close",
+  "title": "Business administration",
+  "language": "Switch to Spanish",
+  "switchLanguage": "ES",
+  "light": "Light mode",
+  "dark": "Dark mode",
+  "setupHint": "Use your setup token to create the first owner account.",
+  "token": "Setup token",
+  "organization": "Organization",
+  "organizationId": "Organization ID",
+  "username": "Username",
+  "usernameHint": "Use 3 to 64 letters (A-Z), digits, periods, underscores or hyphens.",
+  "password": "Password",
+  "passwordHint": "Use 12 to 128 characters.",
+  "optionalPassword": "New password (optional)",
+  "setup": "Create owner account",
+  "login": "Sign in",
+  "logout": "Sign out",
+  "navigation": "Administration",
+  "businesses": "Businesses",
+  "branches": "Branches",
+  "registers": "Registers",
+  "installations": "Installations",
+  "users": "Staff access",
+  "health": "System health",
+  "audit": "Audit log",
+  "name": "Name",
+  "editOrganization": "Edit organization",
+  "edit": "Edit",
+  "copy": "Copy",
+  "copied": "Copied",
+  "idHint": "Keep this ID. Staff need it to sign in on another device.",
+  "timezone": "Time zone",
+  "currency": "Currency",
+  "business": "Business",
+  "branch": "Branch",
+  "choose": "Select an option",
+  "noParents": "Create a parent record first",
+  "role": "Role",
+  "roles": {
+    "owner": "Owner",
+    "admin": "Administrator",
+    "manager": "Manager",
+    "cashier": "Cashier"
+  },
+  "active": "Active",
+  "inactive": "Inactive",
+  "loading": "Loading…",
+  "saving": "Saving…",
+  "saved": "Changes saved",
+  "empty": "No records yet",
+  "retry": "Retry",
+  "cancel": "Cancel",
+  "save": "Save",
+  "refresh": "Refresh",
+  "first": "First page",
+  "previous": "Previous page",
+  "next": "Next page",
+  "help": {
+    "businesses": "Businesses group branches within this organization.",
+    "branches": "Each branch belongs to one business.",
+    "installations": "Local installations assigned to your branches.",
+    "registers": "Registers assigned to each branch.",
+    "users": "Changes to access or passwords end the affected user’s sessions."
+  },
+  "stopHint": "Collection will stop. Events during the interruption may be lost.",
+  "startHint": "Connect to the source configured on this server and receive events.",
+  "start": "Enable integration",
+  "stop": "Disable integration",
+  "ready": "Service ready",
+  "degraded": "Service unavailable",
+  "source": "MQTT source",
+  "unknown": "Unavailable",
+  "configured": "The operator manages source credentials in the server configuration.",
+  "notConfigured": "Ask the operator to configure an MQTT source on the server before enabling event collection.",
+  "installation": "Installation",
+  "states": {
+    "disabled": "Disabled",
+    "stopped": "Stopped",
+    "connecting": "Connecting",
+    "subscribing": "Subscribing",
+    "online": "Online",
+    "disconnected": "Disconnected",
+    "denied": "Access denied"
+  },
+  "metrics": {
+    "projected": "Projected events",
+    "duplicates": "Duplicates",
+    "filtered": "Filtered",
+    "rejected": "Rejected",
+    "dropped": "Dropped",
+    "outages": "Outages",
+    "failures": "Failures",
+    "queue_depth": "Queued",
+    "gap_since": "Gap since",
+    "last_gap_end": "Last recovery",
+    "last_loss_at": "Last loss",
+    "last_received_at": "Last received",
+    "lag_seconds": "Lag (seconds)"
+  },
+  "auditHint": "Administrative activity in the organization’s time zone",
+  "when": "Date and time",
+  "action": "Action",
+  "actor": "Staff member",
+  "target": "Resource ID",
+  "request": "Request ID",
+  "actions": {
+    "owner": { "console_reset": "Owner password reset from console" },
+    "logout": "Signed out",
+    "login": "Signed in",
+    "setup": "Owner created",
+    "organization": {
+      "update": "Organization updated"
+    },
+    "integration": {
+      "enable": "Integration enabled",
+      "disable": "Integration disabled"
+    },
+    "businesses": {
+      "create": "Business created",
+      "update": "Business updated"
+    },
+    "branches": {
+      "create": "Branch created",
+      "update": "Branch updated"
+    },
+    "installations": {
+      "create": "Installation created",
+      "update": "Installation updated"
+    },
+    "registers": {
+      "create": "Register created",
+      "update": "Register updated"
+    },
+    "users": {
+      "create": "User created",
+      "update": "User updated"
+    }
+  },
+  "errors": {
+    "invalid_input": "Check the values and try again.",
+    "forbidden": "You do not have permission for this action.",
+    "unauthenticated": "Please sign in again.",
+    "invalid_credentials": "Check your organization ID, username and password.",
+    "rate_limited": "Too many attempts. Wait a minute and try again.",
+    "conflict": "A conflicting record already exists. Refresh and check your changes.",
+    "stale_version": "This record changed. Reload the page before editing it again.",
+    "not_found": "The requested record could not be found.",
+    "unavailable": "The server did not confirm the request. Check your connection and retry.",
+    "invalid_token": "Check your setup token.",
+    "invalid_origin": "Use the configured administration address."
+  },
+  "newRow": {
+    "businesses": "Add business",
+    "branches": "Add branch",
+    "installations": "Add installation",
+    "registers": "Add register",
+    "users": "Add user"
+  },
+  "editRow": {
+    "businesses": "Edit business",
+    "branches": "Edit branch",
+    "installations": "Edit installation",
+    "registers": "Edit register",
+    "users": "Edit user"
+  }
+}

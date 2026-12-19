@@ -1,0 +1,173 @@
+{
+  "identifiers": "Identificadores",
+  "contrast": "Alto contraste",
+  "copyFailed": "Seleccioná y copiá el ID manualmente.",
+  "close": "Cerrar",
+  "title": "Administración comercial",
+  "language": "Cambiar a inglés",
+  "switchLanguage": "EN",
+  "light": "Modo claro",
+  "dark": "Modo oscuro",
+  "setupHint": "Usá el código de configuración para crear la primera cuenta de propietario.",
+  "token": "Código de configuración",
+  "organization": "Organización",
+  "organizationId": "ID de organización",
+  "username": "Usuario",
+  "usernameHint": "Usá de 3 a 64 letras (A-Z), números, puntos, guiones o guiones bajos.",
+  "password": "Contraseña",
+  "passwordHint": "Usá de 12 a 128 caracteres.",
+  "optionalPassword": "Nueva contraseña (opcional)",
+  "setup": "Crear cuenta de propietario",
+  "login": "Iniciar sesión",
+  "logout": "Cerrar sesión",
+  "navigation": "Administración",
+  "businesses": "Comercios",
+  "branches": "Sucursales",
+  "registers": "Cajas",
+  "installations": "Instalaciones",
+  "users": "Acceso del personal",
+  "health": "Estado del sistema",
+  "audit": "Registro de auditoría",
+  "name": "Nombre",
+  "editOrganization": "Editar organización",
+  "edit": "Editar",
+  "copy": "Copiar",
+  "copied": "Copiado",
+  "idHint": "Guardá este ID. El personal lo necesita para iniciar sesión en otro dispositivo.",
+  "timezone": "Zona horaria",
+  "currency": "Moneda",
+  "business": "Comercio",
+  "branch": "Sucursal",
+  "choose": "Seleccioná una opción",
+  "noParents": "Primero creá el registro correspondiente",
+  "role": "Rol",
+  "roles": {
+    "owner": "Propietario",
+    "admin": "Administrador",
+    "manager": "Encargado",
+    "cashier": "Cajero"
+  },
+  "active": "Activo",
+  "inactive": "Inactivo",
+  "loading": "Cargando…",
+  "saving": "Guardando…",
+  "saved": "Cambios guardados",
+  "empty": "Todavía no hay registros",
+  "retry": "Reintentar",
+  "cancel": "Cancelar",
+  "save": "Guardar",
+  "refresh": "Actualizar",
+  "first": "Primera página",
+  "previous": "Página anterior",
+  "next": "Página siguiente",
+  "help": {
+    "businesses": "Los comercios agrupan sucursales de esta organización.",
+    "branches": "Cada sucursal pertenece a un comercio.",
+    "installations": "Instalaciones locales asignadas a tus sucursales.",
+    "registers": "Cajas asignadas a cada sucursal.",
+    "users": "Los cambios de acceso o contraseña cierran las sesiones del usuario afectado."
+  },
+  "stopHint": "La recepción se va a detener. Se pueden perder eventos durante la interrupción.",
+  "startHint": "Conectate a la fuente configurada en este servidor para recibir eventos.",
+  "start": "Activar integración",
+  "stop": "Desactivar integración",
+  "ready": "Servicio disponible",
+  "degraded": "Servicio no disponible",
+  "source": "Fuente MQTT",
+  "unknown": "Sin datos",
+  "configured": "El operador administra las credenciales de la fuente en la configuración del servidor.",
+  "notConfigured": "Pedile al operador que configure una fuente MQTT en el servidor antes de activar la recepción de eventos.",
+  "installation": "Instalación",
+  "states": {
+    "disabled": "Desactivada",
+    "stopped": "Detenida",
+    "connecting": "Conectando",
+    "subscribing": "Suscribiendo",
+    "online": "En línea",
+    "disconnected": "Desconectada",
+    "denied": "Acceso denegado"
+  },
+  "metrics": {
+    "projected": "Eventos procesados",
+    "duplicates": "Duplicados",
+    "filtered": "Filtrados",
+    "rejected": "Rechazados",
+    "dropped": "Descartados",
+    "outages": "Interrupciones",
+    "failures": "Fallas",
+    "queue_depth": "En cola",
+    "gap_since": "Interrupción desde",
+    "last_gap_end": "Última recuperación",
+    "last_loss_at": "Última pérdida",
+    "last_received_at": "Última recepción",
+    "lag_seconds": "Demora (segundos)"
+  },
+  "auditHint": "Actividad administrativa en la zona horaria de la organización",
+  "when": "Fecha y hora",
+  "action": "Acción",
+  "actor": "Usuario",
+  "target": "ID de recurso",
+  "request": "ID de solicitud",
+  "actions": {
+    "owner": {
+      "console_reset": "Contraseña del propietario restablecida desde la consola"
+    },
+    "logout": "Cierre de sesión",
+    "login": "Inicio de sesión",
+    "setup": "Propietario creado",
+    "organization": {
+      "update": "Organización actualizada"
+    },
+    "integration": {
+      "enable": "Integración activada",
+      "disable": "Integración desactivada"
+    },
+    "businesses": {
+      "create": "Comercio creado",
+      "update": "Comercio actualizado"
+    },
+    "branches": {
+      "create": "Sucursal creada",
+      "update": "Sucursal actualizada"
+    },
+    "installations": {
+      "create": "Instalación creada",
+      "update": "Instalación actualizada"
+    },
+    "registers": {
+      "create": "Caja creada",
+      "update": "Caja actualizada"
+    },
+    "users": {
+      "create": "Usuario creado",
+      "update": "Usuario actualizado"
+    }
+  },
+  "errors": {
+    "invalid_input": "Revisá los datos e intentá de nuevo.",
+    "forbidden": "No tenés permiso para esta acción.",
+    "unauthenticated": "Volvé a iniciar sesión.",
+    "invalid_credentials": "Verificá el ID de organización, el usuario y la contraseña.",
+    "rate_limited": "Demasiados intentos. Esperá un minuto y volvé a intentar.",
+    "conflict": "Ya existe un registro en conflicto. Actualizá y revisá los cambios.",
+    "stale_version": "Este registro cambió. Recargá la página antes de volver a editarlo.",
+    "not_found": "No se encontró el registro solicitado.",
+    "unavailable": "El servidor no confirmó la solicitud. Revisá tu conexión y volvé a intentar.",
+    "invalid_token": "Verificá el código de configuración.",
+    "invalid_origin": "Usá la dirección de administración configurada."
+  },
+  "newRow": {
+    "businesses": "Agregar comercio",
+    "branches": "Agregar sucursal",
+    "installations": "Agregar instalación",
+    "registers": "Agregar caja",
+    "users": "Agregar usuario"
+  },
+  "editRow": {
+    "businesses": "Editar comercio",
+    "branches": "Editar sucursal",
+    "installations": "Editar instalación",
+    "registers": "Editar caja",
+    "users": "Editar usuario"
+  }
+}

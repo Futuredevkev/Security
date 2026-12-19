@@ -1,0 +1,60 @@
+@import "../../../web/themes/tailwind-base.css";
+@import "../../../web/themes/theme-default.css";
+@import "../../../web/themes/theme-high-contrast.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: Inter;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../../web/src/assets/fonts/Inter-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: Inter;
+  font-weight: 500 700;
+  font-display: swap;
+  src: url("../../../web/src/assets/fonts/Inter-SemiBold.woff2") format("woff2");
+}
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-sm text-foreground;
+  }
+  /* Preserve contrast for small text and selected controls. */
+  html:root,
+  html:root.theme-high-contrast {
+    --selected: 228 75% 52%;
+  }
+  html.dark:not(.theme-high-contrast) {
+    --secondary-foreground: 0 0% 76%;
+    --muted-foreground: 0 0% 76%;
+  }
+  .dark {
+    color-scheme: dark;
+  }
+  label {
+    @apply grid min-w-0 gap-2 font-medium;
+  }
+  select {
+    @apply h-10 w-full min-w-0 rounded-md border border-input bg-background px-2 font-normal dark:bg-background_alt;
+  }
+  input {
+    @apply font-normal;
+  }
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-selected;
+  }
+  button:focus-visible,
+  input:focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-selected !important;
+  }
+}
+@layer components {
+  .panel {
+    @apply rounded-xl border bg-background_alt p-4 sm:p-6;
+  }
+}

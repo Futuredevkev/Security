@@ -1,0 +1,289 @@
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { resolve } from "node:path";
+import { test as base, expect, type Page } from "@playwright/test";
+
+// Route the production bundle to the real ASGI app without opening a network port.
+const test = base.extend<{ admin: Page }>({
+  admin: async ({ page }, run) => {
+    const processApi = spawn(
+      process.env.COMMERCIAL_PYTHON ?? "python",
+      ["-u", "-m", "commercial.web.e2e.bridge"],
+      { cwd: resolve("../.."), stdio: ["pipe", "pipe", "inherit"] },
+    );
+    const lines = createInterface({ input: processApi.stdout })[
+      Symbol.asyncIterator
+    ]();
+    let sequence = Promise.resolve();
+    const unexpected: string[] = [];
+    page.on("pageerror", (error) => unexpected.push(error.message));
+    await page.route("**/*", async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (url.origin !== "https://admin.test") {
+        unexpected.push(url.origin);
+        await route.abort();
+        return;
+      }
+      if (url.pathname === "/" || /^\/assets\/[\w.-]+$/.test(url.pathname)) {
+        await route.fulfill({
+          path: resolve(
+            "dist",
+            url.pathname === "/" ? "index.html" : url.pathname.slice(1),
+          ),
+          headers: { "Referrer-Policy": "no-referrer" },
+        });
+        return;
+      }
+      if (!url.pathname.startsWith("/api/v1/")) {
+        await route.abort();
+        return;
+      }
+      const headers = await req.allHeaders();
+      const payload = {
+        method: req.method(),
+        path: url.pathname + url.search,
+        body: req.postData(),
+        headers,
+      };
+      sequence = sequence.then(async () => {
+        processApi.stdin.write(JSON.stringify(payload) + "\n");
+        const line = await lines.next();
+        if (line.done) throw new Error("ASGI bridge stopped");
+        await route.fulfill(JSON.parse(line.value));
+      });
+      await sequence;
+    });
+    try {
+      await page.goto("https://admin.test");
+      await run(page);
+      expect(unexpected).toEqual([]);
+    } finally {
+      await page.unrouteAll({ behavior: "wait" });
+      processApi.stdin.end();
+      await new Promise<void>((resolveExit) => {
+        if (processApi.exitCode !== null) resolveExit();
+        else processApi.once("exit", () => resolveExit());
+      });
+    }
+  },
+});
+const password = "Example!staff42";
+async function setup(page: Page) {
+  await page.getByLabel("Setup token").fill("t".repeat(32));
+  await page.getByLabel("Organization", { exact: true }).fill("Demo Salto");
+  await page.getByLabel("Username").fill("operator");
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Create owner account" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Organization", exact: true }),
+  ).toBeVisible();
+}
+function button(page: Page, name: string) {
+  return page.getByRole("button", { name, exact: true });
+}
+async function create(page: Page, section: string, type: string, name: string) {
+  await button(page, section).click();
+  await button(page, "Add " + type).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  if (type !== "business") {
+    const parent = page.getByRole("dialog").getByRole("combobox");
+    await expect(parent.locator("option")).toHaveCount(2);
+    await parent.selectOption({ index: 1 });
+  }
+  await button(page, "Save").click();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+}
+test("setup, business hierarchy, staff grants and session boundaries", async ({
+  admin: page,
+}, info) => {
+  await setup(page);
+  await button(page, "Edit").click();
+  await page.getByLabel("Currency").selectOption("USD");
+  await button(page, "Save").click();
+  await expect(page.getByText("USD")).toBeVisible();
+  await create(page, "Businesses", "business", "Market");
+  await create(page, "Branches", "branch", "Centro");
+  await create(page, "Installations", "installation", "Local");
+  await create(page, "Registers", "register", "Register 1");
+  await button(page, "Edit Register 1").click();
+  await page.getByLabel("Name", { exact: true }).fill("Till A");
+  await button(page, "Save").click();
+  await expect(page.getByText("Till A")).toBeVisible();
+  await button(page, "Staff access").click();
+  await button(page, "Add user").click();
+  await expect(
+    page.getByRole("dialog").getByLabel("Branch").locator("option"),
+  ).toHaveCount(2);
+  await page.screenshot({
+    path: info.outputPath("form.png"),
+    animations: "disabled",
+  });
+  if (info.project.name === "mobile") {
+    expect((await page.getByRole("dialog").boundingBox())?.width).toBe(
+      page.viewportSize()?.width,
+    );
+    expect((await button(page, "Save").boundingBox())?.width).toBe(
+      page.viewportSize()!.width - 32,
+    );
+  }
+  await page.getByLabel("Username").fill("cashier_1");
+  await page.getByLabel("Password").fill(password);
+  await page
+    .getByRole("dialog")
+    .getByLabel("Branch")
+    .selectOption({ index: 1 });
+  await button(page, "Save").click();
+  await expect(page.getByText("cashier_1")).toBeVisible();
+  await expect(page.getByText("Branch · Centro")).toBeVisible();
+  await page.screenshot({
+    animations: "disabled",
+    path: info.outputPath("staff.png"),
+  });
+  await button(
+    page,
+    info.project.name === "mobile" ? "Light mode" : "Dark mode",
+  ).click();
+  await page.screenshot({
+    animations: "disabled",
+    path: info.outputPath("staff-inverse.png"),
+  });
+  await button(page, "Edit cashier_1").click();
+  await page.getByLabel("Active").uncheck();
+  await button(page, "Save").click();
+  await expect(page.getByText(/Cashier · Inactive/)).toBeVisible();
+  await button(page, "Edit cashier_1").click();
+  await page.getByLabel("Active").check();
+  await button(page, "Save").click();
+  await expect(page.getByText(/Cashier · Active/)).toBeVisible();
+  await button(page, "System health").click();
+  await expect(page.getByText("Service ready")).toBeVisible();
+  await expect(button(page, "Enable integration")).toHaveCount(0);
+  await button(page, "Audit log").click();
+  await expect(page.getByText("Register updated")).toBeVisible();
+  await button(page, "Sign out").click();
+  await expect(page.getByLabel("Organization ID")).toHaveValue(
+    /^[a-f0-9]{32}$/,
+  );
+  await page.getByLabel("Username").fill("cashier_1");
+  await page.getByLabel("Password").fill(password);
+  await button(page, "Sign in").click();
+  await expect(page.getByText("Market", { exact: true })).toBeVisible();
+  await expect(button(page, "Staff access")).toHaveCount(0);
+  await expect(button(page, "Add business")).toHaveCount(0);
+  await expect(button(page, "Audit log")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Market", { exact: true })).toBeVisible();
+});
+test("language, keyboard, error handling, themes and empty state", async ({
+  admin: page,
+}, info) => {
+  await setup(page);
+  await button(page, "Businesses").click();
+  await expect(page.getByText("No records yet")).toBeVisible();
+  await button(page, "Add business").click();
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Add business")).toBeFocused();
+  await button(page, "Switch to Spanish").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es-UY");
+  await button(page, "Estado del sistema").click();
+  await expect(page.getByText("Servicio disponible")).toBeVisible();
+  await page.screenshot({
+    animations: "disabled",
+    path: info.outputPath("health.png"),
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
+  await button(
+    page,
+    info.project.name === "mobile" ? "Modo claro" : "Modo oscuro",
+  ).click();
+  await button(page, "Alto contraste").click();
+  await expect(page.locator("html")).toHaveClass(/theme-high-contrast/);
+  await page.screenshot({
+    animations: "disabled",
+    path: info.outputPath("contrast.png"),
+  });
+  await button(page, "Cerrar sesión").click();
+  await page.getByLabel("Usuario").fill("invalid");
+  await page.getByLabel("Contraseña").fill(password);
+  await button(page, "Iniciar sesión").click();
+  await expect(page.getByRole("alert")).toContainText("Verificá");
+});
+test("retry after a lost response and expire a session", async ({
+  admin: page,
+}) => {
+  await setup(page);
+  await button(page, "Businesses").click();
+  await button(page, "Add business").click();
+  await page.getByLabel("Name", { exact: true }).fill("Store");
+  let key: string | undefined;
+  await page.route("**/api/v1/businesses", async (route) => {
+    const headers = await route.request().allHeaders();
+    expect(headers["x-csrf-token"]).toBeTruthy();
+    if (!key) {
+      key = headers["idempotency-key"];
+      expect(key).toBeTruthy();
+      await route.abort();
+      return;
+    }
+    expect(headers["idempotency-key"]).toBe(key);
+    await route.fallback();
+  });
+  await button(page, "Save").click();
+  await expect(page.getByRole("alert")).toContainText("did not confirm");
+  await button(page, "Save").click();
+  await expect(page.getByText("Store", { exact: true })).toHaveCount(1);
+  await page.route("**/api/v1/registers?*", (route) =>
+    route.fulfill({ status: 401, json: { detail: "unauthenticated" } }),
+  );
+  await button(page, "Registers").click();
+  await expect(button(page, "Sign in")).toBeVisible();
+  await expect(page.getByText("Store", { exact: true })).toHaveCount(0);
+});
+test("configured source requires explicit confirmation", async ({
+  admin: page,
+}) => {
+  await setup(page);
+  let enabled = false;
+  const state = () => ({
+    ready: true,
+    mqtt: {
+      configured: true,
+      state: enabled ? "online" : "stopped",
+      enabled,
+      projected: 42,
+      queue_depth: 0,
+    },
+  });
+  await page.route("**/api/v1/health", (route) =>
+    route.fulfill({ json: state() }),
+  );
+  await page.route("**/api/v1/integration", (route) => {
+    expect(route.request().method()).toBe("POST");
+    enabled = route.request().postDataJSON().enabled;
+    return route.fulfill({ json: state() });
+  });
+  await button(page, "System health").click();
+  await button(page, "Enable integration").click();
+  await button(page, "Cancel").click();
+  expect(enabled).toBeFalsy();
+  await button(page, "Enable integration").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Enable integration" })
+    .click();
+  await expect(page.getByText("MQTT source · Online")).toBeVisible();
+  await expect(page.getByText("42", { exact: true })).toBeVisible();
+  await button(page, "Disable integration").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Disable integration" })
+    .click();
+  await expect(page.getByText("MQTT source · Stopped")).toBeVisible();
+});
