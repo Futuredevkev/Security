@@ -49,6 +49,7 @@ export interface Report {
   occupancy: number | null;
   anchor_version: number;
   anchor: number | null;
+  selected_access: string | null;
   accesses: Access[];
   cameras: string[];
   export: boolean;
@@ -172,6 +173,12 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
             onChange={(e) => change("access_id", e.target.value)}
           >
             <option value="">{t("flow.all")}</option>
+            {access_id &&
+              !data?.accesses.some((a) => a.access_id === access_id) && (
+                <option value={access_id}>
+                  {data?.selected_access ?? t("flow.unknown")}
+                </option>
+              )}
             {data?.accesses.map((a) => (
               <option key={a.access_id} value={a.access_id}>
                 {a.name}
@@ -224,8 +231,9 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
           <div className="panel space-y-2">
             <h2 className="text-lg font-semibold">
               {data.device} ·{" "}
-              {data.accesses.find((a) => a.access_id === access_id)?.name ??
-                t("flow.all")}{" "}
+              {access_id
+                ? (data.selected_access ?? t("flow.unknown"))
+                : t("flow.all")}{" "}
               · {t(calibration === "true" ? "flow.calibration" : "flow.normal")}
             </h2>
             <p>

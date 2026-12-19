@@ -357,4 +357,21 @@ test("Insights measurements, owner calibration, keyboard and download", async ({
     path: info.outputPath("measurements.png"),
     fullPage: true,
   });
+  const access = page.getByRole("combobox", {
+    name: "Access point",
+    exact: true,
+  });
+  await page.route("**/api/v1/insights?*access_id=*", async (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set("access_offset", "100");
+    await route.fallback({ url: url.toString() });
+  });
+  await access.selectOption({ label: "Calibration" });
+  await expect(
+    page.getByRole("heading", {
+      name: "Synthetic · Calibration · Observed traffic",
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("Calibration · v1")).toHaveCount(0);
+  await expect(access.locator("option:checked")).toHaveText("Calibration");
 });
