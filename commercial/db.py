@@ -13,7 +13,14 @@ from pathlib import Path
 _APPLICATION_ID = 0x434F4D4D  # COMM
 _MIGRATIONS = tuple(
     Path(__file__).with_name("migrations") / name
-    for name in ("001_foundation.sql", "002_insights.sql", "003_customers.sql")
+    for name in (
+        "001_foundation.sql",
+        "002_insights.sql",
+        "003_customers.sql",
+        "004_loyalty.sql",
+        "005_portal.sql",
+        "006_sales.sql",
+    )
 )
 _BUSY_SECONDS = 1.0
 _COPY_SECONDS = 300.0
@@ -174,6 +181,14 @@ class Database:
                 _validate(snapshot, full=True)
                 if restore:
                     with snapshot:
+                        from .portal_access import restore as revoke_portal
+
+                        revoke_portal(snapshot)
+                        snapshot.execute(
+                            "INSERT OR IGNORE INTO sales_freeze SELECT id FROM organizations"
+                        )
+                        snapshot.execute("DELETE FROM sales_assignment")
+                        snapshot.execute("DELETE FROM sales_check")
                         snapshot.execute("DELETE FROM sessions")
                         snapshot.execute("UPDATE integration SET enabled = 0")
                         snapshot.execute("UPDATE occupancy SET valid = 0")
