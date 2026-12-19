@@ -354,3 +354,20 @@ requires shared themes and fonts. Temporary local evidence and unsigned
 candidate12.zip are under .git/clean12 on this laptop. No service was
 installed. Return to the prior commercial revision for rollback. Preserve
 matching backups. Independent host recovery and release review remain open.
+
+## Phase 13 | Fictional pilot
+
+Clean parent d59a4043a952476696e7c63123c78df33869c833. Local branch
+codex/phase-13-local-pilot contains 0dd19701e and this handoff. Resolve
+the final tip with git rev-parse codex/phase-13-local-pilot. See the
+[pilot, recovery boundary and field checklist](phase-13.md). The new shift
+regression passed. Six desktop scenarios passed twice, including the
+clean build. The restored copy was internally consistent but missing
+125.50 from a later receipt. Keep intake frozen pending independent review.
+The temporary fixtures were discarded. No service or schema change.
+
+The local sequence ends here. No push, integration, field deployment or
+stable branch change. No Frigate or security alert source changes. Leave
+the existing demo separate. Preserve the phase branches and matching
+snapshots. Hardware throughput, dual physical capture, actual detector
+counts, sustained storage and independent recovery remain open.
