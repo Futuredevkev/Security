@@ -27,3 +27,7 @@ See [Synthetic Team and its acceptance record](phase-08.md).
 See the [phase 9 local evidence](phase-09.md) and
 [installation, training and support manual](support.md).
 Release and pilot approval remain pending.
+
+The subsequent [phase 6 synthetic exercise](phase-06.md) is local,
+optional and disabled by default. Read the latest handoff for its scope.
+Real capture and pilot approval remain pending.

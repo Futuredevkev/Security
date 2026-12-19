@@ -246,3 +246,46 @@ and resource limits. Clearly identify simulations. No real capture,
 real identities, security galleries, external services, pilot or release.
 Require independent legal and technical clearance before any real capture
 or field trial. Do not treat this request as evidence of either approval.
+
+## Phase 6 synthetic laptop checkpoint
+
+The clean starting branch codex/phase-09-validation was at
+a6a4e5d5edef33a3f4dd83f731971f0f352a4244. The direct child branch
+codex/phase-06-synthetic contains implementation commit fb3d079e4
+and the documentation commit containing this record. Resolve the final
+hash with `git rev-parse codex/phase-06-synthetic`. No merge or publication.
+
+See the [operator exercise and validation record](phase-06.md). Schema
+010 isolates random test fixtures. There are no new dependencies. Enable
+customers and synthetic_assistance only with isolated synthetic data.
+The optional staff flow requires a fixed QR card and separate consent.
+The simulation accepts six fixed cases and issues no proof. The existing
+QR, visit, portal and economic paths retain their independent checks.
+A positive simulation with a funded account could not authorize redemption.
+
+Local regression passed 110 commercial unittest cases and 51 Chromium
+scenarios across desktop, tablet and mobile with the production bundles
+and in-process bridges. Dependency checks, Ruff lint and format, strict
+mypy, locale parity, ESLint, Prettier, TypeScript and both builds passed.
+The final same-application refinement to the redemption test also passed
+separately. The synthetic workload measured 66.85 ms p95 over 100 checks.
+
+Independent read-only review identified cross-branch expiry cleanup,
+retention after the tenth check, rotating QR ambiguity, administrator
+history exposure and ambiguous withdrawal text. The follow-up verified
+corrections. A further review prompted a same-application test with sales
+and the simulation enabled together. Its focused rerun passed.
+
+Stop staff and portal before recovery. Backups can contain test fixtures.
+Use the supported restore to a new private path. Verify no templates,
+inactive profiles, invalid sessions and frozen sales, then reconcile
+independently. Disable and restart staff to purge all live templates.
+For rollback preserve the upgraded copy and pair a consistent pre-upgrade
+009 backup with the matching code and both bundles. Physical erasure,
+clock integrity, independent restore drills, sustained resource limits,
+real error rates, model licensing and field performance remain unresolved.
+
+The owner retains responsibility for obtaining legal clearance. Both
+legal and independent technical approval remain pending before any real
+capture or pilot. The synthetic code review confers neither. No approval
+for real data, deployment, integration, publication or another phase.
