@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from queue import SimpleQueue
 from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
@@ -42,9 +43,13 @@ TICKET: Row = dict(
 
 
 class Sales(AdministrationFixture):
+    # Only load measurements opt into retries. Tests observe the first result.
+    busy_retries = 0
+
     def setUp(self) -> None:
         """Create one branch and two independent operators."""
         super().setUp()
+        self.retries: SimpleQueue[str] = SimpleQueue()
         self.branch_id = self.branch()
         self.register = self.change("registers", branch_id=self.branch_id, name="Desk")[
             "id"
@@ -90,16 +95,22 @@ class Sales(AdministrationFixture):
     ) -> Row:
         """Check HTTP and cache boundaries for successful and failed operations."""
         read = action in READ
-        response = (client or self.desk).post(
-            ROOT + "sales/" + ("read" if read else "write"),
-            json={
-                "branch_id": self.branch_id,
-                "register_id": self.register,
-                "action": action,
-                **values,
-            },
-            headers={} if read else {"Idempotency-Key": uid or str(uuid4())},
-        )
+        headers = {} if read else {"Idempotency-Key": uid or str(uuid4())}
+        for attempt in range(self.busy_retries + 1):
+            response = (client or self.desk).post(
+                ROOT + "sales/" + ("read" if read else "write"),
+                json={
+                    "branch_id": self.branch_id,
+                    "register_id": self.register,
+                    "action": action,
+                    **values,
+                },
+                headers=headers,
+            )
+            if response.status_code != 503 or attempt == self.busy_retries:
+                break
+            self.retries.put(action)
+            time.sleep(0.1 * 2**attempt)
         self.assertEqual(response.status_code, expected, response.text)
         self.assertEqual(response.headers.get("cache-control"), "no-store")
         return dict(response.json())

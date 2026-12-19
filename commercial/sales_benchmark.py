@@ -90,6 +90,7 @@ def measure(maximum: int) -> None:
     if shutil.disk_usage(tempfile.gettempdir()).free < max(2**30, maximum * 60000):
         raise RuntimeError("Insufficient scratch space")
     fixture = Sales()
+    fixture.busy_retries = 2
     try:
         fixture.setUp()
         fixture.manage(
@@ -206,6 +207,7 @@ def measure(maximum: int) -> None:
             ):
                 reads = action in ("account", "report", "ranking")
                 samples = 20 if reads else 100
+                previous_retries = fixture.retries.qsize()
                 for i in range(3):
                     request(i + samples)
                 then = time.perf_counter()
@@ -218,6 +220,8 @@ def measure(maximum: int) -> None:
                     [round(cuts[i], 2) for i in (49, 94, 98)],
                     "flows/s",
                     round(samples / (time.perf_counter() - then), 2),
+                    "503 retries including setup and warmup",
+                    fixture.retries.qsize() - previous_retries,
                 )
     finally:
         fixture.doCleanups()
