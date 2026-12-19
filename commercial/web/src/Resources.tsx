@@ -164,17 +164,22 @@ function EditOrganization({
   );
 }
 
-function ParentPicker({
+export function ParentPicker({
+  register = false,
+  onSelect,
   business = false,
   value,
 }: {
   business?: boolean;
+  register?: boolean;
+  onSelect?: (id: string) => void;
   value?: string | null;
 }) {
   const { t } = useTranslation();
   const pages = useCursor();
   const query = useRead<Page<Named>>(
-    (business ? "businesses" : "branches") + pages.query,
+    (register ? "registers" : business ? "businesses" : "branches") +
+      pages.query,
   );
   const [selected, setSelected] = useState(value ?? "");
   if (!query.data)
@@ -190,12 +195,17 @@ function ParentPicker({
   return (
     <div>
       <label>
-        {t(business ? "business" : "branch")}
+        {t(register ? "client.register" : business ? "business" : "branch")}
         <select
           required
-          name={business ? "business_id" : "branch_id"}
+          name={
+            register ? "register_id" : business ? "business_id" : "branch_id"
+          }
           value={selected}
-          onChange={(e) => setSelected(e.target.value)}
+          onChange={(e) => {
+            setSelected(e.target.value);
+            onSelect?.(e.target.value);
+          }}
         >
           <option value="">{t(items.length ? "choose" : "noParents")}</option>
           {selected && !items.some((x) => x.id === selected) && (

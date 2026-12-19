@@ -375,3 +375,112 @@ test("Insights measurements, owner calibration, keyboard and download", async ({
   await expect(page.getByText("Calibration · v1")).toHaveCount(0);
   await expect(access.locator("option:checked")).toHaveText("Calibration");
 });
+
+async function registerCustomer(page: Page) {
+  await button(page, "Enroll customer").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Customer alias").fill("Test Alias");
+  await dialog.getByRole("button", { name: "Enroll customer" }).click();
+  await expect(dialog.getByRole("checkbox").first()).toBeFocused();
+  await dialog.getByRole("checkbox").first().check();
+  await dialog.getByRole("checkbox").last().check();
+  await dialog.getByRole("button", { name: "Enroll customer" }).click();
+  await expect(page.getByRole("img", { name: "Customer QR" })).toBeVisible();
+  const code = await page.locator("code").innerText();
+  expect(code).toMatch(/^[A-F0-9]{32}$/);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("img", { name: "Customer QR" })).toBeVisible();
+  await expect(page.getByText("Test Alias")).toHaveCount(0);
+  await page.emulateMedia({ media: "screen" });
+  await button(page, "Close").click();
+  await expect(page.getByText(code)).toHaveCount(0);
+  return code;
+}
+async function scan(page: Page, code: string) {
+  const field = page.getByLabel("Scan or enter");
+  await field.fill(code);
+  await field.press("Enter");
+}
+test("customer consent, visits, history, rights and revoked QR", async ({
+  admin: page,
+}, info) => {
+  await setup(page);
+  await create(page, "Businesses", "business", "Market");
+  await create(page, "Branches", "branch", "Centro");
+  await button(page, "Customers").click();
+  const branch = page.getByRole("combobox", { name: "Branch" });
+  await branch.selectOption({ index: 1 });
+  const code = await registerCustomer(page);
+  await scan(page, code);
+  await button(page, "Confirm visit").click();
+  await expect(page.getByText("Changes saved")).toBeVisible();
+  await page.getByLabel("Alias starts with").fill("te");
+  await button(page, "Search").click();
+  const profile = page.getByRole("button", { name: /Test Alias/ });
+  await profile.click();
+  await expect(page.getByText("Verified visit", { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("customer.png"),
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await button(page, "Export this page").click();
+  const pending = page.waitForEvent("download");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Export this page" })
+    .click();
+  expect((await pending).suggestedFilename()).toMatch(/\.json$/);
+  for (const action of ["Change visit consent", "Revoke QR"]) {
+    await button(page, action).click();
+    await button(page, "Confirm").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await button(page, "Back to customers").click();
+  await scan(page, code);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await profile.click();
+  for (const action of ["Close registration", "Erase profile"]) {
+    await button(page, action).click();
+    await button(page, "Confirm").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await expect(page.getByText("No records yet")).toBeVisible();
+  await button(page, "Switch to Spanish").click();
+  await expect(button(page, "Registrar cliente")).toBeVisible();
+});
+test("cashier customer workflow requires a register and hides directory", async ({
+  admin: page,
+}) => {
+  await setup(page);
+  await create(page, "Businesses", "business", "Market");
+  await create(page, "Branches", "branch", "Centro");
+  await create(page, "Registers", "register", "Counter");
+  await button(page, "Staff access").click();
+  await button(page, "Add user").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Username").fill("clerk");
+  await dialog.getByLabel("Password").fill(password);
+  await dialog.getByLabel("Branch").selectOption({ index: 1 });
+  await button(page, "Save").click();
+  await expect(page.getByText("clerk")).toBeVisible();
+  await button(page, "Sign out").click();
+  await page.getByLabel("Username").fill("clerk");
+  await page.getByLabel("Password").fill(password);
+  await button(page, "Sign in").click();
+  await button(page, "Customers").click();
+  await expect(button(page, "Enroll customer")).toHaveCount(0);
+  await page
+    .getByRole("combobox", { name: "Register" })
+    .selectOption({ index: 1 });
+  const code = await registerCustomer(page);
+  await expect(button(page, "Search")).toHaveCount(0);
+  await scan(page, code);
+  await button(page, "Confirm visit").click();
+  await expect(page.getByText("Changes saved")).toBeVisible();
+  await expect(page.getByText("Test Alias")).toHaveCount(0);
+});

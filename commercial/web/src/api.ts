@@ -33,6 +33,7 @@ export interface Session extends Pick<
   organization: Organization;
   csrf: string;
   insights?: boolean;
+  customers?: boolean;
 }
 export interface Audit {
   seq: number;
@@ -100,9 +101,14 @@ export async function api<T>(
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
-export function useRead<T>(path: string, interval = 0) {
+export function useRead<T>(
+  path: string,
+  interval = 0,
+  post?: { body: string; csrf: string },
+) {
   const [revision, setRevision] = useState(0);
-  const key = path + "#" + revision;
+  const { body, csrf } = post ?? {};
+  const key = JSON.stringify([path, revision, body, csrf]);
   const [state, setState] = useState<{
     key: string;
     data?: T;
@@ -112,7 +118,19 @@ export function useRead<T>(path: string, interval = 0) {
     const controller = new AbortController();
     let timer: number | undefined;
     const read = () =>
-      api<T>(path, { signal: controller.signal })
+      api<T>(path, {
+        signal: controller.signal,
+        ...(body && csrf
+          ? {
+              method: "POST",
+              body,
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-Token": csrf,
+              },
+            }
+          : {}),
+      })
         .then((data) => {
           if (!controller.signal.aborted) setState({ key, data });
         })
@@ -132,7 +150,7 @@ export function useRead<T>(path: string, interval = 0) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, path, interval]);
+  }, [key, path, interval, body, csrf]);
   return {
     ...(state?.key === key ? state : {}),
     refresh: () => setRevision((n) => n + 1),

@@ -43,7 +43,7 @@ function Toggle({
     </form>
   );
 }
-function useTime(session: Session) {
+export function useTime(session: Session) {
   const { i18n } = useTranslation();
   const format = new Intl.DateTimeFormat(i18n.language, {
     timeZone: session.organization.timezone,
