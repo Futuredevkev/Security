@@ -1,5 +1,6 @@
 """Measure the disposable NVR from inside its Linux container."""
 
+import argparse
 import json
 import sqlite3
 import subprocess
@@ -9,7 +10,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 
-def sample() -> tuple[float, int]:
+def sample() -> tuple[float, int, dict[str, list[float]]]:
     """Read elapsed time and cumulative Linux cgroup v2 CPU usage."""
     root = Path("/sys/fs/cgroup")
     memory = int((root / "memory.current").read_text())
@@ -22,25 +23,51 @@ def sample() -> tuple[float, int]:
         "skipped_fps",
         "dropped_fps",
     )
+    cameras = {
+        name: [camera[key] for key in fields]
+        for name, camera in stats["cameras"].items()
+    }
+    if set(cameras) != {"a", "b"}:
+        raise RuntimeError("Expected both lab cameras")
     print(
         memory,
-        {
-            name: [camera[key] for key in fields]
-            for name, camera in stats["cameras"].items()
-        },
+        cameras,
         next(iter(stats["detectors"].values()))["inference_speed"],
         flush=True,
     )
-    return time.monotonic(), int((root / "cpu.stat").read_text().split()[1])
+    usage = dict(line.split() for line in (root / "cpu.stat").read_text().splitlines())
+    return time.monotonic(), int(usage["usage_usec"]), cameras
+
+
+def check_rates(samples: list[dict[str, list[float]]], target: int) -> list[str]:
+    """Flag shortfalls in cached samples without treating them as frame totals."""
+    failures = []
+    for camera in ("a", "b"):
+        rows = [sample[camera] for sample in samples]
+        if any(min(row[:2]) < target * 0.9 for row in rows):
+            failures.append(f"{camera} below 90% of target capture or processing rate")
+        if not any(row[2] > 0 for row in rows):
+            failures.append(f"{camera} no inference activity")
+        if any(row[3] or row[4] for row in rows):
+            failures.append(f"{camera} skipped or dropped frames")
+    return failures
 
 
 def main() -> None:
     """Check completed recordings independently of detection throughput."""
-    start, cpu = sample()
-    for _ in range(6):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seconds", type=int, choices=[30, 60, 120, 300], default=30)
+    parser.add_argument("--check-fps", type=int, choices=[2, 5])
+    args = parser.parse_args()
+    start, cpu, first = sample()
+    samples = [first]
+    end, used = start, cpu
+    for _ in range(args.seconds // 5):
         time.sleep(5)
-        end, used = sample()
+        end, used, cameras = sample()
+        samples.append(cameras)
     print("CPU cores", (used - cpu) / 1e6 / (end - start))
+    failures = check_rates(samples, args.check_fps) if args.check_fps else []
     with closing(sqlite3.connect("file:/config/frigate.db?mode=ro", uri=True)) as db:
         for camera in ("a", "b"):
             rows = db.execute(
@@ -75,6 +102,11 @@ def main() -> None:
                 )
                 for _, _, path in rows
             ]
+            discrepancies = sum(
+                abs(n - round((b - a) * 10)) for n, (a, b, _) in zip(counts, rows)
+            )
+            if discrepancies or any(abs(gap) > 0.001 for gap in gaps):
+                failures.append(f"{camera} recording discontinuity")
             print(
                 camera,
                 len(rows),
@@ -86,8 +118,10 @@ def main() -> None:
                 min(gaps),
                 max(gaps),
                 "frame discrepancies",
-                sum(abs(n - round((b - a) * 10)) for n, (a, b, _) in zip(counts, rows)),
+                discrepancies,
             )
+    if failures:
+        raise SystemExit(", ".join(failures))
 
 
 if __name__ == "__main__":

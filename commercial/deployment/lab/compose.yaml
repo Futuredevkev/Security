@@ -15,12 +15,21 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        cp /lab/config.yml /config/config.yml
-        for camera in a b; do
-          /usr/lib/ffmpeg/7.0/bin/ffmpeg -loglevel error -f lavfi -i "color=gray:s=640x480:r=10[bg];testsrc2=s=96x144:r=10[obj];[bg][obj]overlay=x=260+220*sin(t):y=160" -t 30 -y -c:v libx264 -threads 2 -preset ultrafast -g 10 -bf 0 /tmp/$$camera.mp4
-        done
+        case "$$LAB_PROFILE" in
+          openvino|economy|control|single) ;;
+          *) echo "Unknown lab profile" >&2; exit 1 ;;
+        esac
+        cat /lab/config.yml "/lab/profiles/$$LAB_PROFILE.yml" > /config/config.yml
+        /usr/lib/ffmpeg/7.0/bin/ffmpeg -loglevel error -f lavfi \
+          -i "color=gray:s=640x480:r=10[bg];testsrc2=s=96x144:r=10[obj];[bg][obj]overlay=x=260+220*sin(t):y=160" \
+          -t 30 -y -c:v libx264 -threads 2 -preset ultrafast -g 10 -bf 0 /tmp/a.mp4
+        ln -sf /tmp/a.mp4 /tmp/b.mp4
         exec /init
-    volumes: ["./config.yml:/lab/config.yml:ro"]
+    environment:
+      LAB_PROFILE: ${LAB_PROFILE:-openvino}
+    volumes:
+      - ./config.yml:/lab/config.yml:ro
+      - ./profiles:/lab/profiles:ro
     tmpfs: ["/config:size=128m", "/media/frigate:size=512m", "/tmp/cache:size=128m"]
     shm_size: 256m
     mem_limit: 3g
