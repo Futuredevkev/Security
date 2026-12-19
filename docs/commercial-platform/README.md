@@ -2,7 +2,7 @@
 
 The approved design adds optional local business tools while preserving the NVR and security automation. A store can operate without a cloud account, camera integration, biometrics, or a replacement POS. Start with Salto, Uruguay. Keep shared programs within one organization by default.
 
-Phase 0 contains documentation only. Design approval does not authorize integration, deployment, or implementation of another phase.
+Phase 0 was integrated locally. The phase 1 implementation is pending integration authorization. Start with the [installation and administration runbook](foundation.md), [storage selection](storage-selection.md), and [phase 1 validation record](phase-01.md).
 
 1. [Handoff and approval boundaries](handoff.md)
 2. [Repository audit](repository-audit.md) and [reuse matrix](reuse-matrix.md)
@@ -11,6 +11,6 @@ Phase 0 contains documentation only. Design approval does not authorize integrat
 5. [Interface and access](interface-and-access.md)
 6. [Privacy and commercialization gates](privacy.md)
 7. [Validation and recovery](operations.md)
-8. [Roadmap and phase 1 proposal](roadmap.md)
+8. [Roadmap and phase 1 scope](roadmap.md)
 
 Read [AGENTS.md](../../AGENTS.md) before changing the repository. Keep documents in American English and user discussions in Spanish. Update documentation alongside behavior. Separate design targets from evidence.

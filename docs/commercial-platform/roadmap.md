@@ -2,9 +2,9 @@
 
 Each phase needs explicit scope approval before branch creation and separate integration permission afterward. Acceptance requires working behavior, tests, performance evidence, privacy review, recovery, documentation, and an independent critical review. Report failures and missing evidence.
 
-## Phase 1 proposal: commercial foundation
+## Phase 1 commercial foundation
 
-**Pending approval.** Proposed branch `codex/phase-01-commercial-foundation` from the verified integration commit after authorized phase 0 integration. No commercial branch for phase 1 exists yet.
+**Approved and implemented on a separate branch.** Branch `codex/phase-01-commercial-foundation` starts at integrated phase 0 commit 2be6774f6. See the [validation record](phase-01.md) for evidence, remaining gates, and integration status.
 
 | Deliverable | Acceptance evidence |
 | --- | --- |

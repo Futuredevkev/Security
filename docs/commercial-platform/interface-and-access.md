@@ -1,6 +1,6 @@
 # Commercial interfaces and access
 
-This Phase 0 design defines acceptance conditions for future work. The proposed roles and operations below do not exist in Frigate. The source references describe commit `b0c13d07b`.
+This Phase 0 design defines acceptance conditions for current and future work. See the [implemented phase 1 role matrix](foundation.md) for available actions. The proposed roles and operations below do not exist in Frigate. The source references describe commit `b0c13d07b`.
 
 ## Application boundaries
 

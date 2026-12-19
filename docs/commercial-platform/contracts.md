@@ -1,6 +1,6 @@
 # Domain and contract design
 
-These are planned guarantees, with no commercial endpoints or schemas implemented in phase 0.
+This document describes the target domain. See the [phase 1 runbook](foundation.md) for implemented endpoints and actual administrative guarantees. Economic commands and counting are future scope.
 
 ## Ownership
 

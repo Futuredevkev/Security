@@ -1,37 +1,35 @@
 # Project handoff
 
-## Resume here
+Discuss work in Spanish. Use American English in the repository. Read [AGENTS.md](../../AGENTS.md), [the project index](README.md), and the latest owner approvals. Preserve security automation and the NVR while building optional local Insights, Loyalty, and Team for Salto, Uruguay.
 
-Work in Spanish with the owner. Use American English in the repository. The goal is a local-first Security, Insights, Loyalty, and Team platform for Salto, Uruguay. Preserve the current NVR and security automation. Read [the index](README.md), the root [agent instructions](../../AGENTS.md), and the latest user approvals before acting.
+## Git and authority
 
-- Original checkout: `D:\proyectos\Security`. Leave `feat/security-automation-suite` untouched.
-- Commercial worktree: `D:\proyectos\Security-Commercial`.
-- Stable commit: `b0c13d07b994d188eb19862dfce6f49ee99b9a3b`. Annotated local tag: `baseline/security-automation-suite-v1`.
-- Integration: `codex/commercial-platform`, still at the stable commit at phase 0 close.
-- Current phase branch: `codex/phase-00-architecture`. Local commits `de578767a` (audit, reuse, interfaces), `c2999493b` (design and gates), and the index and handoff commit. Resolve the exact tip and confirm the range rather than assuming these references have remained unchanged.
+- Original checkout: `D:\proyectos\Security`. Never develop on `feat/security-automation-suite`. Stable commit `b0c13d07b994d188eb19862dfce6f49ee99b9a3b` and annotated local tag `baseline/security-automation-suite-v1`. A local tag cannot replace an off-host backup.
+- Commercial worktree: `D:\proyectos\Security-Commercial`. The owner approved hybrid architecture, local phase 0 integration, and full phase 1 implementation. Integration branch `codex/commercial-platform` fast-forwarded to `2be6774f601b61c4cd8609d99ded06664b1e7393`, matching `codex/phase-00-architecture`.
+- Current branch: `codex/phase-01-commercial-foundation`. Commits ee2f98328 storage, dfc8a44f1 MQTT, 01551921a administration, b7a9e7f18 web, 9320765de diagnostics and deployment template, followed by documentation. Resolve the exact tip at resume time.
 
 ```powershell
 git status --short --branch --untracked-files=all
 git worktree list
 git rev-parse HEAD
-git log --oneline baseline/security-automation-suite-v1..codex/phase-00-architecture
-git diff --check baseline/security-automation-suite-v1..codex/phase-00-architecture
+git log --oneline codex/commercial-platform..HEAD
+git diff --check codex/commercial-platform..HEAD
 ```
 
-## State at phase 0 close
+## Current state
 
-| State | Evidence or dependency |
+| Status | Scope |
 | --- | --- |
-| Complete | User approved hybrid architecture and recommendations. Local recovery tag and worktree created. Three specialist reviews covered security automation, vision signals, and platform access. Phase 0 changes are confined to this directory. |
-| Accepted design | Independent modular service, external adapter first, independent storage and permissions, voluntary QR, local operation, authoritative shared redemptions, gated biometrics. Follow the current Frigate visual language on desktop and mobile. See [ADRs](architecture.md) and [interfaces](interface-and-access.md). |
-| Partial | Static audit, initial market research, and privacy screening. No field validation. Role mapping, performance targets, and ORM selection need phase-specific validation. |
-| Pending | Integration of phase 0 and scope approval for phase 1 are separate decisions. Phases 1 through 9 have no implementation. Security hardening is separate. |
-| Blocked for production | Representative hardware and pilot evidence, provider rights, legal review, model redistribution rights, backup drills, and relevant accuracy tests. These do not block documentation. |
+| Complete | Phase 0 integrated locally. Phase 1 implementation and available local checks complete on its own branch. See [evidence](phase-01.md) for test counts, synthetic benchmarks, and review fixes. |
+| Implemented | Independent FastAPI application, local SQLite revision 001, private setup, scoped operator grants and sessions, idempotent changes, audit, bounded MQTT 5 observer, diagnostics, bilingual React console, and recovery tools. No Frigate source changes. See the [runbook](foundation.md). |
+| Partial | Representative performance and NVR regression evidence. Windows lacks the Unix resource module. No physical NVR, TLS broker, shared-host load trial, Linux service deployment, or real store data. |
+| Blocked for production | Validate recording continuity, resource limits, Linux regressions, installation security, legal basis, licensing, retention, and restore objectives. Review preexisting alert risks separately before active use. |
+| Pending | Phase 1 integration, phase 2 scope and implementation, and phases 3 through 9. Security hardening needs its own authorization. |
 
-No new runtime dependencies, configuration, API endpoints, migrations, database writes, UI changes, or deployed services. [Contracts](contracts.md) describe design intent only. Verification covers Git history, annotated tag target, branch isolation, documentation scope, whitespace, local link targets and line ranges, and table column counts. No runtime tests, build, or benchmarks. See [operations](operations.md) for rollback and test plans.
+Keep the external-first adapter, existing Frigate visual language, independent permissions and data, voluntary QR, authoritative shared redemptions, and default-off biometrics. Preserve the [decisions](architecture.md) and [domain contracts](contracts.md). Commercial execution is optional. Do not start development servers, build Docker images, access real data, or publish without authorization.
 
-## Next action and continuity
+## Next action
 
-Present the [phase 1 scope](roadmap.md) and request explicit local integration authorization separately. Do not merge, publish, or begin another phase without its approval. If authorized, verify a clean worktree and unchanged base, integrate locally, verify the tree and tests, record the stable integration commit, then create the phase 1 branch only if approved. Never overwrite unrelated work.
+Obtain explicit permission before integrating phase 1. If approved, verify clean worktrees and parentage, integrate locally, repeat applicable checks and record a new stable point. Present phase 2 scope separately with entrance mapping, quality measurements, test fixtures, privacy, failure handling, and rollback. Never create its branch before approval.
 
-Before a context limit, update continuity with actual progress, dirty files, tests, blockers, decisions, approvals, and the next safe action. The owner requests a fresh chat when nearing compaction. Transfer this worktree path and current state to the new chat, avoid concurrent writers, and verify live Git state before resuming. Carry forward the full project goals and approval boundaries.
+Before approaching context limits, update this handoff with progress, dirty files, tests, blockers, approvals, and the next safe action. The owner requests a fresh chat when nearing compaction. Transfer the commercial worktree path and current state, avoid concurrent writers, and verify live Git state before continuing.
