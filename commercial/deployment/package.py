@@ -21,6 +21,8 @@ def collect(build: Path) -> dict[str, bytes]:
             commit.decode(),
             "commercial",
             "web/src/components/ui",
+            "web/themes",
+            "web/src/assets/fonts",
         ],
         cwd=root,
     )
@@ -28,9 +30,7 @@ def collect(build: Path) -> dict[str, bytes]:
     with zipfile.ZipFile(io.BytesIO(tree)) as source:
         for name in source.namelist():
             path = PurePosixPath(name)
-            if name.startswith(
-                ("commercial/web/", "web/src/components/ui/")
-            ) and not name.endswith("/"):
+            if name.startswith(("commercial/web/", "web/")) and not name.endswith("/"):
                 if (build / name).read_bytes() != source.read(name):
                     raise ValueError("Build inputs differ from the committed revision")
             if (

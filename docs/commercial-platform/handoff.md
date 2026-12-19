@@ -342,3 +342,15 @@ and skipped processing remain blockers despite complete short recordings.
 The isolated Compose project was removed. No host media or private settings
 were used. Roll back by returning to the prior commercial revision.
 Keep all physical and field gates open.
+
+## Phase 12 | Installation and recovery
+
+Clean parent 0f4c8db30. Branch codex/phase-12-local-readiness contains
+ea92d8b46 and this documentation and shared-input correction. See
+[installation, archive digest and recovery](phase-12.md). The new Python
+environment passed the existing 110 cases plus two separate packaging
+checks. Both extracted rehearsals passed. The offline frontend build
+requires shared themes and fonts. Temporary local evidence and unsigned
+candidate12.zip are under .git/clean12 on this laptop. No service was
+installed. Return to the prior commercial revision for rollback. Preserve
+matching backups. Independent host recovery and release review remain open.
