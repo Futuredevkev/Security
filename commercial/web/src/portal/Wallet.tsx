@@ -5,12 +5,65 @@ import { BadgeCheck, Gift, QrCode } from "lucide-react";
 import { Check, Password } from "./Auth";
 import type { Account, Program, Send, View } from "./api";
 
+export type ListKey = "registers" | "purchases" | "movements";
+export type Pages = Partial<Record<ListKey, (string | number)[]>>;
+type Navigation = { pages: Pages; navigate: (pages: Pages) => void };
+
+function Pager({
+  navigation,
+  list,
+  next,
+}: {
+  navigation: Navigation;
+  list: ListKey;
+  next: string | number | null;
+}) {
+  const { t } = useTranslation();
+  const stack = navigation.pages[list] ?? [];
+  if (!stack.length && !next) return null;
+  const go = (values: (string | number)[]) =>
+    navigation.navigate({ ...navigation.pages, [list]: values });
+  const title = t(
+    list === "registers"
+      ? "registerLabel"
+      : list === "movements"
+        ? "history"
+        : "purchases",
+  );
+  return (
+    <div role="group" aria-label={title} className="flex flex-wrap gap-2">
+      <Button type="button" disabled={!stack.length} onClick={() => go([])}>
+        {t("first")}
+      </Button>
+      <Button
+        type="button"
+        disabled={!stack.length}
+        onClick={() => go(stack.slice(0, -1))}
+      >
+        {t("previous")}
+      </Button>
+      <Button
+        type="button"
+        disabled={!next}
+        onClick={() => next && go([...stack, next])}
+      >
+        {t("more")}
+      </Button>
+      <span role="status" className="w-full text-xs">
+        {title} · {stack.length + 1}
+      </span>
+    </div>
+  );
+}
+
 type Item = { name: string; id: string; cost: number };
 function Approval({
+  navigation,
   account,
   program,
   send,
 }: {
+  navigation: Navigation;
   account: Account;
   program: Program;
   send: Send;
@@ -43,6 +96,7 @@ function Approval({
           {item.cost ? t("points", { value: item.cost }) : t("use")}
         </strong>
         <p>{t("noReservation")}</p>
+        <Pager navigation={navigation} list="registers" next={registers.next} />
         {registers.items.length === 0 ? (
           <p>{t("none")}</p>
         ) : (
@@ -60,16 +114,7 @@ function Approval({
                 ))}
               </select>
             </label>
-            {registers.next && (
-              <Button
-                type="button"
-                onClick={() =>
-                  send({ action: "view", registers: registers.next })
-                }
-              >
-                {t("more")}
-              </Button>
-            )}
+
             <Password />
             <Check name="confirmed" title={t("confirm")} required />
             <Button variant="select">{t("authorize")}</Button>
@@ -222,7 +267,15 @@ function Preferences({ view, send }: { view: View; send: Send }) {
   );
 }
 
-export function Wallet({ view, send }: { view: View; send: Send }) {
+export function Wallet({
+  view,
+  send,
+  navigation,
+}: {
+  view: View;
+  send: Send;
+  navigation: Navigation;
+}) {
   const { profile, program, account } = view;
   const { t, i18n } = useTranslation();
   const money = (value: number, currency: string) =>
@@ -295,12 +348,12 @@ export function Wallet({ view, send }: { view: View; send: Send }) {
             <h2 className="text-lg font-semibold">{program.name}</h2>
             <p>
               {t("rate", {
-                points: program.points,
+                count: program.points,
                 unit: money(program.unit, program.currency),
               })}
             </p>
             {program.visit_points > 0 && (
-              <p>{t("visitRate", { points: program.visit_points })}</p>
+              <p>{t("visitRate", { count: program.visit_points })}</p>
             )}
             {program.expiry_days > 0 && (
               <p>{t("expiry", { days: program.expiry_days })}</p>
@@ -342,6 +395,7 @@ export function Wallet({ view, send }: { view: View; send: Send }) {
       <div className="space-y-4">
         {program && account && (
           <Approval
+            navigation={navigation}
             key={program.version + "-" + account.version + "-" + account.held}
             account={account}
             program={program}
@@ -367,15 +421,11 @@ export function Wallet({ view, send }: { view: View; send: Send }) {
                 <strong>{t("points", { value: m.points })}</strong>
               </div>
             ))}
-            {account.next && (
-              <Button
-                onClick={() =>
-                  send({ action: "view", movements: account.next })
-                }
-              >
-                {t("more")}
-              </Button>
-            )}
+            <Pager
+              navigation={navigation}
+              list="movements"
+              next={account.next}
+            />
           </section>
           <section className="panel space-y-3">
             <h2 className="text-lg font-semibold">{t("purchases")}</h2>
@@ -396,15 +446,11 @@ export function Wallet({ view, send }: { view: View; send: Send }) {
                 </div>
               </div>
             ))}
-            {account.purchases.next && (
-              <Button
-                onClick={() =>
-                  send({ action: "view", purchases: account.purchases.next })
-                }
-              >
-                {t("more")}
-              </Button>
-            )}
+            <Pager
+              navigation={navigation}
+              list="purchases"
+              next={account.purchases.next}
+            />
           </section>
         </>
       )}

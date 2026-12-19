@@ -174,7 +174,7 @@ export function ParentPicker({
   business?: boolean;
   register?: boolean;
   branch?: string;
-  onSelect?: (id: string) => void;
+  onSelect?: (id: string, name: string) => void;
   value?: string | null;
 }) {
   const { t } = useTranslation();
@@ -209,7 +209,10 @@ export function ParentPicker({
           value={selected}
           onChange={(e) => {
             setSelected(e.target.value);
-            onSelect?.(e.target.value);
+            onSelect?.(
+              e.target.value,
+              items.find((row) => row.id === e.target.value)?.name ?? "",
+            );
           }}
         >
           <option value="">

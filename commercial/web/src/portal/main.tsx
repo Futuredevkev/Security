@@ -7,7 +7,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@ui/button";
 import "../index.css";
 import { SignIn } from "./Auth";
-import { Wallet } from "./Wallet";
+import { Wallet, type Pages } from "./Wallet";
 import { request, type Payload, type View } from "./api";
 import en from "./en.json";
 import es from "./es-UY.json";
@@ -25,6 +25,8 @@ function App() {
   const { t, i18n } = useTranslation();
   const [identity, setIdentity] = useState<Identity>();
   const [view, setView] = useState<View>();
+  const [pages, setPages] = useState<Pages>({});
+  const proofTitle = useRef<HTMLHeadingElement>(null);
   const [proof, setProof] = useState<Proof>();
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
@@ -61,7 +63,10 @@ function App() {
           { action: "view" },
           result.csrf,
         );
-        if (active) setView(data);
+        if (active) {
+          setView(data);
+          void i18next.changeLanguage(data.profile.language);
+        }
       })
       .catch((err) => {
         if (active && err.message !== "expired") setMessage("error");
@@ -97,6 +102,7 @@ function App() {
 
   useEffect(() => {
     if (!proof) return;
+    proofTitle.current?.focus();
     const timer = setTimeout(() => {
       setProof(undefined);
       setMessage("expiredCode");
@@ -104,7 +110,7 @@ function App() {
     return () => clearTimeout(timer);
   }, [proof]);
 
-  async function submit(route: string, body: Payload) {
+  async function submit(route: string, body: Payload, target: Pages = {}) {
     if (lock.current) return;
     setMessage("");
     setBusy(true);
@@ -142,8 +148,10 @@ function App() {
         token,
       );
       setView(data);
-      if (body.action === "preferences") {
+      setPages(target);
+      if (!identity || body.action === "preferences")
         void i18n.changeLanguage(data.profile.language);
+      if (body.action === "preferences") {
         setMessage("saved");
       }
     } catch (err) {
@@ -222,7 +230,7 @@ function App() {
           </Button>
         </div>
       )}
-      <div aria-live="polite">
+      <div aria-live="polite" className="empty:hidden">
         {busy
           ? t("loading")
           : message && (
@@ -237,7 +245,9 @@ function App() {
       <fieldset className="min-w-0 space-y-4" disabled={busy}>
         {proof && (
           <section className="panel mx-auto grid max-w-sm justify-items-center gap-4 text-center">
-            <strong>{t(proof.approval ? "approval" : "scan")}</strong>
+            <h2 tabIndex={-1} ref={proofTitle} className="font-semibold">
+              {t(proof.approval ? "approval" : "scan")}
+            </h2>
             <QRCodeSVG
               value={proof.code}
               marginSize={4}
@@ -254,7 +264,29 @@ function App() {
           </section>
         )}
         {!identity && <SignIn submit={submit} />}
-        {identity && view && <Wallet view={view} send={send} />}
+        {identity && view && (
+          <Wallet
+            view={view}
+            send={send}
+            navigation={{
+              pages,
+              navigate: (target) =>
+                void submit(
+                  "account",
+                  {
+                    action: "view",
+                    ...Object.fromEntries(
+                      Object.entries(target).map(([key, stack]) => [
+                        key,
+                        stack.at(-1),
+                      ]),
+                    ),
+                  },
+                  target,
+                ),
+            }}
+          />
+        )}
       </fieldset>
       <p className="text-center text-xs text-secondary-foreground">
         {t("printed")}

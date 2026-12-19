@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
 import {
+  Menu,
   ShoppingBasket,
   ContactRound,
   Activity,
@@ -200,9 +201,10 @@ function Workspace({
               ? !["users", "health"].includes(key)
               : true,
   );
+  const [expanded, setExpanded] = useState(false);
   const [current, setCurrent] = useState<Section>(visible[0]);
   return (
-    <div className="md:pl-[52px]">
+    <div className="lg:pl-64">
       <header className="flex min-h-16 items-center justify-between gap-2 border-b px-3 md:px-6">
         <div className="min-w-0">
           <p className="truncate font-semibold">{organization.name}</p>
@@ -226,36 +228,85 @@ function Workspace({
       </header>
       <nav
         aria-label={t("navigation")}
-        className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap justify-around gap-1 border-t bg-background_alt p-1 pb-[max(.25rem,env(safe-area-inset-bottom))] md:inset-y-0 md:right-auto md:w-[52px] md:flex-col md:flex-nowrap md:items-center md:justify-start md:gap-3 md:overflow-y-auto md:border-r md:border-t-0 md:py-4"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && expanded) {
+            setExpanded(false);
+            document.getElementById("section-menu")?.focus();
+          }
+        }}
+        className="sticky top-0 z-20 flex flex-col items-start border-b bg-background_alt lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r"
       >
-        <Store
-          size={25}
-          className="mb-4 hidden shrink-0 text-selected md:block"
-        />
-        {visible.map((key) => {
-          const Icon = sections[key];
-          return (
-            <button
-              type="button"
-              key={key}
-              aria-current={current === key ? "page" : undefined}
-              aria-label={t(key)}
-              title={t(key)}
-              onClick={() => setCurrent(key)}
-              className={cn(
-                "grid size-10 shrink-0 place-items-center rounded-lg text-secondary-foreground hover:bg-muted md:size-8 md:bg-secondary",
-                current === key &&
-                  "bg-selected text-white hover:bg-selected md:bg-selected",
-              )}
-            >
-              <Icon size={20} />
-            </button>
-          );
-        })}
+        <div className="hidden min-h-16 w-full items-center gap-3 border-b px-5 font-semibold lg:flex">
+          <Store size={22} className="shrink-0 text-selected" />
+          {t("title")}
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          id="section-menu"
+          className="flex h-12 w-full justify-start gap-3 rounded-none px-4 lg:hidden"
+          aria-expanded={expanded}
+          aria-label={t("menu")}
+          aria-controls="sections"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <Menu size={20} />
+          <span>{t("menu")}</span>
+          <span className="ml-auto truncate text-secondary-foreground">
+            {t(current)}
+          </span>
+        </Button>
+        <div
+          id="sections"
+          className={cn(
+            "w-full min-w-0 gap-1 p-1.5 lg:flex lg:flex-col lg:p-3",
+            expanded
+              ? "grid max-h-[60dvh] overflow-y-auto sm:grid-cols-2 lg:max-h-none"
+              : "hidden",
+          )}
+        >
+          {visible.map((key) => {
+            const Icon = sections[key];
+            return (
+              <button
+                type="button"
+                key={key}
+                aria-current={current === key ? "page" : undefined}
+                aria-label={t(key)}
+                title={t(key)}
+                onClick={() => {
+                  setCurrent(key);
+                  setExpanded(false);
+                  window.scrollTo(0, 0);
+                  requestAnimationFrame(() => {
+                    document
+                      .getElementById("section-title")
+                      ?.focus({ preventScroll: true });
+                    document
+                      .querySelector('nav [aria-current="page"]')
+                      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  });
+                }}
+                className={cn(
+                  "flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left font-medium hover:bg-muted lg:gap-3",
+                  current === key && "bg-selected text-white hover:bg-selected",
+                )}
+              >
+                <Icon size={18} className="shrink-0" />
+                {t(key)}
+              </button>
+            );
+          })}
+        </div>
       </nav>
-      <main className="mx-auto max-w-6xl px-4 pb-36 pt-6 sm:px-7">
+      <main className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-7">
         <ErrorNotice error={logout.error} />
-        <h1 className="mb-6 text-xl font-semibold" aria-live="polite">
+        <h1
+          id="section-title"
+          tabIndex={-1}
+          className="mb-6 text-2xl font-semibold outline-none"
+          aria-live="polite"
+        >
           {t(current)}
         </h1>
         {current === "sales" ? (

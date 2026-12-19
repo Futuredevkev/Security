@@ -21,6 +21,9 @@
   * {
     @apply border-border;
   }
+  html {
+    scroll-padding-top: 5rem;
+  }
   body {
     @apply bg-background text-sm text-foreground;
   }
@@ -46,11 +49,11 @@
     @apply font-normal;
   }
   :focus-visible {
-    @apply outline outline-2 outline-offset-2 outline-selected;
+    @apply outline outline-2 outline-offset-2 outline-selected dark:outline-blue-300;
   }
   button:focus-visible,
   input:focus-visible {
-    @apply outline outline-2 outline-offset-2 outline-selected !important;
+    @apply outline outline-2 outline-offset-2 outline-selected dark:outline-blue-300 !important;
   }
 }
 @media print {
@@ -86,6 +89,6 @@
 }
 @layer components {
   .panel {
-    @apply rounded-xl border bg-background_alt p-4 sm:p-6;
+    @apply rounded-xl border bg-background_alt p-4 shadow-sm sm:p-6;
   }
 }

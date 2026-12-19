@@ -48,6 +48,7 @@
   "setup": "Create owner account",
   "login": "Sign in",
   "logout": "Sign out",
+  "menu": "Menu",
   "navigation": "Administration",
   "businesses": "Businesses",
   "branches": "Branches",
@@ -501,6 +502,7 @@
     "older": "Older goals"
   },
   "pos": {
+    "codeExpired": "Code expired. Your purchase was kept. Scan again to identify the customer.",
     "team": "Team",
     "imports": "Imports",
     "voidHint": "A void reverses the original payment split.",

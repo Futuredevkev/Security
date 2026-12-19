@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from "react";
+import { useRef, useEffect, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
@@ -127,148 +127,164 @@ export function Purchase(desk: Desk) {
   const [split, toggle] = useState(false);
   const [lines, setLines] = useState(0);
   const [sale, preview] = useState<Sale>();
+  const form = useRef<HTMLFormElement>(null);
+  const [expired, setExpired] = useState(false);
   useEffect(() => {
     if (!sale?.code) return;
     const timer = setTimeout(() => {
       preview(undefined);
-      toggle(false);
-      setLines(0);
+      setExpired(true);
     }, 120000);
     return () => clearTimeout(timer);
   }, [sale]);
-  if (sale)
-    return (
-      <Review
-        desk={desk}
-        sale={sale}
-        cancel={() => {
-          preview(undefined);
-          desk.op.fail("");
-          toggle(false);
-          setLines(0);
-        }}
-      />
-    );
+  useEffect(() => {
+    if (expired)
+      form.current?.querySelector<HTMLInputElement>('[name="code"]')?.focus();
+  }, [expired]);
   return (
-    <form
-      autoComplete="off"
-      className="panel grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        const amount = cents(String(f.get("amount")));
-        const payments = allocation(f, amount);
-        const items = Array.from({ length: lines }, (_, i) => ({
-          sku: String(f.get("sku" + i)),
-          quantity: Number(f.get("qty" + i)),
-          amount: cents(String(f.get("line" + i))),
-        }));
-        if (
-          amount <= 0 ||
-          Object.values(payments).reduce((a, b) => a + b, 0) !== amount ||
-          (lines && items.reduce((n, v) => n + v.amount, 0) !== amount)
-        ) {
-          desk.op.fail("totals");
-          return;
-        }
-        desk.op.fail("");
-        preview({
-          action: "purchase",
-          amount,
-          payments,
-          code: String(f.get("code") || "").trim() || undefined,
-          reference: String(f.get("reference") || "").trim() || undefined,
-          items: lines ? items : undefined,
-        });
-      }}
-    >
-      <h2 className="text-lg font-semibold">{t("pos.purchase")}</h2>
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="grid content-start gap-3">
-          {desk.session.customers && (
-            <Field
-              name="code"
-              title="optionalCode"
-              type="password"
-              maxLength={32}
-              required={false}
-              pattern="[a-fA-F0-9]{32}"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  e.currentTarget.form
-                    ?.querySelector<HTMLInputElement>('[name="amount"]')
-                    ?.focus();
-                }
-              }}
-            />
-          )}
-          <Field name="amount" decimal className="h-16 text-3xl tabular-nums" />
-          <Field
-            name="reference"
-            required={false}
-            maxLength={64}
-            pattern={"[A-Za-z0-9_.:\\/\\-]{1,64}"}
-          />
-        </div>
-        <div className="grid content-start gap-3">
-          <label className="flex">
-            <input
-              type="checkbox"
-              checked={split}
-              onChange={(e) => toggle(e.target.checked)}
-            />
-            {t("pos.split")}
-          </label>
-          <Payments split={split} />
-        </div>
-      </div>
-      {Array.from({ length: lines }, (_, i) => (
-        <div key={i} className="grid gap-2 sm:grid-cols-3">
-          <Field
-            name={"sku" + i}
-            title="sku"
-            maxLength={48}
-            pattern={"[A-Za-z0-9_.\\-]{1,48}"}
-          />
-          <Field
-            name={"qty" + i}
-            title="quantity"
-            type="number"
-            min="1"
-            defaultValue="1"
-          />
-          <Field name={"line" + i} title="line" decimal />
-        </div>
-      ))}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          disabled={lines >= 48}
-          onClick={() => setLines(lines + 1)}
-        >
-          {t("pos.addItem")}
-        </Button>
-        {!!lines && (
-          <Button type="button" onClick={() => setLines(lines - 1)}>
-            {t("pos.removeItem")}
-          </Button>
-        )}
-        <Button
-          type="reset"
-          onClick={() => {
-            toggle(false);
-            setLines(0);
+    <>
+      {sale && (
+        <Review
+          desk={desk}
+          sale={sale}
+          cancel={() => {
+            preview(undefined);
             desk.op.fail("");
           }}
-        >
-          {t("cancel")}
-        </Button>
-        <Button variant="select" className="sm:ml-auto">
-          {t("pos.preview")}
-        </Button>
-      </div>
-    </form>
+        />
+      )}
+      <form
+        ref={form}
+        hidden={!!sale}
+        autoComplete="off"
+        className={sale ? "hidden" : "panel grid gap-4"}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const amount = cents(String(f.get("amount")));
+          const payments = allocation(f, amount);
+          const items = Array.from({ length: lines }, (_, i) => ({
+            sku: String(f.get("sku" + i)),
+            quantity: Number(f.get("qty" + i)),
+            amount: cents(String(f.get("line" + i))),
+          }));
+          if (
+            amount <= 0 ||
+            Object.values(payments).reduce((a, b) => a + b, 0) !== amount ||
+            (lines && items.reduce((n, v) => n + v.amount, 0) !== amount)
+          ) {
+            desk.op.fail("totals");
+            return;
+          }
+          desk.op.fail("");
+          setExpired(false);
+          const codeField =
+            e.currentTarget.querySelector<HTMLInputElement>('[name="code"]');
+          if (codeField) codeField.value = "";
+          preview({
+            action: "purchase",
+            amount,
+            payments,
+            code: String(f.get("code") || "").trim() || undefined,
+            reference: String(f.get("reference") || "").trim() || undefined,
+            items: lines ? items : undefined,
+          });
+        }}
+      >
+        <h2 className="text-lg font-semibold">{t("pos.purchase")}</h2>
+        {expired && <p role="status">{t("pos.codeExpired")}</p>}
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid content-start gap-3">
+            {desk.session.customers && (
+              <Field
+                name="code"
+                title="optionalCode"
+                type="password"
+                maxLength={32}
+                required={false}
+                pattern="[a-fA-F0-9]{32}"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.currentTarget.form
+                      ?.querySelector<HTMLInputElement>('[name="amount"]')
+                      ?.focus();
+                  }
+                }}
+              />
+            )}
+            <Field
+              name="amount"
+              decimal
+              className="h-16 text-3xl tabular-nums"
+            />
+            <Field
+              name="reference"
+              required={false}
+              maxLength={64}
+              pattern={"[A-Za-z0-9_.:\\/\\-]{1,64}"}
+            />
+          </div>
+          <div className="grid content-start gap-3">
+            <label className="flex">
+              <input
+                type="checkbox"
+                checked={split}
+                onChange={(e) => toggle(e.target.checked)}
+              />
+              {t("pos.split")}
+            </label>
+            <Payments split={split} />
+          </div>
+        </div>
+        {Array.from({ length: lines }, (_, i) => (
+          <div key={i} className="grid gap-2 sm:grid-cols-3">
+            <Field
+              name={"sku" + i}
+              title="sku"
+              maxLength={48}
+              pattern={"[A-Za-z0-9_.\\-]{1,48}"}
+            />
+            <Field
+              name={"qty" + i}
+              title="quantity"
+              type="number"
+              min="1"
+              defaultValue="1"
+            />
+            <Field name={"line" + i} title="line" decimal />
+          </div>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            disabled={lines >= 48}
+            onClick={() => setLines(lines + 1)}
+          >
+            {t("pos.addItem")}
+          </Button>
+          {!!lines && (
+            <Button type="button" onClick={() => setLines(lines - 1)}>
+              {t("pos.removeItem")}
+            </Button>
+          )}
+          <Button
+            type="reset"
+            onClick={() => {
+              setExpired(false);
+              toggle(false);
+              setLines(0);
+              desk.op.fail("");
+            }}
+          >
+            {t("cancel")}
+          </Button>
+          <Button variant="select" className="sm:ml-auto">
+            {t("pos.preview")}
+          </Button>
+        </div>
+      </form>
+    </>
   );
 }
 

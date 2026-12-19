@@ -48,6 +48,7 @@
   "setup": "Crear cuenta de propietario",
   "login": "Iniciar sesión",
   "logout": "Cerrar sesión",
+  "menu": "Menú",
   "navigation": "Administración",
   "businesses": "Comercios",
   "branches": "Sucursales",
@@ -501,6 +502,7 @@
     "older": "Metas anteriores"
   },
   "pos": {
+    "codeExpired": "El código venció. Conservamos la compra. Volvé a escanear para identificar al cliente.",
     "team": "Equipo",
     "imports": "Importaciones",
     "voidHint": "La anulación revierte los medios de pago originales.",

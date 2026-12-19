@@ -22,6 +22,7 @@ const Reports = lazy(() => import("./SalesReports"));
 
 export default function Sales({ session }: { session: Session }) {
   const { t } = useTranslation();
+  const [branchName, setBranchName] = useState("");
   const [branch, setBranch] = useState(session.branch_id);
   const [register, setRegister] = useState("");
   return (
@@ -33,7 +34,8 @@ export default function Sales({ session }: { session: Session }) {
           </p>
         ) : (
           <ParentPicker
-            onSelect={(id) => {
+            onSelect={(id, name) => {
+              setBranchName(name);
               setBranch(id);
               setRegister("");
             }}
@@ -50,6 +52,7 @@ export default function Sales({ session }: { session: Session }) {
       </div>
       {branch && (session.role !== "cashier" || register) ? (
         <Station
+          branchName={branchName}
           key={branch + register}
           session={session}
           branch_id={branch}
@@ -74,7 +77,7 @@ type Overview = {
   can_operate: boolean;
   frozen: boolean;
 };
-function Station(scope: Scope) {
+function Station({ branchName, ...scope }: Scope & { branchName: string }) {
   const { t } = useTranslation();
   const { session } = scope;
   const op = useOperation(scope);
@@ -183,14 +186,26 @@ function Station(scope: Scope) {
         }
       >
         <Suspense fallback={<p role="status">{t("loading")}</p>}>
-          <Section page={page} desk={{ ...scope, op }} />
+          <Section
+            branchName={branchName}
+            page={page}
+            desk={{ ...scope, op }}
+          />
         </Suspense>
       </fieldset>
     </>
   );
 }
 
-function Section({ page, desk }: { page: string; desk: Desk }) {
+function Section({
+  page,
+  desk,
+  branchName,
+}: {
+  page: string;
+  desk: Desk;
+  branchName: string;
+}) {
   const { session, register_id, op, branch_id } = desk;
   const { t } = useTranslation();
   const time = useTime(session);
@@ -213,7 +228,8 @@ function Section({ page, desk }: { page: string; desk: Desk }) {
     );
   if (page === "check") return <Check {...desk} />;
   if (page === "report") return <Reports {...desk} />;
-  if (page === "assign") return <Assignments {...desk} />;
+  if (page === "assign")
+    return <Assignments {...desk} branchName={branchName} />;
   if (page === "review") return <Decisions {...desk} />;
   if (page === "history") return <RequestForm {...desk} />;
   if (frozen) return <p role="alert">{t("pos.frozen")}</p>;
@@ -262,7 +278,11 @@ function Section({ page, desk }: { page: string; desk: Desk }) {
   );
 }
 
-function Assignments({ op, branch_id }: Desk) {
+function Assignments({
+  op,
+  branch_id,
+  branchName,
+}: Desk & { branchName: string }) {
   const { t } = useTranslation();
   const pages = useCursor();
   const users = useRead<Page<User>>("users" + pages.query);
@@ -286,7 +306,18 @@ function Assignments({ op, branch_id }: Desk) {
               <Button
                 key={String(enabled)}
                 onClick={() => {
-                  if (window.confirm(t("pos.validated") + " · " + u.username))
+                  if (
+                    window.confirm(
+                      [
+                        t("pos.validated"),
+                        t(enabled ? "pos.grant" : "pos.withdraw"),
+                        u.username,
+                        [t("branch"), branchName, branch_id]
+                          .filter(Boolean)
+                          .join(" · "),
+                      ].join("\n"),
+                    )
+                  )
                     op.send({ action: "assign", target: u.id, enabled });
                 }}
               >
