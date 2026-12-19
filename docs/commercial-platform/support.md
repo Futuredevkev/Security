@@ -66,7 +66,7 @@ Escalate suspected disclosure immediately and suspend the affected access.
 Before upgrading, stop portal and staff activity. Use the matching old
 release to take a [consistent backup](foundation.md#recovery-and-disablement).
 Keep the original and snapshot protected. Rehearse migration on a separate
-copy with the matching backend and both bundles. Check schema 009, integrity,
+copy with the matching backend and both bundles. Check schema 010, integrity,
 foreign keys, tenant counts and ledger reconciliation. Use the restore
 command on a matching snapshot to an unused private path. Never overwrite
 the source. For rollback use the prior release and its matching snapshot.

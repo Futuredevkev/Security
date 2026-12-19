@@ -1,0 +1,63 @@
+"""Validate local rehearsal packaging without a checkout or browser build."""
+
+import io
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+from commercial.deployment.package import collect, package
+
+
+class PackageTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.web = self.root / "commercial/web"
+        for base in (self.web, self.web / "portal"):
+            dist = base / "dist"
+            (dist / "assets").mkdir(parents=True)
+            (dist / "index.html").write_text('<script src="/assets/main.js"></script>')
+            (dist / "assets/main.js").write_bytes(b"script")
+        (self.web / "dist/qr-license.txt").write_bytes(b"notice")
+        (self.web / "package-lock.json").write_bytes(b"lock")
+        tree = io.BytesIO()
+        with zipfile.ZipFile(tree, "w") as source:
+            source.writestr("commercial/web/package-lock.json", b"lock")
+            source.writestr("commercial/api.py", b"runtime")
+            source.writestr("commercial/benchmark.py", b"fixture")
+            source.writestr("commercial/private.json", b"excluded")
+            source.writestr("commercial/tests/test_api.py", b"fixture")
+        self.enterContext(
+            patch(
+                "commercial.deployment.package.subprocess.check_output",
+                side_effect=[b"revision", tree.getvalue()] * 5,
+            )
+        )
+
+    def test_repeatable_and_exclusive(self) -> None:
+        """Keep private files out and preserve a prior archive."""
+        first, second = self.root / "one.zip", self.root / "two.zip"
+        with patch("builtins.print"):
+            package(self.root, first)
+            package(self.root, second)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        with self.assertRaises(FileExistsError):
+            package(self.root, first)
+        with zipfile.ZipFile(first) as archive:
+            self.assertEqual(len(archive.namelist()), 7)
+            self.assertEqual(archive.read("commercial/api.py"), b"runtime")
+
+    def test_reject_incomplete_or_unexpected_files(self) -> None:
+        """Fail closed on stale inputs, missing chunks and extra state."""
+        extra = self.web / "dist/store.db"
+        extra.touch()
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            collect(self.root)
+        extra.unlink()
+        (self.web / "portal/dist/assets/main.js").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing entry"):
+            collect(self.root)
+        (self.web / "package-lock.json").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Build inputs"):
+            collect(self.root)
