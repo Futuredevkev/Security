@@ -273,6 +273,12 @@ class Service:
                     or not store.enabled(org, body.installation_id, self.source_id)
                 ):
                     raise Refusal(403, "forbidden")
+                if not store.conn.execute(
+                    """SELECT 1 FROM access_revision WHERE organization_id=? AND installation_id=?
+                    AND source=? AND current=1 AND enabled=1 AND calibration=0 LIMIT 1""",
+                    (org, body.installation_id, self.source_id),
+                ).fetchone():
+                    raise Refusal(409, "conflict")
                 if not reconcile(store.conn, actor, body):
                     raise Refusal(409, "stale_version")
                 result = dict(
@@ -290,7 +296,10 @@ class Service:
                     or source.organization_id != org
                     or source.installation_id != body.installation_id
                     or not device
-                    or (body.enabled and body.camera not in source.cameras)
+                    or (
+                        body.camera not in source.cameras
+                        and (body.enabled or not body.access_id)
+                    )
                 ):
                     raise Refusal(403, "forbidden")
                 revision = revise(store, org, device["branch_id"], self.source_id, body)

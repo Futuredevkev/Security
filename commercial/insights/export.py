@@ -20,6 +20,8 @@ class Exports:
     def build(self, runtime: Runtime, session: Session, window: Window) -> str:
         """Write only generated dates, fixed labels and aggregate numbers."""
         device = window.installation_id
+        with runtime.service.store() as store:
+            authorize(runtime.service, store, session, device, True)
         with self.lock:
             if device in self.active:
                 raise Refusal(409, "conflict")
@@ -43,6 +45,9 @@ class Exports:
             ]
             writer.writerow(
                 [
+                    "installation_id",
+                    "access_id",
+                    "resolution",
                     "start",
                     "end",
                     "zone",
@@ -55,6 +60,9 @@ class Exports:
             for row in result["items"]:
                 writer.writerow(
                     [
+                        device,
+                        window.access_id or "all",
+                        window.period,
                         result["start"],
                         result["end"],
                         result["timezone"],

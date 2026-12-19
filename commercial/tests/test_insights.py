@@ -265,3 +265,152 @@ class Insights(AdministrationFixture):
         self.assertEqual(
             self.owner_client.get(self.url + "&limit=101").status_code, 422
         )
+
+    def test_simultaneous_frames_and_expiry(self) -> None:
+        first, second = self.path("AB")
+        self.engine.process(
+            [first, second, replace(second, current_zones=("A",))], self.now + 2
+        )
+        result = self.read()
+        self.assertEqual(result["summary"]["ambiguous"], 1)
+        self.assertIsNone(result["summary"]["entries"])
+        self.assertIsNone(result["occupancy"])
+        self.now += 3
+        self.engine.process(self.path("AB"), self.now + 2)
+        self.now += 130
+        self.engine.process(self.path("AB"), self.now + 2)
+        self.assertEqual(self.read()["summary"]["entries"], 2)
+
+    def test_adapter_loss_and_private_projection(self) -> None:
+        import json
+
+        from commercial.mqtt import project
+
+        for event in reversed(self.path("AB")):
+            frame = dict(
+                camera="a",
+                id="anonymous",
+                label="person",
+                frame_time=event.frame_time,
+                current_zones=event.current_zones,
+                false_positive=False,
+                sub_label="discard-me",
+                snapshot="private-field",
+            )
+            obs = project(
+                json.dumps(dict(before=frame, after=frame, type="update")).encode(),
+                self.engine.source,
+                event.received_at,
+            )
+            assert obs
+            self.adapter.sink(obs, False)
+        with patch("commercial.insights.engine.time.time", return_value=self.now + 4):
+            self.adapter.sink(None, False)
+        self.assertEqual(self.read()["occupancy"], 4)
+        with patch("commercial.insights.engine.time.time", return_value=self.now + 6):
+            self.adapter.sink(None, True)
+        self.assertIsNone(self.read()["occupancy"])
+        with self.db.transaction() as conn:
+            contents = "".join(conn.iterdump())
+            self.assertNotIn("discard-me", contents)
+            self.assertNotIn("private-field", contents)
+
+    def test_reference_reconciliation_and_scope(self) -> None:
+        # Independent oracle: assign a known number of complete round trips
+        # per label and compare every stored direction, bucket and count.
+        expected = 0
+        for i in range(12):
+            size = 1 + i % 4
+            events = self.path("ABBA" * size, str(i))
+            self.engine.process(events + events, self.now + len(events))
+            expected += size
+            self.now += 20
+        with self.db.transaction() as conn:
+            self.assertEqual(
+                [
+                    tuple(row)
+                    for row in conn.execute(
+                        "SELECT direction,count(*) FROM crossing GROUP BY direction ORDER BY direction"
+                    )
+                ],
+                [(-1, expected), (1, expected)],
+            )
+            for bucket in conn.execute("SELECT * FROM flow_bucket"):
+                counts = conn.execute(
+                    "SELECT sum(direction=1),sum(direction=-1) FROM crossing WHERE ts>=? AND ts<?",
+                    (bucket["ts"], bucket["ts"] + 300),
+                ).fetchone()
+                self.assertEqual(tuple(counts), (bucket["entries"], bucket["exits"]))
+        self.assertEqual(self.read()["occupancy"], 3)
+
+    def test_limits_and_false_positives(self) -> None:
+        self.engine.limits = Limits(tracks=1, batch=4)
+        events = self.path("AB")
+        self.engine.process(
+            [replace(events[0], false_positive=True), events[1]], self.now + 3
+        )
+        self.assertIsNone(self.read()["summary"])
+        self.now += 4
+        self.engine.process(self.path("AB", "excess"), self.now + 3)
+        self.assertTrue(self.read()["summary"]["gaps"])
+        self.assertIsNone(self.read()["occupancy"])
+        with self.assertRaises(ValueError):
+            self.engine.process(events * 3, self.now + 4)
+
+    def test_export_grant_and_concurrency(self) -> None:
+        from commercial.insights.export import Exports
+        from commercial.insights.report import Window
+        from commercial.runtime import Runtime
+        from commercial.service import Refusal, Session
+
+        endpoint = ROOT + "insights/export?installation_id=" + self.device
+        denied = self.login(
+            settings=self.config.model_copy(update={"insights": Limits()})
+        )
+        self.assertEqual(denied.post(endpoint, json={}).status_code, 403)
+        exports = Exports()
+        exports.active.add(self.device)
+        with self.assertRaises(Refusal) as error:
+            exports.build(
+                Runtime(self.engine.service),
+                Session(
+                    str(self.owner_client.cookies["__Host-commercial"]),
+                    self.owner_client.headers["X-CSRF-Token"],
+                ),
+                Window(installation_id=self.device),
+            )
+        self.assertEqual(error.exception.status, 409)
+
+    def test_offline_retention_dry_run_and_cleanup(self) -> None:
+        from commercial.insights.retention import maintain
+
+        self.engine.process(self.path("AB"), self.now + 3)
+        self.change("integration", client=self.owner_client, enabled=False)
+        with patch(
+            "commercial.insights.retention.time.time",
+            return_value=self.now + 92 * 86400,
+        ):
+            self.assertEqual(maintain(self.config)["crossing"], 1)
+            self.assertEqual(maintain(self.config)["observation_receipt"], 2)
+            self.assertFalse(any(maintain(self.config, True).values()))
+
+    def test_revocation_before_export_release(self) -> None:
+        from commercial.insights.report import Window
+        from commercial.insights.views import report
+        from commercial.runtime import Runtime
+        from commercial.service import Session
+
+        def revoke(
+            runtime: Runtime, session: Session, window: Window, export: bool
+        ) -> Row:
+            result = report(runtime, session, window, export)
+            with self.db.transaction(write=True) as conn:
+                conn.execute("DELETE FROM sessions")
+            return result
+
+        with patch("commercial.insights.export.report", side_effect=revoke):
+            response = self.owner_client.post(
+                ROOT + "insights/export?installation_id=" + self.device, json={}
+            )
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("Content-Disposition", response.headers)

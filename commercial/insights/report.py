@@ -1,5 +1,6 @@
 """Bounded calendar rollups over five-minute evidence, never raw observations."""
 
+import hashlib
 import sqlite3
 from datetime import date, datetime, timedelta
 from typing import Literal
@@ -23,6 +24,7 @@ class Window(BaseModel):
     calibration: bool = False
     access_id: Identifier | None = None
     limit: int = Field(default=50, ge=1, le=100)
+    access_offset: int = Field(default=0, ge=0, le=1000000)
     offset: int = Field(default=0, ge=0, le=10000)
 
 
@@ -37,30 +39,41 @@ def label(local: datetime, day: date, period: str) -> str:
     return day.isoformat()
 
 
-def summarize(rows: list[sqlite3.Row]) -> Row:
-    """Report observed counts and weighted durations with explicit denominators."""
-    totals = {
-        k: sum(row[k] for row in rows)
-        for k in (
-            "entries",
-            "exits",
-            "visits",
-            "samples",
-            "late",
-            "gaps",
-            "incomplete",
-            "ambiguous",
+class Totals:
+    """Accumulate counts and duration numerators without retaining history rows."""
+
+    def __init__(self) -> None:
+        self.values = dict.fromkeys(
+            (
+                "entries",
+                "exits",
+                "visits",
+                "samples",
+                "late",
+                "gaps",
+                "incomplete",
+                "ambiguous",
+                "visit_seconds",
+                "dwell_seconds",
+            ),
+            0.0,
         )
-    }
-    for field, count in (("visit_seconds", "visits"), ("dwell_seconds", "samples")):
-        totals[field] = (
-            round(sum(row[field] for row in rows) / totals[count], 2)
-            if totals[count]
-            else None
-        )
-    if not totals["entries"] and not totals["exits"]:
-        totals["entries"] = totals["exits"] = None
-    return totals
+
+    def add(self, row: sqlite3.Row) -> None:
+        """Add one revision bucket."""
+        for field in self.values:
+            self.values[field] += row[field]
+
+    def result(self) -> Row:
+        """Return weighted means only where sufficient evidence exists."""
+        totals: Row = {k: int(v) for k, v in self.values.items()}
+        for field, count in (("visit_seconds", "visits"), ("dwell_seconds", "samples")):
+            totals[field] = (
+                round(self.values[field] / totals[count], 2) if totals[count] else None
+            )
+        if not totals["entries"] and not totals["exits"]:
+            totals["entries"] = totals["exits"] = None
+        return totals
 
 
 def history(
@@ -86,11 +99,14 @@ def history(
 
     query = """SELECT f.* FROM flow_bucket f JOIN access_revision a USING(organization_id,installation_id,access_id,version)
         WHERE f.organization_id=? AND f.installation_id=? AND ts>=? AND ts<? AND a.calibration=?
-        AND (? IS NULL OR f.access_id=?) ORDER BY ts LIMIT 220001"""
-    groups: dict[str, list[sqlite3.Row]] = {}
+        AND (? IS NULL OR f.access_id=?) ORDER BY ts,f.access_id,f.version LIMIT 220001"""
+    groups: dict[str, Totals] = {}
     heat: dict[str, int] = {}
-    sets: list[list[sqlite3.Row]] = [[], []]
-    signatures: list[set[tuple[object, ...]]] = [set(), set()]
+    totals = [Totals(), Totals()]
+    signatures = [hashlib.sha256(), hashlib.sha256()]
+    last = None
+    slots = 0
+    clean = True
     for i, row in enumerate(
         conn.execute(
             query,
@@ -110,19 +126,27 @@ def history(
         local = datetime.fromtimestamp(row["ts"], zone)
         day = (local - shift).date()
         current = int(day >= start)
-        sets[current].append(row)
-        signatures[current].add(
-            (
-                (day - (start if current else prior)).days,
-                local.hour,
-                local.minute,
-                local.fold,
-                row["access_id"],
-                row["version"],
-            )
+        totals[current].add(row)
+        clean = clean and not (
+            row["gaps"] or row["late"] or row["ambiguous"] or row["incomplete"]
         )
+        signature = (
+            (day - (start if current else prior)).days,
+            local.hour,
+            local.minute,
+            local.fold,
+            row["access_id"],
+            row["version"],
+        )
+        signatures[current].update(repr(signature).encode())
         if current:
-            groups.setdefault(label(local, day, w.period), []).append(row)
+            key = label(local, day, w.period)
+            if key not in groups:
+                groups[key] = Totals()
+            groups[key].add(row)
+            if row["ts"] != last:
+                slots += 1
+                last = row["ts"]
             if row["entries"] or row["exits"]:
                 key = f"{local.weekday()}-{local.hour}"
                 heat[key] = heat.get(key, 0) + row["entries"]
@@ -130,15 +154,7 @@ def history(
         raise Refusal(422, "invalid_input")
     offset = 0 if export else w.offset
     keys = list(reversed(groups))[offset : offset + (export or w.limit)]
-    matched = (
-        bool(sets[1])
-        and signatures[0] == signatures[1]
-        and not any(
-            r["gaps"] or r["late"] or r["ambiguous"] or r["incomplete"]
-            for items in sets
-            for r in items
-        )
-    )
+    matched = slots and clean and signatures[0].digest() == signatures[1].digest()
     return dict(
         start=start.isoformat(),
         end=end.isoformat(),
@@ -146,10 +162,10 @@ def history(
         timezone=timezone,
         business_hour=hour,
         total=len(groups),
-        items=[dict(period=k, **summarize(groups[k])) for k in keys],
-        summary=summarize(sets[1]) if sets[1] else None,
-        previous=summarize(sets[0]) if matched else None,
+        items=[dict(period=k, **groups[k].result()) for k in keys],
+        summary=totals[1].result() if slots else None,
+        previous=totals[0].result() if matched else None,
         heat=heat,
         coverage="unknown",
-        evidence_slots=len({r["ts"] for r in sets[1]}),
+        evidence_slots=slots,
     )

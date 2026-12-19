@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
@@ -17,7 +17,11 @@ export function Tools(props: Props) {
   const { t } = useTranslation();
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
+  const downloadController = useRef<AbortController | null>(null);
+  useEffect(() => () => downloadController.current?.abort(), []);
   async function download() {
+    const controller = new AbortController();
+    downloadController.current = controller;
     setBusy(true);
     fail("");
     try {
@@ -26,7 +30,10 @@ export function Tools(props: Props) {
         mode: "same-origin",
         cache: "no-store",
         redirect: "error",
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(15000),
+        ]),
         headers: {
           "Content-Type": "application/json",
           "X-CSRF-Token": session.csrf,
@@ -40,7 +47,9 @@ export function Tools(props: Props) {
         return;
       }
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(await response.blob());
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      link.href = URL.createObjectURL(blob);
       link.download = "insights.csv";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -83,7 +92,9 @@ export function Tools(props: Props) {
             <Modal
               title={t("flow.anchor")}
               trigger={
-                <Button disabled={data.degraded}>{t("flow.anchor")}</Button>
+                <Button disabled={data.degraded || !data.live}>
+                  {t("flow.anchor")}
+                </Button>
               }
               render={(close) => (
                 <Anchor

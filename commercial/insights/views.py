@@ -67,19 +67,31 @@ def report(
         ).fetchone()
         accesses = store.conn.execute(
             """SELECT access_id,version,camera,name,outside,inside,enabled,calibration,source=? AS compatible
-            FROM access_revision WHERE organization_id=? AND installation_id=? AND current=1 ORDER BY name,access_id LIMIT 101""",
-            (service.source_id, *key),
+            FROM access_revision WHERE organization_id=? AND installation_id=? AND current=1 ORDER BY name,access_id LIMIT 101 OFFSET ?""",
+            (service.source_id, *key, window.access_offset),
         ).fetchall()
+        live = bool(
+            store.conn.execute(
+                """SELECT 1 FROM access_revision WHERE organization_id=? AND installation_id=?
+        AND source=? AND current=1 AND enabled=1 AND calibration=0 LIMIT 1""",
+                (*key, service.source_id),
+            ).fetchone()
+        )
         owner = actor["role"] == "owner"
         result.update(
             device=device["name"],
             state=status.get("state", "disabled"),
             freshness=status.get("last_received_at"),
             degraded=not online,
+            live=live,
             failures=engine.failures if engine else None,
             dropped=engine.buffer.dropped if engine else None,
             occupancy=occupancy["people"]
-            if occupancy and occupancy["valid"] and online and not window.calibration
+            if occupancy
+            and occupancy["valid"]
+            and online
+            and live
+            and not window.calibration
             else None,
             anchor_version=occupancy["version"] if occupancy else 0,
             anchor=occupancy["anchor"] if occupancy else None,

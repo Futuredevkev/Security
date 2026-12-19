@@ -43,6 +43,20 @@ class TestCommercialStorage(unittest.TestCase):
                     (org, org),
                 )
 
+    def test_upgrade_from_phase_one(self) -> None:
+        original = Database(self.root / "previous.db")
+        with patch.object(db, "_MIGRATIONS", db._MIGRATIONS[:1]):
+            original.migrate()
+            with original.transaction(write=True) as conn:
+                conn.execute("INSERT INTO organizations(id,name) VALUES('a','Example')")
+        original.migrate()
+        with original.transaction() as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(
+                conn.execute("SELECT name FROM organizations").fetchone()[0], "Example"
+            )
+            self.assertIsNone(conn.execute("SELECT * FROM crossing").fetchone())
+
     def test_reopen_and_defaults(self) -> None:
         with self.database.transaction(write=True) as conn:
             conn.execute("ANALYZE")

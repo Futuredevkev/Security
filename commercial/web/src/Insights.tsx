@@ -53,6 +53,8 @@ export interface Report {
   cameras: string[];
   export: boolean;
   degraded: boolean;
+  live: boolean;
+  more_accesses: boolean;
   state: string;
   evidence_slots: number;
   summary: Metrics | null;
@@ -106,11 +108,13 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
     period: "day",
     access_id: "",
     calibration: "false",
+    access_offset: "0",
     offset: "0",
   });
   const { end, days, period, access_id, calibration, offset } = filters;
   const query = new URLSearchParams({
     installation_id: id,
+    access_offset: filters.access_offset,
     days,
     period,
     calibration,
@@ -190,10 +194,39 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
         <Loading error={error} refresh={refresh} />
       ) : (
         <>
+          {(data.more_accesses || Number(filters.access_offset) > 0) && (
+            <div className="flex items-center gap-2 print:hidden">
+              {t("flow.access")}
+              {[-100, 100].map((step) => (
+                <Button
+                  key={step}
+                  disabled={
+                    step < 0
+                      ? !Number(filters.access_offset)
+                      : !data.more_accesses
+                  }
+                  onClick={() =>
+                    set({
+                      ...filters,
+                      offset: "0",
+                      access_id: "",
+                      access_offset: String(
+                        Number(filters.access_offset) + step,
+                      ),
+                    })
+                  }
+                >
+                  {t(step < 0 ? "previous" : "next")}
+                </Button>
+              ))}
+            </div>
+          )}
           <div className="panel space-y-2">
             <h2 className="text-lg font-semibold">
               {data.device} ·{" "}
-              {t(calibration === "true" ? "flow.calibration" : "flow.normal")}
+              {data.accesses.find((a) => a.access_id === access_id)?.name ??
+                t("flow.all")}{" "}
+              · {t(calibration === "true" ? "flow.calibration" : "flow.normal")}
             </h2>
             <p>
               {data.start} – {data.end} · {data.timezone} · {t("flow.opens")}{" "}
@@ -209,7 +242,7 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
             {calibration === "false" && (
               <p>
                 {t("flow.occupancy")} <strong>{format(data.occupancy)}</strong>{" "}
-                · {t("flow.anchor")} {stamp(data.anchor)}
+                · {t("flow.verified")} {stamp(data.anchor)}
               </p>
             )}
           </div>
@@ -237,6 +270,9 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
                   ? t("flow.matched") + " " + data.previous_start
                   : t("flow.unmatched")}
               </p>
+              {calibration === "true" && (
+                <Calibration key={query} metrics={data.summary} />
+              )}
               <Heat heat={data.heat} />
               <div className="panel min-w-0">
                 <Table>
@@ -300,6 +336,40 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
     </>
   );
 }
+function Calibration({ metrics }: { metrics: Metrics }) {
+  const { t } = useTranslation();
+  const [reference, change] = useState({ entries: "", exits: "" });
+  return (
+    <fieldset className="panel grid gap-4 sm:grid-cols-2">
+      <legend>{t("flow.reference")}</legend>
+      {(["entries", "exits"] as const).map((k) => {
+        const count = metrics[k];
+        const observed = reference[k];
+        return (
+          <label key={k}>
+            {t("flow." + k)}
+            <Input
+              type="number"
+              min={0}
+              step={1}
+              value={observed}
+              onChange={(e) => change({ ...reference, [k]: e.target.value })}
+            />
+            <output>
+              {t("flow.difference")}{" "}
+              {observed !== "" &&
+              Number.isSafeInteger(Number(observed)) &&
+              Number(observed) >= 0 &&
+              count !== null
+                ? count - Number(observed)
+                : t("flow.unknown")}
+            </output>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
 function Heat({ heat }: { heat: Record<string, number> }) {
   const { t, i18n } = useTranslation();
   const max = Math.max(1, ...Object.values(heat));
@@ -312,7 +382,7 @@ function Heat({ heat }: { heat: Record<string, number> }) {
       aria-label={t("flow.heat")}
     >
       <table className="w-full text-center text-xs">
-        <caption className="mb-4 text-left text-sm font-semibold">
+        <caption className="mb-4 max-w-64 text-left text-sm font-semibold">
           {t("flow.heat")}
         </caption>
         <thead>

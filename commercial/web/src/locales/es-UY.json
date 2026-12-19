@@ -239,6 +239,9 @@
     "reason": "Motivo",
     "opening": "Apertura",
     "correction": "Corrección",
-    "recovery": "Recuperación"
+    "recovery": "Recuperación",
+    "verified": "Última verificación",
+    "reference": "Referencia manual del período (sin guardar)",
+    "difference": "Observado menos referencia"
   }
 }

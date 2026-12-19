@@ -90,6 +90,7 @@ class Engine:
             self.buffer.heap.clear()
         if event and not self.buffer.offer(event):
             self.gap = True
+            self.buffer.heap.clear()
         if (
             now - self.last_flush < self.limits.wait_ms / 1000
             and len(self.buffer.heap) < self.limits.batch
@@ -153,6 +154,9 @@ class Engine:
                             active[revision],
                         )
                     del self.tracks[key]
+            # Quarantine conflicting simultaneous evidence before applying either side.
+            observations: dict[tuple[str, str, float], Observation] = {}
+            conflicts: set[tuple[str, str, float]] = set()
             for event in batch:
                 mapping = mappings.get(event.camera)
                 if (
@@ -165,6 +169,28 @@ class Engine:
                     and event.frame_time >= now - self.limits.retention_days * 86400
                     and claim(conn, event)
                 ):
+                    stamp = (event.camera, event.track_id, event.frame_time)
+                    first = observations.setdefault(stamp, event)
+                    if (first.current_zones, first.false_positive) != (
+                        event.current_zones,
+                        event.false_positive,
+                    ):
+                        conflicts.add(stamp)
+                    if event.event_type == "end":
+                        observations[stamp] = event
+            for stamp, event in observations.items():
+                mapping = mappings[event.camera]
+                if stamp in conflicts:
+                    rev = (*self.scope, mapping["access_id"], mapping["version"])
+                    self.tracks.pop((rev, digest(event.camera, event.track_id)), None)
+                    record(
+                        conn,
+                        rev,
+                        event.frame_time,
+                        Effect(quality="ambiguous"),
+                        bool(mapping["calibration"]),
+                    )
+                else:
                     self._event(conn, mapping, event, now)
             if now >= self.next_cleanup:
                 removed = prune(
@@ -185,7 +211,11 @@ class Engine:
         track_id = digest(event.camera, event.track_id)
         key = (revision, track_id)
         ts = event.frame_time
-        if ts < self.watermark or now - ts > self.limits.expiry:
+        if (
+            ts < self.watermark
+            or now - ts > self.limits.expiry
+            or event.received_at - ts > self.limits.ordering
+        ):
             record(conn, revision, ts, Effect(quality="late"), calibration)
             self.tracks.pop(key, None)
             return
@@ -197,7 +227,15 @@ class Engine:
         if key not in self.tracks and len(self.tracks) >= self.limits.tracks:
             record(conn, revision, ts, Effect(quality="gaps"), calibration)
             return
-        track = self.tracks.setdefault(key, Track(-1))
+        if key not in self.tracks:
+            # Resume numbering only. A fresh side observation must rearm the track.
+            sequence = conn.execute(
+                """SELECT coalesce(max(sequence),0) FROM crossing
+                WHERE organization_id=? AND installation_id=? AND access_id=? AND version=? AND track=?""",
+                (*revision, track_id),
+            ).fetchone()[0]
+            self.tracks[key] = Track(-1, sequence=sequence)
+        track = self.tracks[key]
         effect = track.advance(
             ts,
             mapping["outside"] in event.current_zones,
@@ -205,7 +243,6 @@ class Engine:
             event.event_type == "end",
         )
         if effect.direction:
-            # Reused track IDs with conflicting sequences cannot establish a count.
             if not conn.execute(
                 "INSERT OR IGNORE INTO crossing VALUES(?,?,?,?,?,?,?,?)",
                 (*revision, track_id, track.sequence, effect.direction, ts),

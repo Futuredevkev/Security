@@ -239,6 +239,9 @@
     "reason": "Reason",
     "opening": "Opening",
     "correction": "Correction",
-    "recovery": "Recovery"
+    "recovery": "Recovery",
+    "verified": "Last count check",
+    "reference": "Manual reference for this period (unsaved)",
+    "difference": "Observed minus reference"
   }
 }

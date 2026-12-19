@@ -122,13 +122,19 @@ def run(path: Path) -> None:
             report = history(conn, org, window, "America/Montevideo", 0)
             assert report["summary"]["entries"] == 12625
         reads.append(time.perf_counter() - t)
+    elapsed = time.perf_counter() - start
+    tracemalloc.start()
+    with db.transaction() as conn:
+        history(conn, org, window, "America/Montevideo", 0)
+    print("history traced peak bytes", tracemalloc.get_traced_memory()[1])
+    tracemalloc.stop()
     print(
         "write ms",
         percentiles(writes[5:]),
         "history ms",
         percentiles(reads[5:]),
         "elapsed seconds",
-        round(time.perf_counter() - start, 2),
+        round(elapsed, 2),
         "final bytes",
         path.stat().st_size,
     )

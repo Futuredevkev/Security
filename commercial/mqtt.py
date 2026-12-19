@@ -225,7 +225,7 @@ class Adapter:
                 self._last_loss_at = received
 
     def _consume(self) -> None:
-        previous = (0, None)  # type: tuple[int,float|None]
+        previous: tuple[int, float | None] = (0, None)
         seen: OrderedDict[bytes, None] = OrderedDict()
         while not self._stop.is_set() or not self._inbox.empty():
             try:
@@ -252,6 +252,8 @@ class Adapter:
                 ).encode()
             ).digest()
             if key in seen:
+                if self.sink:
+                    self.sink(None, False)
                 self._record("duplicates")
                 continue
             if self.sink:

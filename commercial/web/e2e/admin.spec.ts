@@ -304,7 +304,9 @@ test("Insights empty, degraded and calibration filters", async ({
     .getByRole("combobox", { name: "Mode", exact: true })
     .selectOption("true");
   await expect(
-    page.getByRole("heading", { name: "Entrance · Calibration" }),
+    page.getByRole("heading", {
+      name: "Entrance · All access points · Calibration",
+    }),
   ).toBeVisible();
   await page
     .getByRole("combobox", { name: "Period", exact: true })

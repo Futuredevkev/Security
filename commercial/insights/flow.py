@@ -24,6 +24,7 @@ class Track:
     side: int = 0
     armed: bool = False
     sequence: int = 0
+    crossed: bool = False
     closed: bool = False
     entered: float | None = None
     inside_since: float | None = None
@@ -31,7 +32,7 @@ class Track:
 
     def lost(self) -> bool:
         """Identify unfinished evidence at expiry or termination."""
-        return not self.closed and (self.sequence == 0 or self.entered is not None)
+        return not self.closed and (not self.crossed or self.entered is not None)
 
     def advance(self, ts: float, outside: bool, inside: bool, end: bool) -> Effect:
         """Exclude overlaps, stale frames and reversals without rearming."""
@@ -53,6 +54,7 @@ class Track:
                 if self.side == -side:
                     result.direction = side
                     self.sequence += 1
+                    self.crossed = True
                     self.armed = False
                     if inside:
                         self.entered = ts
