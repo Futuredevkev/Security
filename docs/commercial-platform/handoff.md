@@ -27,7 +27,7 @@ git diff --check commercial/phase-01-integrated..HEAD
 | Integrated locally | Phase 2 Business Insights. See [runbook](insights.md) and [F2-01 through F2-50 evidence](phase-02.md). |
 | Integrated locally | Phase 3 Customers. See [staff guide](customers.md) and [validation](phase-03.md). |
 | Local branch | Phase 4 Sales and Loyalty. See [validation](phase-04.md) and the laptop mandate below. |
-| Local branches | Phases 5, 7, 8 and 9 have synthetic records below. Phase 6 remains blocked. |
+| Local branches | Phases 5, 7, 8 and 9 have synthetic records below. See the updated synthetic phase 6 scope below. |
 | Pending | Representative validation, independent reviews and separate pilot and release authorization. Security hardening needs its own authorization. |
 
 Keep the external-first adapter, existing Frigate visual language, independent permissions and data, voluntary QR, authoritative shared redemptions, and default-off biometrics. Preserve the [decisions](architecture.md) and [domain contracts](contracts.md). Commercial execution is optional. Do not start development servers, build Docker images, access real data, or publish without authorization.
@@ -219,3 +219,30 @@ Writer contention, hardware and Linux regression, field accuracy,
 accessibility, independent recovery and policy reviews remain open.
 Keep phase 6 blocked pending legal and technical approvals. No real staff,
 biometrics, pilot, deployment or production. Preserve all prior branches.
+
+## Follow-up authorization after phase 9
+
+The owner requested a synthetic performance follow-up from 91a47cbdb
+on codex/phase-09-validation. Commit c2730bc34 improves ranking,
+Insights history and local writer coordination. See the
+[updated validation record](phase-09.md#performance-follow-up-after-91a47cbdb).
+Schema 009 and dependencies are unchanged. Roll back this optimization
+by stopping commercial processes and using the previous matching release.
+Preserve a consistent backup and verify pending receipts before reopening.
+
+The owner then explicitly requested implementation of phase 6 in a new
+chat and retained responsibility for legal clearance. This supersedes
+the prior no-development and no-transfer decisions for local synthetic
+development only. No legal or independent technical approval is recorded.
+Start codex/phase-06-synthetic at the clean final follow-up commit after
+checking the parent. Keep the existing single-writer and local-only rules.
+
+Implement optional voluntary one-to-one assistance with synthetic
+fixtures only, disabled by default. Keep customer consent, templates,
+permissions, retention, deletion, audit and restore behavior separate
+from security. Preserve equivalent QR access. Never authorize an economic
+operation from a biometric match alone. Validate synthetic error scenarios
+and resource limits. Clearly identify simulations. No real capture,
+real identities, security galleries, external services, pilot or release.
+Require independent legal and technical clearance before any real capture
+or field trial. Do not treat this request as evidence of either approval.

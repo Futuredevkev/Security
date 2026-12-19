@@ -168,3 +168,88 @@ Require off-host restore drills, agreed recovery objectives, security,
 privacy, retention, licensing, fiscal and labor reviews. Keep phase 6
 blocked without independent legal and technical approval. No biometrics,
 real personnel use, pilot, publication or production authorization.
+
+## Performance follow-up after 91a47cbdb
+
+The owner requested another synthetic pass on the same local branch.
+Reproduce with the commands above and the Insights benchmark. Run one
+workload at a time. Same Windows laptop, schema, dependency versions,
+durability settings and request deadlines. Samples vary with disk and
+scheduler load. The earlier numbers remain the baseline.
+
+### Ranking
+
+EXPLAIN QUERY PLAN on a fresh 10,000-profile benchmark fixture showed
+sales_period scanning by day for each member's latest qualifying purchase.
+The correlated queries now require sales_recency and loyalty_first_expiry
+so both start at the member key. Consent, branch filters, tie breaking,
+page boundaries and the final authorization check remain in place.
+Three raw queries before the change took 238.10, 224.79 and 225.81 ms.
+Afterward they took 65.63, 65.51 and 66.91 ms. These exclude HTTP and audit.
+
+The full staff benchmark repeated all 18 stages without a 503 retry.
+The table shows p95 in ms. At 10,000 profiles, ranking p50/p99 were
+89.59/459.13 ms at 8.32 flows/s. Purchase p99 was 509.14 ms.
+
+| Profiles | Account | Purchase | Redeem | Approve | Report | Ranking |
+| --- | --- | --- | --- | --- | --- | --- |
+| 100 | 20.41 | 51.41 | 49.56 | 47.37 | 21.75 | 48.16 |
+| 1,000 | 18.04 | 54.23 | 54.75 | 45.74 | 29.13 | 31.34 |
+| 10,000 | 24.01 | 167.22 | 107.74 | 65.73 | 74.43 | 275.32 |
+
+### Insights
+
+The history cursor projects metric columns in accumulator order and uses
+tuples locally. It skips comparison signatures once a quality defect or
+missing prior period rules out comparison. The historical read over
+10,105 buckets measured 116.803 / 292.910 / 372.125 ms at p50/p95/p99.
+The traced peak was 58,412 bytes. Writes measured 63.830 / 71.692 /
+1047.546 ms. This standalone engine exercise does not run the staff
+lifespan. The write tail still warrants investigation.
+
+### Writer contention
+
+Staff startup opens one idle query-only connection per app to avoid a
+final connection checkpoint and WAL reopen between requests. It holds
+no read transaction and closes on shutdown. Account for WAL and shared
+memory sidecars when sizing disk. Use the backup command even when idle.
+Independent Database instances in the process share one writer lock per
+absolute path. SQLite still coordinates separate processes. Writer
+admission retains the one-second local timeout and FULL synchronization.
+
+A timer around successful write transaction entry included connection
+setup, lock acquisition, BEGIN IMMEDIATE and version checks. Across 2,776
+admissions including setup and verification, p50/p95/p99 were 5.89 /
+50.96 / 91.12 ms and maximum was 534.52 ms. The measure excludes commit.
+
+A separate paired test used four Database instances on one disposable
+file per version. Four threads met at a barrier before each of 50 rounds,
+then each attempted one organization version increment without retries.
+The current run held one staff WAL handle. Both runs verified the final
+version against successful commits. Times in ms include successful calls
+only. The second series ends after commit and connection close.
+
+| Revision | Committed | Admission p50/p95/p99 | Total p50/p95/p99 | Commits/s |
+| --- | --- | --- | --- | --- |
+| 91a47cbdb | 197/200 | 24.98 / 64.40 / 1104.90 | 29.00 / 715.90 / 1622.85 | 21.01 |
+| Follow-up | 200/200 | 12.85 / 18.82 / 19.82 | 15.94 / 22.31 / 23.04 | 195.29 |
+
+Customer search p95 at 1,000 / 10,000 / 100,000 profiles was 227.89 /
+15.71 / 15.60 ms. Visit p95 was 67.73 / 63.70 / 66.75 ms. The smallest
+search stage exceeded 150 ms. Database size reported by the customer
+benchmark and health panel covers only the main file. For example,
+the 1,000-profile main file still occupied 851,968 bytes before checkpoint.
+Monitor total volume use including sidecars.
+
+Two fresh repetitions restricted to 1,000 profiles measured search p95
+of 21.43 and 15.79 ms and visit p95 of 50.93 and 50.01 ms. The original
+spike remains unexplained. Do not extrapolate to sustained mixed traffic,
+other storage media or shared NVR hosts.
+
+Commit c2730bc34 passed 103 commercial tests including new coverage for
+expired balances and tied ranking pages, repeated civil hours, weighted
+metrics, writer timeout, checkpoint progress and read-only idle behavior.
+Ruff check and format, strict mypy and the focused repeated-hour retest
+passed. Six targeted Chromium cases passed on the existing production
+bundle through the bridge across desktop, tablet and mobile for Insights
+measurements and split-payment reports. All external gates remain open.
