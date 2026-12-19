@@ -157,3 +157,20 @@ Start codex/phase-07-commercial-intelligence directly at the final phase 5 tip.
 Follow the owner mandate above through phase 9. Use deterministic local data
 and verifiable provenance only. Keep imported sales on the existing ledger.
 Exclude unposted batches from revenue. Preserve all preceding branches.
+
+## Phase 7 laptop checkpoint
+
+Verified clean start at 5dae83c33351db759ee806ab4b9314e0762d8eb6.
+Commit 8797f02e8 adds deterministic sales comparisons, recommendations,
+retention, draft templates, guided questions, audited provenance and tests.
+See [phase 7](phase-07.md) for criteria, limits, independent review, risks,
+recovery and pending external evidence. Local checks passed 96 commercial
+tests, three targeted retests, static and locale checks, both production
+builds and three browser profiles twice. No migration or dependency changes.
+
+The documentation commit containing this record closes phase 7. Resolve it
+with git rev-parse codex/phase-07-commercial-intelligence. Start
+codex/phase-08-team directly at that tip. Follow the owner mandate above
+through phase 9. Keep phase 6 blocked. Use synthetic staff credentials only,
+explicit attribution, reviewed goals, reconciled incentives and auditable
+appeals. Real employee use requires labor review. No pilot or production.
