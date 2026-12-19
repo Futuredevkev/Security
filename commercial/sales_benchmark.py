@@ -104,7 +104,13 @@ def measure(maximum: int) -> None:
         )
         desks = [(fixture.desk, fixture.register)]
         start = 0
-        for size, workers in ((1000, 2), (10000, 4), (100000, 8), (1000000, 16)):
+        for size, workers in (
+            (100, 2),
+            (1000, 2),
+            (10000, 4),
+            (100000, 8),
+            (1000000, 16),
+        ):
             if size > maximum:
                 break
             while len(desks) < workers:
@@ -123,7 +129,7 @@ def measure(maximum: int) -> None:
                 fixture.call("open", opening=0, client=client, register_id=register)
                 desks.append((client, register))
             for i in range(start, size, 500):
-                _seed(fixture, i, i + 500)
+                _seed(fixture, i, min(i + 500, size))
             start = size
             db = Path(fixture.config.database)
             print(
@@ -138,7 +144,7 @@ def measure(maximum: int) -> None:
             def request(i: int) -> float:
                 client, register = desks[i % workers]
                 data: Row = dict(client=client, register_id=register)
-                code = f"{size - 1 - i:032X}"
+                code = f"{size - 1 - i % size:032X}"
                 if action == "purchase":
                     quote = fixture.call("preview", amount=10000, code=code, **data)
                     data.update(
@@ -220,6 +226,9 @@ def measure(maximum: int) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--profiles", type=int, choices=(1000, 10000, 100000, 1000000), default=1000
+        "--profiles",
+        type=int,
+        choices=(100, 1000, 10000, 100000, 1000000),
+        default=1000,
     )
     measure(parser.parse_args().profiles)

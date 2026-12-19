@@ -1,6 +1,9 @@
 """Exercise register operations through the authenticated ASGI application."""
 
+import json
 import sqlite3
+import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -186,6 +189,79 @@ class Sales(AdministrationFixture):
         self.assertEqual(self.manage("report")["tickets"], 1)
         self.assertEqual(self.manage("reconcile")["mismatches"], 0)
 
+    def test_retry_after_writer_saturation(self) -> None:
+        """Hold a separate writer through the deadline, then retry one key."""
+        key = str(uuid4())
+        with self.db.transaction(write=True):
+            self.call("purchase", 503, uid=key, **TICKET)
+        self.assertEqual(self.manage("report")["tickets"], 0)
+        receipt = self.call("purchase", uid=key, **TICKET)
+        self.assertEqual(self.call("purchase", uid=key, **TICKET), receipt)
+        self.assertEqual(self.manage("report")["tickets"], 1)
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+
+    def test_purchase_process_loss(self) -> None:
+        """Retry the same award after process loss on either side of commit."""
+        code = self.member()["code"]
+        quote = self.call("preview", amount=TICKET["amount"], code=code)
+        payload: Row = dict(
+            **TICKET,
+            code=code,
+            version=quote["version"],
+            program_version=quote["program_version"],
+            expected_points=quote["points"],
+        )
+        key = str(uuid4())
+        child = """
+import json
+import os
+import sys
+from commercial.models import Settings
+from commercial.sales import write
+from commercial.sales_inputs import Purchase
+from commercial.service import Service, Session
+from commercial.store import Store
+
+data = json.load(sys.stdin)
+service = Service(Settings.model_validate_json(json.dumps(data["settings"])))
+if data["interrupt"]:
+    Store.audit = lambda *args, **kwargs: os._exit(37)
+write(service, Session(**data["session"]), Purchase(**data["body"]), data["key"])
+os._exit(38)
+"""
+        for interrupt, expected in ((True, 37), (False, 38)):
+            data = dict(
+                settings={
+                    **self.config.model_dump(mode="json"),
+                    "secret": self.config.secret.get_secret_value(),
+                },
+                session=dict(
+                    token=self.desk.cookies["__Host-commercial"],
+                    csrf=self.desk.headers["X-CSRF-Token"],
+                ),
+                body=dict(
+                    action="purchase",
+                    branch_id=self.branch_id,
+                    register_id=self.register,
+                    **payload,
+                ),
+                key=key,
+                interrupt=interrupt,
+            )
+            process = subprocess.run(
+                [sys.executable, "-c", child],
+                input=json.dumps(data).encode(),
+                timeout=45,
+            )
+            self.assertEqual(process.returncode, expected)
+            self.assertEqual(self.manage("report")["tickets"], int(not interrupt))
+        recovered = self.call("purchase", uid=key, **payload)
+        self.assertEqual(self.call("status", key=key)["id"], recovered["id"])
+        self.assertEqual(self.manage("report")["tickets"], 1)
+        self.assertEqual(self.call("account", code=code)["available"], 2)
+        self.assertEqual(self.call("overview")["shift"]["expected"], 65000)
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+
     def test_rollback_and_suspected_duplicate(self) -> None:
         """Roll back on audit failure and require unreferenced duplicate confirmation."""
         with patch.object(
@@ -218,6 +294,23 @@ class Sales(AdministrationFixture):
         self.call("overview", 403, register_id=None)
         self.call("overview", 422, organization_id=self.org)
         self.manage("report", 422, end="2026-02-31")
+
+    def test_foreign_owner_cannot_recover_or_replay_sales(self) -> None:
+        """A valid owner session from another organization cannot use a known key."""
+        key = str(uuid4())
+        receipt = self.call("purchase", uid=key, **TICKET)
+        with self.db.transaction(write=True) as conn:
+            store = Store(conn)
+            owner = store.credentials(self.org, "owner")
+            assert owner
+            other = store.provision("Local", "owner", owner["password_hash"])
+        foreign = self.login(org=other, settings=self.config)
+        self.call("status", 404, key=key, client=foreign)
+        self.call("purchase", 404, uid=key, client=foreign, **TICKET)
+        for action in ("report", "ranking", "export", "history"):
+            self.call(action, 404, client=foreign)
+        self.assertEqual(self.call("status", key=key)["id"], receipt["id"])
+        self.assertEqual(self.manage("report")["tickets"], 1)
 
     def test_returns_and_separation(self) -> None:
         """Check review separation, balances and tender limits."""
