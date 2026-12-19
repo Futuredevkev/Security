@@ -5,7 +5,7 @@ Discuss work in Spanish. Use American English in the repository. Read [AGENTS.md
 ## Git and authority
 
 - Original checkout: `D:\proyectos\Security`. Never develop on `feat/security-automation-suite`. Stable commit `b0c13d07b994d188eb19862dfce6f49ee99b9a3b` and annotated local tag `baseline/security-automation-suite-v1`. A local tag cannot replace an off-host backup.
-- Commercial worktree: `D:\proyectos\Security-Commercial`. The owner approved hybrid architecture, local phase 0 integration, and full phase 1 implementation. Integration branch `codex/commercial-platform` fast-forwarded to `2be6774f601b61c4cd8609d99ded06664b1e7393`, matching `codex/phase-00-architecture`.
+- Original commercial worktree: `D:\proyectos\Security-Commercial`. The owner approved hybrid architecture, local phase 0 integration, and full phase 1 implementation. Integration branch `codex/commercial-platform` fast-forwarded to `2be6774f601b61c4cd8609d99ded06664b1e7393`, matching `codex/phase-00-architecture`.
 - Integration branch: `codex/commercial-platform`. Phase 1 was integrated locally by explicit authorization at 4d8d598f2, followed by 60dc34e91 for checkout consistency and a documentation update. Recovery tag: `commercial/phase-01-integrated`. Commits ee2f98328 storage, dfc8a44f1 MQTT, 01551921a administration, b7a9e7f18 web, 9320765de diagnostics and deployment template, followed by documentation. Resolve the exact tip at resume time.
 
 ```powershell
@@ -24,13 +24,47 @@ git diff --check commercial/phase-01-integrated..HEAD
 | Implemented | Independent FastAPI application, local SQLite revision 001, private setup, scoped operator grants and sessions, idempotent changes, audit, bounded MQTT 5 observer, diagnostics, bilingual React console, and recovery tools. No Frigate source changes. See the [runbook](foundation.md). |
 | Partial | Representative performance and NVR regression evidence. Windows lacks the Unix resource module. No physical NVR, TLS broker, shared-host load trial, Linux service deployment, or real store data. |
 | Blocked for production | Validate recording continuity, resource limits, Linux regressions, installation security, legal basis, licensing, retention, and restore objectives. Review preexisting alert risks separately before active use. |
-| Pending | Phase 2 implementation and verification, separate integration approval, and phases 3 through 9. Security hardening needs its own authorization. |
+| Implemented locally | Phase 2 Business Insights on its feature branch. See [runbook](insights.md) and [F2-01 through F2-50 evidence](phase-02.md). |
+| Pending | Independent review sign-off, representative validation, separate integration approval and phases 3 through 9. Security hardening needs its own authorization. |
 
 Keep the external-first adapter, existing Frigate visual language, independent permissions and data, voluntary QR, authoritative shared redemptions, and default-off biometrics. Preserve the [decisions](architecture.md) and [domain contracts](contracts.md). Commercial execution is optional. Do not start development servers, build Docker images, access real data, or publish without authorization.
 
+## Phase 2 continuation on this PC
+
+On December 19, 2026 the owner clarified in the Business Insights implementation chat that the current desktop checkout was supplied for branch alignment. The D: drive and original worktrees are unavailable here. The active checkout is `C:\Users\proyector\Desktop\frigate`. Verified a clean starting tree at b0c13d07b and origin https://github.com/Futuredevkev/Security.git. Switched to track `origin/codex/phase-02-business-insights` and pulled with fast-forward only. Published base 291d641984b8d1df1fef8ef20dadcdf7989301c2 contains the portable design. Keep this work on `codex/phase-02-business-insights`. No remote update, merge, release, deployment, Docker build, development server, real data or NVR source edit.
+
+Local commits in implementation order, followed by the handoff commit containing this record:
+
+| Commit | Work |
+| --- | --- |
+| 19f168eab | Contracts, opt-in limits and baseline |
+| b50fe67a8 | Commercial revision 002, scoped keys and retention |
+| 6e6873193 | Owner access mappings and revisions |
+| 84302a919 | Event-time buffer, deduplication and directional state |
+| 4d2e69b26 | Transactional projections, occupancy, dwell, visits and calendar windows |
+| 0596e13c6 | Commercial authorization and API |
+| 6ee9666d7 | Console, calibration, reports, print and CSV |
+| 7887a4dd5 | Integration tests, browser workflows and synthetic benchmark |
+| 9d004366b | Review fixes, independent reference checks, offline cleanup and export revocation |
+| a073f9270 | Operations guide and criterion-level evidence |
+
+Git had no configured identity. Local commits use the per-command identity Codex <codex@localhost>. No global identity was set. This checkout used a local Python 3.11 environment under `.git/p2`, extra NVR test packages under `.git/nvr`, and Node 24 with the npm CLI under `.git/package`. These are machine-local tools. Use the [portable commands](phase-02.md#reproduction) on another host.
+
+Final results include 46 commercial tests, 33 isolated alert regressions, 18 Chromium scenarios and a six-case Insights rerun. Ruff, strict mypy, dependency, frontend lint, translation, format and production build checks passed. Synthetic p95 was 83.914 ms per 100-observation write and 357.954 ms per 10105-bucket historical read. No native memory, physical accuracy or coexistence result is implied. The extra WebSocket regression could not import the NVR stack on this machine. Phase 2 uses optional private settings and the independent commercial migration only. No dependency lock changes. Expected working state after this commit is clean with local commits only. Resolve the live tip and check for concurrent work before resuming.
+
+```powershell
+git status -sb
+git branch --show-current
+git remote -v
+git rev-parse HEAD
+git log --oneline 291d64198..HEAD
+git diff --check 291d64198..HEAD
+git diff --name-only 291d64198..HEAD
+```
+
 ## Next action
 
-The owner approved all nine functional blocks and all 50 acceptance criteria for phase 2. The clean worktree and tagged parent were verified. Current branch codex/phase-02-business-insights was created from commercial/phase-01-integrated at 4cb4aa6bdd92b6a9e44f093b02d947ecab0d565a. Continue implementation in the dedicated phase 2 chat. Track F2-01 through F2-50 individually. Keep physical validation gates pending until demonstrated. Integration requires separate authorization. The proposed design uses a versioned access mapping, a bounded consumer of normalized observations, durable deduplication, quality-aware aggregates, and an independently validated pilot. Do not modify Frigate or enable real data collection without the required authorization.
+The owner approved all nine blocks and all 50 criteria for implementation only. Obtain an independent critical review (F2-45), repeat the NVR regressions on Linux, and arrange separately authorized field and shared-host validation (F2-48 and F2-49). Follow the [validation gates](phase-02.md#remaining-gates) and [privacy register](privacy.md). Do not enable real collection, integrate, publish or start another phase without separate approval.
 
 Before approaching context limits, update this handoff with progress, dirty files, tests, blockers, approvals, and the next safe action. The owner explicitly requests a fresh chat for each approved phase and before approaching compaction. Preserve access to the original engineering request, approved designs and all prior decisions. Record the source chat and current phase in the new chat, verify receipt, and transfer ownership exactly once. Transfer the commercial worktree path and current state, avoid concurrent writers, and verify live Git state before continuing.
 
