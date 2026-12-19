@@ -347,6 +347,26 @@ class Administration(unittest.TestCase):
         self.assertEqual(login.status_code, 200)
         self.assertIn("owner.console_reset", self.client.get(ROOT + "audit").text)
 
+    def test_reopen_revoke_and_disk_failure(self) -> None:
+        business = self.change("businesses", name="Persistent")
+        reopened = self.login()
+        self.assertIn(business["id"], reopened.get(ROOT + "businesses").text)
+        health = reopened.get(ROOT + "health").json()
+        self.assertGreater(health["storage"]["database_mb"], 0)
+        with patch(
+            "commercial.runtime.shutil.disk_usage", side_effect=OSError("private")
+        ):
+            self.assertEqual(
+                self.change("businesses", 503, name="Unavailable"),
+                {"detail": "unavailable"},
+            )
+        rotated = self.connect(
+            self.settings.model_copy(update={"secret": self.settings.setup_token})
+        )
+        rotated.cookies.update(reopened.cookies)
+        self.assertEqual(rotated.get(ROOT + "me").status_code, 401)
+        self.assertEqual(reopened.get(ROOT + "me").status_code, 200)
+
     def test_settings_and_login_limits(self) -> None:
         with self.assertRaises(ValidationError):
             Settings.model_validate_json(

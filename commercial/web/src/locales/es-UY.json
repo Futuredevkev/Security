@@ -78,6 +78,11 @@
   "configured": "El operador administra las credenciales de la fuente en la configuración del servidor.",
   "notConfigured": "Pedile al operador que configure una fuente MQTT en el servidor antes de activar la recepción de eventos.",
   "installation": "Instalación",
+  "storage": {
+    "free_mb": "Espacio disponible (MiB)",
+    "reserve_mb": "Reserva de escritura (MiB)",
+    "database_mb": "Archivo principal de la base (MiB)"
+  },
   "states": {
     "disabled": "Desactivada",
     "stopped": "Detenida",

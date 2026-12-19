@@ -75,6 +75,20 @@ export function HealthView({ session }: { session: Session }) {
           {t("refresh")}
         </Button>
       </div>
+      {query.data.storage && (
+        <dl className="panel grid gap-4 sm:grid-cols-3">
+          {Object.entries(query.data.storage).map(([key, value]) => (
+            <div key={key}>
+              <dt className="text-secondary-foreground">
+                {t("storage." + key)}
+              </dt>
+              <dd className="mt-1 font-medium tabular-nums">
+                {value.toLocaleString(i18n.language)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div className="panel space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">

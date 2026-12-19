@@ -1,0 +1,32 @@
+[Unit]
+Description=Local commercial administration
+After=network.target
+
+[Service]
+Type=simple
+User=commerce
+Group=commerce
+WorkingDirectory=/opt/commerce
+ExecStart=/opt/commerce/.venv/bin/python -B -m commercial /etc/commerce/private.json
+StateDirectory=commerce
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=20s
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CPUQuota=100%
+MemoryHigh=384M
+MemoryMax=512M
+TasksMax=64
+IOWeight=20
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

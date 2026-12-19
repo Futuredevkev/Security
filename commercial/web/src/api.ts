@@ -49,6 +49,7 @@ export interface Page<T> {
   next_cursor: string | null;
 }
 export interface Health {
+  storage?: { free_mb: number; reserve_mb: number; database_mb: number };
   ready: boolean;
   mqtt: {
     state: string;

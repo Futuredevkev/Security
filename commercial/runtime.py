@@ -22,13 +22,12 @@ class Runtime:
         self.lock = Lock()
         self.failed = False
 
+    def _available_mb(self) -> int:
+        return shutil.disk_usage(self.service.settings.database.parent).free // 1024**2
+
     def space_available(self) -> bool:
         """Stop new admin writes before exhausting the configured disk reserve."""
-        settings = self.service.settings
-        return (
-            shutil.disk_usage(settings.database.parent).free
-            >= settings.min_free_mb * 1024**2
-        )
+        return self._available_mb() >= self.service.settings.min_free_mb
 
     def reconcile(self) -> None:
         """Follow the latest committed grant, including after restart or retry."""
@@ -97,4 +96,13 @@ class Runtime:
                     status.update(self.adapter.status())
                 elif self.failed:
                     status.update(state="stopped", failures=1)
-            return {"ready": self.space_available(), "mqtt": status}
+            settings = self.service.settings
+            return {
+                "ready": self.space_available(),
+                "mqtt": status,
+                "storage": {
+                    "free_mb": self._available_mb(),
+                    "reserve_mb": settings.min_free_mb,
+                    "database_mb": round(settings.database.stat().st_size / 1024**2, 2),
+                },
+            }

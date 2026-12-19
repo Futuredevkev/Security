@@ -78,6 +78,11 @@
   "configured": "The operator manages source credentials in the server configuration.",
   "notConfigured": "Ask the operator to configure an MQTT source on the server before enabling event collection.",
   "installation": "Installation",
+  "storage": {
+    "free_mb": "Free space (MiB)",
+    "reserve_mb": "Write reserve (MiB)",
+    "database_mb": "Main database file (MiB)"
+  },
   "states": {
     "disabled": "Disabled",
     "stopped": "Stopped",
