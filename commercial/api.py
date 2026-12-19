@@ -1,0 +1,277 @@
+"""FastAPI transport for the local commercial administration application."""
+
+import logging
+import re
+import sqlite3
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, FastAPI, Header, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware.base import RequestResponseEndpoint
+
+from .db import DatabaseBusy, InvalidDatabase
+from .models import (
+    Branch,
+    Business,
+    Collection,
+    Device,
+    EditUser,
+    Identifier,
+    Integration,
+    Login,
+    NewUser,
+    OrganizationUpdate,
+    Rename,
+    Resource,
+    Settings,
+    Setup,
+)
+from .runtime import Runtime
+from .service import Refusal, Service, Session
+from .store import Row
+
+logger = logging.getLogger(__name__)
+_COOKIE = "__Host-commercial"
+_Key = Annotated[UUID, Header(alias="Idempotency-Key")]
+
+
+def _session(request: Request) -> Session:
+    return Session(
+        request.cookies.get(_COOKIE, ""), request.headers.get("X-CSRF-Token", "")
+    )
+
+
+_Auth = Annotated[Session, Depends(_session)]
+
+
+def _error(status: int, code: str) -> JSONResponse:
+    return JSONResponse(
+        {"detail": code}, status_code=status, headers={"Cache-Control": "no-store"}
+    )
+
+
+def create_app(settings: Settings) -> FastAPI:
+    """Construct the commercial application without importing Frigate."""
+    service = Service(settings)
+    runtime = Runtime(service)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        await run_in_threadpool(service.db.migrate)
+        await run_in_threadpool(runtime.reconcile)
+        logger.info("Commercial administration ready")
+        try:
+            yield
+        finally:
+            await run_in_threadpool(runtime.stop)
+            logger.info("Commercial administration stopped")
+
+    app = FastAPI(
+        title="Commercial administration",
+        version="1.0.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        redirect_slashes=False,
+    )
+    api = APIRouter(prefix="/api/v1")
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Require same-origin writes and a bounded JSON body before parsing."""
+        if request.headers.get("host") != settings.origin.removeprefix("https://"):
+            return _error(400, "invalid_origin")
+        if request.method not in {"GET", "HEAD"}:
+            if request.headers.get("origin") != settings.origin:
+                return _error(403, "invalid_origin")
+            if (
+                request.headers.get("content-type", "").split(";")[0].strip().lower()
+                != "application/json"
+            ):
+                return _error(415, "invalid_input")
+            length = request.headers.get("content-length", "")
+            if (
+                not re.fullmatch(r"[0-9]{1,5}", length)
+                or int(length) > 8192
+                or "transfer-encoding" in request.headers
+            ):
+                return _error(413, "invalid_input")
+            if request.url.path not in {"/api/v1/logout", "/api/v1/integration"}:
+                try:
+                    available = await run_in_threadpool(runtime.space_available)
+                except OSError:
+                    available = False
+                if not available:
+                    return _error(503, "unavailable")
+        started = time.monotonic()
+        response = await call_next(request)
+        if request.url.path.startswith("/api/v1/"):
+            # Only the route template may be logged. Never log URLs or inputs.
+            route = getattr(request.scope.get("route"), "path", "unknown")
+            elapsed = (time.monotonic() - started) * 1000
+            logger.info(
+                "Commercial route=%s status=%s elapsed_ms=%.2f",
+                route,
+                response.status_code,
+                elapsed,
+            )
+        response.headers.update(
+            {
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+                "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+            }
+        )
+        return response
+
+    @app.exception_handler(Refusal)
+    async def refusal(request: Request, exc: Refusal) -> JSONResponse:
+        """Return safe application codes."""
+        return _error(exc.status, exc.code)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        """Never echo sensitive validation input."""
+        return _error(422, "invalid_input")
+
+    @app.exception_handler(sqlite3.IntegrityError)
+    async def conflict(request: Request, exc: sqlite3.IntegrityError) -> JSONResponse:
+        """Do not disclose foreign identifiers or constraint names."""
+        return _error(409, "conflict")
+
+    async def unavailable(request: Request, exc: Exception) -> JSONResponse:
+        """Record only a bounded failure category."""
+        logger.error("Commercial storage unavailable (%s)", type(exc).__name__)
+        return _error(503, "unavailable")
+
+    for error in (sqlite3.Error, DatabaseBusy, InvalidDatabase, OSError):
+        app.add_exception_handler(error, unavailable)
+
+    @api.get("/status")
+    def status() -> Row:
+        """Report whether the first owner is missing."""
+        with service.store() as store:
+            return {"setup_required": store.empty()}
+
+    def issue(body: Setup | Login, response: Response) -> Row:
+        token, identity = service.authenticate(body)
+        response.set_cookie(
+            _COOKIE,
+            token,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+            max_age=settings.session_seconds,
+        )
+        return identity
+
+    @api.post("/setup")
+    def setup(body: Setup, response: Response) -> Row:
+        """Enroll the first owner with a private installation token."""
+        return issue(body, response)
+
+    @api.post("/login")
+    def login(body: Login, response: Response) -> Row:
+        """Open an organization-scoped staff session."""
+        return issue(body, response)
+
+    @api.post("/logout", status_code=204)
+    def logout(session: _Auth) -> Response:
+        """End the current session."""
+        service.logout(session)
+        response = Response(status_code=204)
+        response.delete_cookie(_COOKIE, secure=True, httponly=True, samesite="strict")
+        return response
+
+    @api.get("/me")
+    def me(session: _Auth) -> Row:
+        """Return the signed-in staff context."""
+        return service.me(session)
+
+    @api.get("/health")
+    def health(session: _Auth) -> Row:
+        """Summarize local storage readiness and observer health."""
+        return runtime.health(session)
+
+    @api.post("/integration")
+    def integration(body: Integration, session: _Auth, key: _Key) -> Row:
+        """Enable or stop the locally provisioned event source."""
+        if body.enabled and not runtime.space_available():
+            raise Refusal(503, "unavailable")
+        service.command(session, str(key), "integration", body)
+        runtime.reconcile()
+        return runtime.health(session)
+
+    @api.patch("/organization")
+    def organization(body: OrganizationUpdate, session: _Auth, key: _Key) -> Row:
+        """Update the owner's organization defaults."""
+        return service.command(session, str(key), "organizations", body)
+
+    @api.get("/{collection}")
+    def page(
+        collection: Collection,
+        session: _Auth,
+        cursor: Annotated[str | None, Query(max_length=32)] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    ) -> Row:
+        """List the next bounded page of authorized records."""
+        position: str | int
+        if collection == "audit":
+            if cursor is not None and (
+                not re.fullmatch("[0-9]{1,19}", cursor) or int(cursor) >= 2**63
+            ):
+                raise Refusal(422, "invalid_input")
+            position = int(cursor) if cursor else 2**63 - 1
+        else:
+            if cursor is not None and not re.fullmatch("[0-9a-f]{32}", cursor):
+                raise Refusal(422, "invalid_input")
+            position = cursor or ""
+        return service.page(session, collection, position, limit)
+
+    @api.post("/{resource}")
+    def create(
+        resource: Resource,
+        body: Business | Branch | Device | NewUser,
+        session: _Auth,
+        key: _Key,
+    ) -> Row:
+        """Create a resource within the current organization."""
+        expected = {
+            "businesses": Business,
+            "branches": Branch,
+            "installations": Device,
+            "registers": Device,
+            "users": NewUser,
+        }
+        if type(body) is not expected[resource]:
+            raise Refusal(422, "invalid_input")
+        return service.command(session, str(key), resource, body)
+
+    @api.patch("/{resource}/{target}")
+    def update(
+        resource: Resource,
+        target: Identifier,
+        body: Rename | EditUser,
+        session: _Auth,
+        key: _Key,
+    ) -> Row:
+        """Update one resource at an expected version."""
+        if (resource == "users") != isinstance(body, EditUser):
+            raise Refusal(422, "invalid_input")
+        return service.command(session, str(key), resource, body, target)
+
+    app.include_router(api)
+    dist = Path(__file__).parent / "web" / "dist"
+    if (dist / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=dist, html=True))
+    return app
