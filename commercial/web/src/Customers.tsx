@@ -295,7 +295,10 @@ function Directory({
   const time = useTime(scope.session);
   const pages = useCursor();
   const [prefix, filter] = useState("");
-  const query = useCustomer<{ items: Profile[]; next: string | null }>(scope, {
+  const query = useCustomer<{
+    items: Pick<Profile, "id" | "name" | "created" | "active">[];
+    next: string | null;
+  }>(scope, {
     action: "search",
     prefix,
     cursor: pages.cursor,

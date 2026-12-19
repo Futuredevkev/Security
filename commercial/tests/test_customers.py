@@ -91,7 +91,10 @@ class Customers(AdministrationFixture):
         new = call("issue", id=target, version=2, key=key)["code"]
         self.assertNotIn("code", call("issue", id=target, version=2, key=key))
         call("lookup", 404, code=original)
-        self.assertEqual(call("lookup", code=new)["name"], "Private alias")
+        self.assertEqual(call("lookup", code=new.lower())["name"], "Private alias")
+        self.assertEqual(
+            set(call("search")["items"][0]), {"id", "name", "active", "created"}
+        )
         call("revoke", id=target, version=3)
         call("lookup", 404, code=new)
         code = call("issue", id=target, version=4)["code"]
@@ -128,6 +131,8 @@ class Customers(AdministrationFixture):
         self.assertEqual(call("search")["items"], [])
         with self.db.transaction() as conn:
             snapshot = "".join(conn.iterdump())
+        audit = self.owner_client.get(ROOT + "audit").json()["items"]
+        self.assertNotIn(target, str(audit))
         for alias in (ENROLL["name"], "Private alias"):
             self.assertNotIn(alias, snapshot)
 

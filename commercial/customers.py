@@ -99,12 +99,12 @@ class Registry:
                 raise Refusal(409, "conflict")
             start = row[0]
         rows = self.conn.execute(
-            f"""SELECT {_PROFILE} FROM customer WHERE {_SCOPE}{self.visibility}
+            f"""SELECT id,name,created,active FROM customer WHERE {_SCOPE}{self.visibility}
             AND (sort_key,id)>(?,?) AND sort_key<? ORDER BY sort_key,id LIMIT 26""",
             (*self.scope, start, body.cursor or "", prefix + chr(0x10FFFF)),
         ).fetchall()
         return dict(
-            items=[_profile(r) for r in rows[:25]],
+            items=[dict(r, active=bool(r["active"])) for r in rows[:25]],
             next=rows[24]["id"] if len(rows) > 25 else None,
         )
 
@@ -261,8 +261,7 @@ def execute(
                 fingerprint,
                 json.dumps({k: result[k] for k in ("id", "version")}),
             )
-        target = result.get("id") or (
-            body.id if isinstance(body, History) else body.branch_id
-        )
-        store.audit(actor, "customer." + body.action, target, body.branch_id)
+        # Keep the immutable staff log branch-level. Subject-level changes
+        # belong in the erasable customer timeline.
+        store.audit(actor, "customer." + body.action, body.branch_id, body.branch_id)
         return result
