@@ -136,3 +136,24 @@ schema 003 and 006 passed. The full Linux NVR suite remains pending.
 See the [phase 4 evidence](phase-04.md) for criterion coverage, test conditions, performance misses and recovery. No dependency lock changes. Staff sales and customer features remain opt-in. An independent reviewer confirmed the two fixes on a second pass. The benchmark completed through 10,000 profiles with two 503 retries. Keep slow account reads, long-tail writer contention and deep lot expiration on the phase 9 optimization list. Require representative host tests, physical trials, privacy and legal review, Linux regressions, recovery objectives and separate release approval. No production acceptance.
 
 The documentation commit containing this record is the phase 4 branch tip. Resolve its hash with `git rev-parse codex/phase-04-sales-loyalty`. Phase 5 starts at that exact commit on `codex/phase-05-integrations`. Verify a clean tree and equal tips before the first phase 5 edit. Keep phase 4 intact. Start by reviewing [contracts](contracts.md), [operations](operations.md), [sales](sales.md), [privacy](privacy.md) and the approved phase 5 scope above. Keep imported economics behind the same authoritative transaction, identity and duplicate controls as manual operations.
+
+## Phase 5 laptop checkpoint and phase 6 decision
+
+Verified clean phase 5 start at phase 4 tip 532b26e8b66e42ee73c458a11dfd3454ec25710f.
+Local commit 807aef6a6 adds migration 008, synthetic CSV/XLSX, reviewed OCR
+text, provider v1, durable local retries, reconciliation, UI, locales and tests.
+The documentation commit containing this record is the final phase 5 tip.
+Resolve with git rev-parse codex/phase-05-integrations.
+
+[Phase 5 criteria, recovery and risks](phase-05.md) record 95 passing commercial
+tests, targeted retests, schema upgrade, static checks, production builds and
+three browser scenarios. Independent review verified the fixes. Local synthetic
+scope only. No supplier, hardware, legal, pilot or production acceptance.
+
+Phase 6 is blocked. Neither independent legal nor technical authorization for
+biometrics is documented. Keep biometrics off. No phase 6 branch or implementation.
+
+Start codex/phase-07-commercial-intelligence directly at the final phase 5 tip.
+Follow the owner mandate above through phase 9. Use deterministic local data
+and verifiable provenance only. Keep imported sales on the existing ledger.
+Exclude unposted batches from revenue. Preserve all preceding branches.
