@@ -6,6 +6,8 @@ import { Field } from "./Till";
 import { api, code } from "./api";
 import { type Desk, useSaleRead, scopeOf, useMoney, cents } from "./salesApi";
 
+import Intelligence from "./Intelligence";
+
 type Period = { days: number; end?: string; currency: string };
 const columns = [
   "gross",
@@ -82,6 +84,7 @@ export default function Reports(desk: Desk) {
         </label>
         <Button variant="select">{t("pos.filter")}</Button>
       </form>
+      <Intelligence desk={desk} period={period} key={JSON.stringify(period)} />
       <Overview
         desk={desk}
         period={period}

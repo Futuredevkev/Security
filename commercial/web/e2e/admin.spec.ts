@@ -547,6 +547,13 @@ test("sales: split payments, duplicate receipt, shift and report", async ({
   await expect(button(page, "Open shift")).toBeVisible();
   await button(page, "Reports").click();
   await expect(page.getByRole("cell", { name: /100.50/ })).toHaveCount(1);
+  await expect(page.getByText("Sales comparison")).toBeVisible();
+  await page.getByLabel("Guided question").selectOption("returning");
+  await expect(page.getByText(/No recorded return/)).toBeVisible();
+  await button(page, "Campaign draft").click();
+  await page.getByLabel("Draft message").fill("Synthetic suggestion");
+  await button(page, "Campaign draft").click();
+  await expect(page.getByLabel("Draft message")).toHaveCount(0);
   const pending = page.waitForEvent("download");
   await button(page, "Export daily CSV").click();
   expect((await pending).suggestedFilename()).toBe("sales.csv");

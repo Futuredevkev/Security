@@ -6,7 +6,7 @@ from datetime import datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from . import portal_access, sales_reports
+from . import intelligence, portal_access, sales_reports
 from . import sales_inputs as s
 from .loyalty import Loyalty
 from .service import Refusal, Service, Session
@@ -23,6 +23,7 @@ _MANAGER = {
     "physical",
     "closures",
     "requests",
+    "brief",
     "report",
     "ranking",
     "reconcile",
@@ -69,6 +70,7 @@ class Counter:
         self.branch = body.branch_id
         self.scope = (self.org, self.branch)
         self.conn = store.conn
+        self.customers = bool(service.settings.customers)
         self.portal = bool(service.settings.portal_origin)
         self.insights = bool(
             service.settings.insights and service.settings.insights.business_hour == 0
@@ -252,6 +254,16 @@ class Counter:
             )
         if isinstance(body, s.Simulate):
             return self.loyalty.simulate(body.config, body.amount)
+        if isinstance(body, s.Brief):
+            return intelligence.summarize(
+                self.conn,
+                self.scope,
+                self.currency,
+                self.zone,
+                self.day,
+                body,
+                self.customers,
+            )
         if isinstance(body, (s.Report, s.Ranking)):
             return sales_reports.report(
                 self.conn,
@@ -735,7 +747,7 @@ def record(
 
 def read(service: Service, session: Session, body: s.Read) -> Row:
     """Keep longer reports outside the writer and recheck grants before release."""
-    large = body.action in {"ranking", "report", "export", "reconcile"}
+    large = body.action in {"brief", "ranking", "report", "export", "reconcile"}
     with service.store(write=not large) as store:
         counter = Counter(service, store, session, body)
         result = counter.view(body)
@@ -760,6 +772,9 @@ def read(service: Service, session: Session, body: s.Read) -> Row:
                 )
                 result["frozen"] = True
         store.audit(
-            current.actor, "sales." + body.action, body.branch_id, body.branch_id
+            current.actor,
+            "sales." + body.action,
+            result["digest"] if isinstance(body, s.Brief) else body.branch_id,
+            body.branch_id,
         )
     return result

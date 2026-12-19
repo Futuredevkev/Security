@@ -223,6 +223,10 @@ class Period(Counter):
     currency: Currency | None = None
 
 
+class Brief(Period):
+    action: Literal["brief"]
+
+
 class Report(Period):
     action: Literal["report", "export"]
 
@@ -276,6 +280,7 @@ Read = Annotated[
     | Account
     | Preview
     | Simulate
+    | Brief
     | Report
     | Ranking,
     Field(discriminator="action"),

@@ -1,6 +1,7 @@
 """Exercise register operations through the authenticated ASGI application."""
 
 import base64
+import hashlib
 import io
 import json
 import sqlite3
@@ -29,6 +30,7 @@ READ = {
     "history",
     "preview",
     "status",
+    "brief",
     "report",
     "ranking",
     "requests",
@@ -464,10 +466,65 @@ os._exit(38)
         foreign = self.login(org=other, settings=self.config)
         self.call("status", 404, key=key, client=foreign)
         self.call("purchase", 404, uid=key, client=foreign, **TICKET)
-        for action in ("report", "ranking", "export", "history"):
+        for action in ("brief", "report", "ranking", "export", "history"):
             self.call(action, 404, client=foreign)
         self.assertEqual(self.call("status", key=key)["id"], receipt["id"])
         self.assertEqual(self.manage("report")["tickets"], 1)
+
+    def test_brief(self) -> None:
+        """Bound comparisons, exclude foreign sources and reproduce the audit reference."""
+        self.call("brief", 403)
+        self.manage("brief", 422, days=367)
+        self.manage("brief", 422, end="2099-01-01")
+        self.manage("brief", 422, sql="SELECT 1")
+        period: Row = dict(days=1, end="2020-02-29")
+        empty = self.manage("brief", **period)
+        self.assertIsNone(empty["delta"])
+        with self.db.transaction(write=True) as conn:
+            conn.executemany(
+                "INSERT INTO sales_day VALUES(?,?,?,?,?,?,1,0,?,1)",
+                [
+                    (
+                        self.org,
+                        self.branch_id,
+                        empty["currency"],
+                        day,
+                        1000,
+                        refund,
+                        1000 - refund,
+                    )
+                    for day, refund in [("2020-02-28", 0), ("2020-02-29", 100)]
+                ],
+            )
+        self.member()
+        with self.db.transaction(write=True) as conn:
+            conn.execute("""INSERT INTO sales_cohort
+                SELECT d.organization_id,d.branch_id,d.currency,d.day,l.member_id,1,d.remaining
+                FROM sales_day d JOIN loyalty_link l USING(organization_id,branch_id)""")
+        result = self.manage("brief", **period)
+        self.assertEqual(
+            result["cohort"], dict(previous_buyers=1, buyers=1, retained=1)
+        )
+        self.assertEqual(result, self.manage("brief", **period))
+        self.assertEqual(result["delta"], -100)
+        self.assertEqual(result["advice"], "refunds")
+        self.assertEqual(result["current"]["average"], 900)
+        self.assertNotEqual(empty["digest"], result["digest"])
+        payload = {k: v for k, v in result.items() if k != "digest"}
+        self.assertEqual(
+            result["digest"],
+            hashlib.sha256(
+                json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest(),
+        )
+        with self.db.transaction() as conn:
+            self.assertEqual(
+                conn.execute(
+                    "SELECT count(*) FROM audit WHERE action='sales.brief' AND resource_id=?",
+                    (result["digest"],),
+                ).fetchone()[0],
+                2,
+            )
 
     def test_returns_and_separation(self) -> None:
         """Check review separation, balances and tender limits."""
@@ -518,6 +575,12 @@ os._exit(38)
         self.assertNotIn("subject", ranked)
         self.assertNotIn("member_id", ranked)
         self.assertEqual(self.manage("report")["buyers"], 1)
+        brief = self.manage("brief")
+        self.assertEqual(brief["cohort"]["buyers"], 1)
+        with patch("commercial.intelligence._MAX_ROWS", 0):
+            self.manage("brief", 422)
+        self.assertNotIn(code, json.dumps(brief))
+        self.assertNotIn(member["id"], json.dumps(brief))
         version = self.call("account", code=code)["version"]
         self.call(
             "redeem",
@@ -580,6 +643,7 @@ os._exit(38)
             )
             self.assertEqual(response.status_code, 200, response.text)
             if action == "close":
+                self.assertEqual(self.manage("brief")["cohort"]["buyers"], 0)
                 items = self.manage("rights", customer_id=key)["items"]
                 self.assertEqual(items[0]["action"], "close")
                 self.assertTrue(any(item.get("amount") == 25000 for item in items))
