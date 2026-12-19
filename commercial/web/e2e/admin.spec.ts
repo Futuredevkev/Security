@@ -523,7 +523,21 @@ test("team: scoped synthetic history", async ({ admin: page }) => {
   await selectTill(page);
   await button(page, "Team").click();
   await expect(page.getByText("No goals for this register")).toBeVisible();
-  await button(page, "Refresh goals").click();
+  const refresh = button(page, "Refresh goals");
+  await refresh.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(refresh).not.toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(refresh).toBeFocused();
+  const refreshed = page.waitForResponse("**/api/v1/team/read");
+  await page.keyboard.press("Enter");
+  expect((await refreshed).ok()).toBeTruthy();
+  await expect(page.getByText("No goals for this register")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
   await expect(page.getByText(/Synthetic only/)).toBeVisible();
 });
 test("sales: split payments, duplicate receipt, shift and report", async ({

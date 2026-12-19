@@ -43,6 +43,32 @@ class TestCommercialStorage(unittest.TestCase):
                     (org, org),
                 )
 
+    def test_upgrade_and_restore_each_prior_revision(self) -> None:
+        """Preserve tenant data through repeat upgrades and isolated recovery."""
+        for revision in range(1, len(db._MIGRATIONS)):
+            with self.subTest(revision=revision):
+                source = Database(self.root / f"old-{revision}.db")
+                with patch.object(db, "_MIGRATIONS", db._MIGRATIONS[:revision]):
+                    source.migrate()
+                    with source.transaction(write=True) as conn:
+                        conn.execute(
+                            "INSERT INTO organizations(id,name) VALUES('a','Example')"
+                        )
+                source.migrate()
+                source.migrate()
+                snapshot = Database(self.root / f"snapshot-{revision}.db")
+                restored = Database(self.root / f"restore-{revision}.db")
+                source.backup(snapshot.path)
+                snapshot.restore(restored.path)
+                with restored.transaction() as conn:
+                    db._validate(conn, full=True)
+                    self.assertEqual(
+                        conn.execute(
+                            "SELECT name FROM organizations WHERE id='a'"
+                        ).fetchone()[0],
+                        "Example",
+                    )
+
     def test_upgrade_from_phase_one(self) -> None:
         original = Database(self.root / "previous.db")
         with patch.object(db, "_MIGRATIONS", db._MIGRATIONS[:1]):

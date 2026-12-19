@@ -396,8 +396,10 @@ class Loyalty:
                     if not lot:
                         continue
                 else:
+                    # Avoid sorting every remaining lot again for each allocation.
                     lot = self.conn.execute(
-                        "SELECT * FROM loyalty_lot WHERE member_id=? AND remaining>0 ORDER BY expires,seq LIMIT 1",
+                        """SELECT seq,remaining FROM loyalty_lot INDEXED BY loyalty_first_expiry
+                        WHERE member_id=? AND remaining>0 ORDER BY expires,seq LIMIT 1""",
                         (m["id"],),
                     ).fetchone()
                 _require(lot)
@@ -435,24 +437,50 @@ class Loyalty:
         return seq
 
     def _refresh(self, m: Row) -> None:
-        while True:
-            lot = self.conn.execute(
-                "SELECT * FROM loyalty_lot WHERE member_id=? AND remaining>0 AND expires<=? ORDER BY expires,seq LIMIT 1",
-                (m["id"], self.now),
-            ).fetchone()
-            if not lot:
-                break
+        # Keep one immutable entry per lot but update the member only once.
+        due = (m["id"], self.now)
+        count, points = self.conn.execute(
+            """SELECT count(*),sum(remaining) FROM loyalty_lot INDEXED BY loyalty_first_expiry
+            WHERE member_id=? AND remaining>0 AND expires<=?""",
+            due,
+        ).fetchone()
+        if count:
+            last = self.conn.execute(
+                """SELECT coalesce(max(local_seq),0) FROM loyalty_movement
+                WHERE member_id=? AND branch_id=?""",
+                (m["id"], self.scope[1]),
+            ).fetchone()[0]
             self.conn.execute(
-                "UPDATE loyalty_lot SET expired=remaining,remaining=0 WHERE seq=?",
-                (lot["seq"],),
+                """INSERT INTO loyalty_movement
+                (organization_id,branch_id,host_branch_id,member_id,operation_id,
+                 kind,points,ts,actor_id,source_id,version,detail,local_seq)
+                SELECT ?,?,?,member_id,?,'expiry',-remaining,?,?,CAST(seq AS TEXT),?,
+                       json_object('expires',expires),?+row_number() OVER (ORDER BY expires,seq)
+                FROM loyalty_lot INDEXED BY loyalty_first_expiry
+                WHERE member_id=? AND remaining>0 AND expires<=?
+                ORDER BY expires,seq""",
+                (
+                    *self.scope,
+                    self.host[1],
+                    self.op,
+                    self.now,
+                    self.actor,
+                    self.version,
+                    last,
+                    *due,
+                ),
             )
-            self._post(
-                m,
-                "expiry",
-                -lot["remaining"],
-                str(lot["seq"]),
-                dict(expires=lot["expires"]),
+            self.conn.execute(
+                """UPDATE loyalty_lot SET expired=remaining,remaining=0
+                WHERE member_id=? AND remaining>0 AND expires<=?""",
+                due,
             )
+            self.conn.execute(
+                "UPDATE loyalty_member SET balance=balance-?,version=version+? WHERE id=?",
+                (points, count, m["id"]),
+            )
+            m["balance"] -= points
+            m["version"] += count
         self._tier(m)
 
     def _claimed(self, config: Program) -> dict[str, int]:

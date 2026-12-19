@@ -62,6 +62,59 @@ class LoyaltyTests(unittest.TestCase):
         """Give each command a distinct operation reference."""
         return Loyalty(conn, "o", branch, "user", self.ts, uuid4().hex)
 
+    def test_fragmented_debit_prefers_returned_award(self) -> None:
+        """Consume the preferred award before earlier deadlines and break ties by ID."""
+        with self.db.transaction(write=True) as conn:
+            engine = self.engine(conn)
+            member = engine._member("a")
+            lots = [
+                engine._post(
+                    member, "adjustment", 3, str(i), {}, expires=self.ts + delay
+                )
+                for i, delay in enumerate((2, 1, 1, 3))
+            ]
+            debit = engine._post(member, "refund", -7, "return", {}, preferred=lots[3])
+            self.assertEqual(
+                dict(
+                    conn.execute(
+                        "SELECT lot,points FROM loyalty_allocation WHERE debit=?",
+                        (debit,),
+                    )
+                ),
+                {lots[3]: 3, lots[1]: 3, lots[2]: 1},
+            )
+            self.assertEqual(engine.account("a")["available"], 5)
+            self.assertEqual(engine.reconcile()["mismatches"], 0)
+
+    def test_batch_expiry_preserves_order_and_versions(self) -> None:
+        """Expire only due lots, including a tie and a partially spent lot."""
+        with self.db.transaction(write=True) as conn:
+            engine = self.engine(conn)
+            member = engine._member("a")
+            assert member
+            lots = [
+                engine._post(
+                    member, "adjustment", 3, str(i), {}, expires=self.ts + delay
+                )
+                for i, delay in enumerate((2, 1, 1, 3))
+            ]
+            engine._post(member, "adjustment", -1, "debit", {})
+            version = member["version"]
+            self.ts += 2
+            fresh = self.engine(conn)
+            fresh._refresh(member)
+            self.assertEqual(member["version"], version + 3)
+            self.assertEqual(fresh.account("a")["available"], 3)
+            rows = conn.execute(
+                """SELECT source_id,points,local_seq FROM loyalty_movement
+                WHERE kind='expiry' ORDER BY seq"""
+            )
+            self.assertEqual(
+                [tuple(row) for row in rows],
+                [(str(lots[1]), -2, 6), (str(lots[2]), -3, 7), (str(lots[0]), -3, 8)],
+            )
+            self.assertEqual(fresh.reconcile()["mismatches"], 0)
+
     def test_rounding_priorities_and_immutable_rules(self) -> None:
         with self.db.transaction(write=True) as conn:
             engine = self.engine(conn)
