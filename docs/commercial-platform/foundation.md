@@ -92,6 +92,6 @@ Run these commands from the repository root in the dedicated environment. Choose
 & $python -m commercial.admin reset-owner D:\Recovery\recovered.db ORGANIZATION_ID OWNER_USERNAME
 ```
 
-Backup uses a consistent SQLite snapshot. Restore validates identity, schema, integrity, and foreign keys, revokes sessions and disables observer grants. It preserves existing command receipts. Reset-owner is optional, requires trusted local access, and prompts privately twice. Stop commerce before credential recovery or changing databases.
+Backup uses a consistent SQLite snapshot. Restore validates identity, schema, integrity, and foreign keys, revokes sessions and disables observer grants. It preserves existing command receipts. With schema 003 it also closes active enrollments and revokes all customer credentials. Follow the [customer recovery procedure](customers.md#disable-restore-or-roll-back). Reset-owner is optional, requires trusted local access, and prompts privately twice. Stop commerce before credential recovery or changing databases.
 
 Keep the old database intact. Reconcile writes after the snapshot, permissions and revoked credentials, verify the restored copy offline, change the private database path, and restart with the compatible version. Reauthorize the observer only after validation. No automatic downgrade or merge is supported. To disable the entire feature, stop only this process and preserve its data. Frigate requires no rollback.

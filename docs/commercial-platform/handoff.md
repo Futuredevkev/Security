@@ -25,11 +25,12 @@ git diff --check commercial/phase-01-integrated..HEAD
 | Partial | Representative performance and NVR regression evidence. Windows lacks the Unix resource module. No physical NVR, TLS broker, shared-host load trial, Linux service deployment, or real store data. |
 | Blocked for production | Validate recording continuity, resource limits, Linux regressions, installation security, legal basis, licensing, retention, and restore objectives. Review preexisting alert risks separately before active use. |
 | Implemented locally | Phase 2 Business Insights on its feature branch. See [runbook](insights.md) and [F2-01 through F2-50 evidence](phase-02.md). |
-| Pending | Representative validation, separate integration approval and phases 3 through 9. Security hardening needs its own authorization. |
+| Implemented locally | Phase 3 Customers. See [staff guide](customers.md) and [validation](phase-03.md). |
+| Pending | Representative validation, separate integration approval and phases 4 through 9. Security hardening needs its own authorization. |
 
 Keep the external-first adapter, existing Frigate visual language, independent permissions and data, voluntary QR, authoritative shared redemptions, and default-off biometrics. Preserve the [decisions](architecture.md) and [domain contracts](contracts.md). Commercial execution is optional. Do not start development servers, build Docker images, access real data, or publish without authorization.
 
-## Phase 2 continuation on this PC
+## Phase 2 history on the laptop
 
 On December 19, 2026 the owner clarified in the Business Insights implementation chat that the current desktop checkout was supplied for branch alignment. The D: drive and original worktrees are unavailable here. The active checkout is `C:\Users\proyector\Desktop\frigate`. Verified a clean starting tree at b0c13d07b and origin https://github.com/Futuredevkev/Security.git. Switched to track `origin/codex/phase-02-business-insights` and pulled with fast-forward only. Published base 291d641984b8d1df1fef8ef20dadcdf7989301c2 contains the portable design. Keep this work on `codex/phase-02-business-insights`. No remote update, merge, release, deployment, Docker build, development server, real data or NVR source edit.
 
@@ -69,10 +70,20 @@ git diff --check 291d64198..HEAD
 git diff --name-only 291d64198..HEAD
 ```
 
-## Next action
+## Phase 2 approval history
 
 The owner approved all nine blocks and all 50 criteria for implementation only. Repeat the NVR regressions on Linux and arrange separately authorized field and shared-host validation (F2-48 and F2-49). Follow the [validation gates](phase-02.md#remaining-gates) and [privacy register](privacy.md). Do not enable real collection, integrate, publish or start another phase without separate approval.
 
 Before approaching context limits, update this handoff with progress, dirty files, tests, blockers, approvals, and the next safe action. The owner explicitly requests a fresh chat for each approved phase and before approaching compaction. Preserve access to the original engineering request, approved designs and all prior decisions. Record the source chat and current phase in the new chat, verify receipt, and transfer ownership exactly once. Transfer the commercial worktree path and current state, avoid concurrent writers, and verify live Git state before continuing.
 
 The portable phase 2 specification is [phase-02-approved-design.md](phase-02-approved-design.md). It contains the implementation order, engineering decisions, limits, acceptance criteria, validation requirements, and restrictions. A local attachment from the original chat is not required.
+
+## Current handoff after phase 3
+
+The original request came from thread 01a28bf1-4e01-7d71-b6fb-6f4b52efada5. The owner requested phase 3 on the desktop after finishing phase 2 on the laptop. Thread 01a28c1b-6c9d-7e21-9daf-ad90fc6be2ac synchronized the commercial checkout by fast-forward and handed off once to the clean phase 3 session 01a28c6b-cded-7bc0-bf1e-2c73070ac7d2. Use D:\proyectos\Security-Commercial on this desktop. Laptop paths above are historical.
+
+Verified clean phase 2 HEAD and remote tracking tip at 31bc0541e442e226c703e2e6935476017349dd51. Local implementation branch codex/phase-03-customers starts there. Integration remains at 4cb4aa6bd and the stable NVR branch remains at b0c13d07b. Resolve the current documentation tip and verify a clean working tree with git status -sb and git log --oneline 31bc0541e..HEAD. No merge, push, deployment, real data, Docker build or development server was authorized or performed for phase 3.
+
+Schema 003, private customers flag off by default, branch-specific voluntary enrollment, separate visit permission, opaque cards, staff confirmations, search, rights and recovery are documented in [Customers](customers.md). See [commits, measurements and review](phase-03.md). Final local checks passed 58 commercial tests, 33 isolated alert tests and 24 browser scenarios. No known open synthetic test failure. Keep protected pre-upgrade backups. Restore closes active profiles. Reconcile deletions in isolation.
+
+Next action is owner review of the local changes. Phase 2 and phase 3 integration, publication, Linux validation, hardware accuracy and coexistence trials (F2-48 and F2-49), privacy clearance and any real-site work remain separate gates. Do not begin phase 4 without explicit approval in a clean chat. Its proposed scope is purchases, loyalty and the customer portal under the existing roadmap.
