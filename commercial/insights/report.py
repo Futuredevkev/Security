@@ -3,6 +3,7 @@
 import hashlib
 import sqlite3
 from datetime import date, datetime, timedelta
+from operator import add
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -42,34 +43,33 @@ def label(local: datetime, day: date, period: str) -> str:
 class Totals:
     """Accumulate counts and duration numerators without retaining history rows."""
 
-    def __init__(self) -> None:
-        self.values = dict.fromkeys(
-            (
-                "entries",
-                "exits",
-                "visits",
-                "samples",
-                "late",
-                "gaps",
-                "incomplete",
-                "ambiguous",
-                "visit_seconds",
-                "dwell_seconds",
-            ),
-            0.0,
-        )
+    fields = (
+        "entries",
+        "exits",
+        "visits",
+        "samples",
+        "late",
+        "gaps",
+        "incomplete",
+        "ambiguous",
+        "visit_seconds",
+        "dwell_seconds",
+    )
 
-    def add(self, row: sqlite3.Row) -> None:
-        """Add one revision bucket."""
-        for field in self.values:
-            self.values[field] += row[field]
+    def __init__(self) -> None:
+        self.values = [0.0] * len(self.fields)
+
+    def add(self, values: tuple[float, ...]) -> None:
+        """Accumulate the numeric projection in query order."""
+        self.values = list(map(add, self.values, values))
 
     def result(self) -> Row:
         """Return weighted means only where sufficient evidence exists."""
-        totals: Row = {k: int(v) for k, v in self.values.items()}
+        values = dict(zip(self.fields, self.values, strict=True))
+        totals: Row = {k: int(v) for k, v in values.items()}
         for field, count in (("visit_seconds", "visits"), ("dwell_seconds", "samples")):
             totals[field] = (
-                round(self.values[field] / totals[count], 2) if totals[count] else None
+                round(values[field] / totals[count], 2) if totals[count] else None
             )
         if not totals["entries"] and not totals["exits"]:
             totals["entries"] = totals["exits"] = totals["visits"] = None
@@ -97,7 +97,8 @@ def history(
     def epoch(d: date) -> float:
         return datetime(d.year, d.month, d.day, hour, tzinfo=zone).timestamp()
 
-    query = """SELECT f.* FROM flow_bucket f JOIN access_revision a USING(organization_id,installation_id,access_id,version)
+    metrics = ",".join(f"f.{field}" for field in Totals.fields)
+    query = f"""SELECT f.ts,f.access_id,f.version,{metrics} FROM flow_bucket f JOIN access_revision a USING(organization_id,installation_id,access_id,version)
         WHERE f.organization_id=? AND f.installation_id=? AND ts>=? AND ts<? AND a.calibration=?
         AND (? IS NULL OR f.access_id=?) ORDER BY ts,f.access_id,f.version LIMIT 220001"""
     groups: dict[str, Totals] = {}
@@ -107,8 +108,11 @@ def history(
     last = None
     slots = 0
     clean = True
+    # Avoid repeated sqlite3.Row name scans in both accumulators.
+    cursor = conn.cursor()
+    cursor.row_factory = None
     for i, row in enumerate(
-        conn.execute(
+        cursor.execute(
             query,
             (
                 org,
@@ -123,33 +127,38 @@ def history(
     ):
         if i >= 220000:
             raise Refusal(422, "invalid_input")
-        local = datetime.fromtimestamp(row["ts"], zone)
+        ts, access, version = row[:3]
+        values = row[3:]
+        local = datetime.fromtimestamp(ts, zone)
         day = (local - shift).date()
         current = int(day >= start)
-        totals[current].add(row)
-        clean = clean and not (
-            row["gaps"] or row["late"] or row["ambiguous"] or row["incomplete"]
-        )
-        signature = (
-            (day - (start if current else prior)).days,
-            local.hour,
-            local.minute,
-            local.fold,
-            row["access_id"],
-            row["version"],
-        )
-        signatures[current].update(repr(signature).encode())
+        totals[current].add(values)
+        entries, exits, _, _, late, gaps, incomplete, ambiguous, _, _ = values
+        clean = clean and not (gaps or late or ambiguous or incomplete)
+        # An empty prior window or any quality defect precludes comparison.
+        if current and not i:
+            clean = False
+        if clean:
+            signature = (
+                (day - (start if current else prior)).days,
+                local.hour,
+                local.minute,
+                local.fold,
+                access,
+                version,
+            )
+            signatures[current].update(repr(signature).encode())
         if current:
             key = label(local, day, w.period)
             if key not in groups:
                 groups[key] = Totals()
-            groups[key].add(row)
-            if row["ts"] != last:
+            groups[key].add(values)
+            if ts != last:
                 slots += 1
-                last = row["ts"]
-            if row["entries"] or row["exits"]:
+                last = ts
+            if entries or exits:
                 key = f"{local.weekday()}-{local.hour}"
-                heat[key] = heat.get(key, 0) + row["entries"]
+                heat[key] = heat.get(key, 0) + entries
     if export and len(groups) > export:
         raise Refusal(422, "invalid_input")
     offset = 0 if export else w.offset

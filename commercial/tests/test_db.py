@@ -174,6 +174,34 @@ class TestCommercialStorage(unittest.TestCase):
                 2,
             )
 
+    def test_idle_wal_allows_checkpoint_and_shared_writer_timeout(self) -> None:
+        """An idle staff handle must neither pin history nor accept writes."""
+        other = Database(self.database.path)
+        with closing(self.database.open_wal()) as idle:
+            self.assertFalse(idle.in_transaction)
+            with self.assertRaises(sqlite3.OperationalError):
+                idle.execute("UPDATE organizations SET name='Unexpected'")
+            with self.database.transaction(write=True) as writer:
+                writer.execute("UPDATE organizations SET name='Committed'")
+                with (
+                    patch.object(db, "_BUSY_SECONDS", 0.02),
+                    self.assertRaisesRegex(DatabaseBusy, "writer saturated"),
+                ):
+                    with other.transaction(write=True):
+                        self.fail("Second application bypassed writer admission")
+            with other.transaction(write=True) as writer:
+                self.assertEqual(
+                    writer.execute("SELECT name FROM organizations LIMIT 1").fetchone()[
+                        0
+                    ],
+                    "Committed",
+                )
+            with closing(sqlite3.connect(self.database.path)) as conn:
+                self.assertEqual(
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone(),
+                    (0, 0, 0),
+                )
+
     def test_busy_writer_is_bounded_while_readers_see_committed_data(self) -> None:
         with self.database.transaction(write=True) as writer:
             writer.execute("UPDATE organizations SET name='Changed'")

@@ -705,6 +705,29 @@ os._exit(38)
         self.assertNotIn(proof, dump)
         self.assertNotIn(code, dump)
 
+    def test_ranking_expired_lots_and_tied_pages(self) -> None:
+        """Page by stable identity and subtract only the matching expired lots."""
+        from commercial.sales_benchmark import _seed
+
+        self.member()
+        _seed(self, 1, 53)
+        with self.db.transaction(write=True) as conn:
+            conn.execute(
+                "UPDATE loyalty_lot SET expires=1 WHERE member_id=?", (f"{1:032x}",)
+            )
+        first = self.manage("ranking")
+        self.assertEqual(first["next"], 50)
+        self.assertEqual(first["items"][0]["balance"], 0)
+        self.assertEqual(first["items"][1]["balance"], 10)
+        second = self.manage("ranking", offset=first["next"], min_visits=1)
+        self.assertEqual(
+            [item["name"] for item in second["items"]], ["Member 51", "Member 52"]
+        )
+        self.assertIsNone(second["next"])
+        self.assertEqual(
+            self.manage("ranking", sort="near")["items"][0]["name"], "Member 1"
+        )
+
     def test_subject_and_erasure(self) -> None:
         """Separate personal rights history from retained economic records."""
         member = self.member()

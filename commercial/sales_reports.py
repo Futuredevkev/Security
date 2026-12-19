@@ -112,6 +112,7 @@ def _ranking(
         "near": "AND distance IS NOT NULL",
         "inactive": "AND (age IS NULL OR age>=:inactive)",
     }
+    # Correlated lookups need member-first indexes even on an unanalyzed file.
     rows = conn.execute(
         f"""WITH costs(cost,tier) AS (VALUES {values}),period AS (
         SELECT member_id,sum(spend) spend,sum(tickets) tickets,count(*) days_active
@@ -129,9 +130,9 @@ def _ranking(
         ), page AS {"MATERIALIZED" if early else ""} (
         SELECT * FROM candidates {order + " " + limit if early else ""}
         ), eligible AS (
-        SELECT *,max(0,booked-coalesce((SELECT sum(remaining) FROM loyalty_lot
+        SELECT *,max(0,booked-coalesce((SELECT sum(remaining) FROM loyalty_lot INDEXED BY loyalty_first_expiry
             WHERE member_id=page.member_id AND remaining>0 AND expires<=:now),0)) balance,
-        (SELECT CAST(julianday(:end)-julianday(max(day)) AS INTEGER) FROM sales_cohort h
+        (SELECT CAST(julianday(:end)-julianday(max(day)) AS INTEGER) FROM sales_cohort h INDEXED BY sales_recency
           WHERE h.organization_id=:org AND h.branch_id=:branch AND h.currency=:currency
           AND h.day<=:end AND h.member_id=page.member_id AND h.tickets>0) age
         FROM page),

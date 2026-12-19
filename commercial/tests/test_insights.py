@@ -3,6 +3,7 @@
 import sqlite3
 import time
 from dataclasses import replace
+from datetime import UTC
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
@@ -243,6 +244,52 @@ class Insights(AdministrationFixture):
         self.assertEqual(other.get(self.url).status_code, 403)
         self.assertEqual(other.post(url, json={}).status_code, 403)
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_history_repeated_hour_and_weighted_metrics(self) -> None:
+        """Keep both civil hours and accumulate distinct numeric fields in order."""
+        from datetime import date, datetime
+
+        from commercial.insights.report import Window, history
+
+        with self.db.transaction(write=True) as conn:
+            for hour, weight in ((5, 1), (6, 3)):
+                ts = datetime(2025, 11, 2, hour, tzinfo=UTC).timestamp()
+                conn.execute(
+                    """INSERT INTO flow_bucket(organization_id,installation_id,access_id,
+                    version,ts,entries,exits,visits,samples,late,gaps,incomplete,
+                    ambiguous,visit_seconds,dwell_seconds)
+                    VALUES(?,?,?,1,?,2,1,?,2,3,4,5,6,12,8)""",
+                    (self.org, self.device, self.access, ts, weight),
+                )
+            window = Window(
+                installation_id=self.device,
+                days=1,
+                end=date(2025, 11, 2),
+                period="hour",
+            )
+            result = history(conn, self.org, window, "America/New_York", 0)
+            self.assertIsNone(result["previous"])
+            self.assertEqual(result["evidence_slots"], 2)
+            self.assertEqual(
+                [item["period"] for item in result["items"]],
+                ["2025-11-02T01-05:00", "2025-11-02T01-04:00"],
+            )
+            self.assertEqual(
+                result["summary"],
+                dict(
+                    entries=4,
+                    exits=2,
+                    visits=4,
+                    samples=4,
+                    late=6,
+                    gaps=8,
+                    incomplete=10,
+                    ambiguous=12,
+                    visit_seconds=6,
+                    dwell_seconds=4,
+                ),
+            )
+            self.assertIs(conn.row_factory, sqlite3.Row)
 
     def test_business_day_and_matched_windows(self) -> None:
         from datetime import datetime

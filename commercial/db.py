@@ -9,6 +9,7 @@ import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 _APPLICATION_ID = 0x434F4D4D  # COMM
 _MIGRATIONS = tuple(
@@ -27,6 +28,8 @@ _MIGRATIONS = tuple(
 )
 _BUSY_SECONDS = 1.0
 _COPY_SECONDS = 300.0
+_WRITERS: WeakValueDictionary[Path, threading.Lock] = WeakValueDictionary()
+_REGISTRY_LOCK = threading.Lock()
 
 
 class DatabaseBusy(RuntimeError):
@@ -90,7 +93,29 @@ class Database:
 
     def __init__(self, path: Path) -> None:
         self.path = path.absolute()
-        self._writer = threading.Lock()
+        # Independent application instances can use the same local file.
+        with _REGISTRY_LOCK:
+            self._writer = _WRITERS.setdefault(self.path, threading.Lock())
+
+    def open_wal(self) -> sqlite3.Connection:
+        """Keep the WAL open between staff requests without holding a snapshot."""
+        # Startup and shutdown may run on distinct threads. This connection
+        # never handles requests and has no active transaction while idle.
+        conn = sqlite3.connect(
+            f"{self.path.as_uri()}?mode=rw",
+            uri=True,
+            timeout=_BUSY_SECONDS,
+            isolation_level=None,
+            check_same_thread=False,
+        )
+        try:
+            conn.execute("PRAGMA trusted_schema = OFF")
+            conn.execute("PRAGMA query_only = ON")
+            _version(conn)
+        except (sqlite3.Error, InvalidDatabase):
+            conn.close()
+            raise
+        return conn
 
     @contextmanager
     def _connect(self, mode: str) -> Iterator[sqlite3.Connection]:

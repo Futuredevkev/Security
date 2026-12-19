@@ -74,16 +74,20 @@ def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await run_in_threadpool(service.db.migrate)
-        await run_in_threadpool(runtime.reconcile)
-        checks = Verification(runtime)
-        checks.start()
-        logger.info("Commercial administration ready")
+        wal = await run_in_threadpool(service.db.open_wal)
         try:
-            yield
+            await run_in_threadpool(runtime.reconcile)
+            checks = Verification(runtime)
+            checks.start()
+            logger.info("Commercial administration ready")
+            try:
+                yield
+            finally:
+                await run_in_threadpool(checks.stop)
+                await run_in_threadpool(runtime.stop)
+                logger.info("Commercial administration stopped")
         finally:
-            await run_in_threadpool(checks.stop)
-            await run_in_threadpool(runtime.stop)
-            logger.info("Commercial administration stopped")
+            await run_in_threadpool(wal.close)
 
     app = FastAPI(
         title="Commercial administration",
