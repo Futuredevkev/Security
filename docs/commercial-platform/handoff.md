@@ -25,7 +25,7 @@ git diff --check commercial/phase-01-integrated..HEAD
 | Partial | Representative performance and NVR regression evidence. Windows lacks the Unix resource module. No physical NVR, TLS broker, shared-host load trial, Linux service deployment, or real store data. |
 | Blocked for production | Validate recording continuity, resource limits, Linux regressions, installation security, legal basis, licensing, retention, and restore objectives. Review preexisting alert risks separately before active use. |
 | Implemented locally | Phase 2 Business Insights on its feature branch. See [runbook](insights.md) and [F2-01 through F2-50 evidence](phase-02.md). |
-| Pending | Independent review sign-off, representative validation, separate integration approval and phases 3 through 9. Security hardening needs its own authorization. |
+| Pending | Representative validation, separate integration approval and phases 3 through 9. Security hardening needs its own authorization. |
 
 Keep the external-first adapter, existing Frigate visual language, independent permissions and data, voluntary QR, authoritative shared redemptions, and default-off biometrics. Preserve the [decisions](architecture.md) and [domain contracts](contracts.md). Commercial execution is optional. Do not start development servers, build Docker images, access real data, or publish without authorization.
 
@@ -47,10 +47,17 @@ Local commits in implementation order, followed by the handoff commit containing
 | 7887a4dd5 | Integration tests, browser workflows and synthetic benchmark |
 | 9d004366b | Review fixes, independent reference checks, offline cleanup and export revocation |
 | a073f9270 | Operations guide and criterion-level evidence |
+| 1d29dee56 | Initial phase 2 handoff and independent review baseline |
+| 66b0674cb | Frame consolidation, MQTT loss boundaries, anchor readiness, missing visits and selected-access API with regression tests |
+| 2e43773a6 | Selected-access labels and browser pagination regression |
 
 Git had no configured identity. Local commits use the per-command identity Codex <codex@localhost>. No global identity was set. This checkout used a local Python 3.11 environment under `.git/p2`, extra NVR test packages under `.git/nvr`, and Node 24 with the npm CLI under `.git/package`. These are machine-local tools. Use the [portable commands](phase-02.md#reproduction) on another host.
 
-Final results include 46 commercial tests, 33 isolated alert regressions, 18 Chromium scenarios and a six-case Insights rerun. Ruff, strict mypy, dependency, frontend lint, translation, format and production build checks passed. Synthetic p95 was 83.914 ms per 100-observation write and 357.954 ms per 10105-bucket historical read. No native memory, physical accuracy or coexistence result is implied. The extra WebSocket regression could not import the NVR stack on this machine. Phase 2 uses optional private settings and the independent commercial migration only. No dependency lock changes. Expected working state after this commit is clean with local commits only. Resolve the live tip and check for concurrent work before resuming.
+## F2-45 independent review
+
+The owner requested an independent agent review, fixes and local retesting. A second agent reviewed the changes from 291d64198 through 1d29dee56 and verified all five fixes on a second pass. F2-45 is complete for synthetic validation. See the [findings and regression cases](phase-02.md#independent-validation-f2-45). A conflicting frame no longer crosses a batch boundary. Queued evidence cannot span a known MQTT loss. The server rejects a new occupancy anchor while offline or recovering. Missing visits stay unknown and filtered reports retain the selected access label across pages. After frame commitment, late variants of the same camera, track and timestamp are ignored. This review did not establish physical accuracy or authorize production.
+
+The rerun passed 51 commercial tests, 33 isolated alert regressions and 18 Chromium scenarios. Ruff, strict mypy, dependency, frontend lint, translation, format and production build checks passed. Synthetic p95 was 108.355 ms per 100-observation write and 337.582 ms per 10105-bucket historical read. Write p95 increased from 83.914 ms in the initial run. See [both measurements](phase-02.md#measurements) before drawing performance conclusions. No native memory, physical accuracy or coexistence result is implied. The extra WebSocket regression again stopped at the missing aiohttp import on Windows, which also lacks the Unix resource module. Phase 2 uses optional private settings and the independent commercial migration only. No dependency lock changes. Expected working state after this commit is clean with local commits only. Resolve the live tip and check for concurrent work before resuming.
 
 ```powershell
 git status -sb
@@ -64,7 +71,7 @@ git diff --name-only 291d64198..HEAD
 
 ## Next action
 
-The owner approved all nine blocks and all 50 criteria for implementation only. Obtain an independent critical review (F2-45), repeat the NVR regressions on Linux, and arrange separately authorized field and shared-host validation (F2-48 and F2-49). Follow the [validation gates](phase-02.md#remaining-gates) and [privacy register](privacy.md). Do not enable real collection, integrate, publish or start another phase without separate approval.
+The owner approved all nine blocks and all 50 criteria for implementation only. Repeat the NVR regressions on Linux and arrange separately authorized field and shared-host validation (F2-48 and F2-49). Follow the [validation gates](phase-02.md#remaining-gates) and [privacy register](privacy.md). Do not enable real collection, integrate, publish or start another phase without separate approval.
 
 Before approaching context limits, update this handoff with progress, dirty files, tests, blockers, approvals, and the next safe action. The owner explicitly requests a fresh chat for each approved phase and before approaching compaction. Preserve access to the original engineering request, approved designs and all prior decisions. Record the source chat and current phase in the new chat, verify receipt, and transfer ownership exactly once. Transfer the commercial worktree path and current state, avoid concurrent writers, and verify live Git state before continuing.
 

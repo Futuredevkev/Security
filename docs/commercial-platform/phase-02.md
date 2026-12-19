@@ -1,6 +1,6 @@
 # Phase 2 validation record
 
-Implementation target `codex/phase-02-business-insights`, published base `291d641984b8d1df1fef8ef20dadcdf7989301c2`, local code through `9d004366b`. See [operating instructions](insights.md), [approved design](phase-02-approved-design.md) and [handoff](handoff.md). Local synthetic evidence only. No integration or production approval.
+Implementation target `codex/phase-02-business-insights`, published base `291d641984b8d1df1fef8ef20dadcdf7989301c2`, local code through `2e43773a6`. See [operating instructions](insights.md), [approved design](phase-02-approved-design.md) and [handoff](handoff.md). Local synthetic evidence only. No integration or production approval.
 
 ## Reproduction
 
@@ -24,13 +24,45 @@ npx.cmd playwright install chromium
 npx.cmd playwright test --workers=2
 ```
 
-Windows local results on December 19, 2026. Python 3.11.9, SQLite 3.45.1, Node 24.24.0, npm 11.6.2 via its local CLI. All 46 commercial tests passed in the final run. Injected storage and batch failures produced the expected sanitized errors. Dependency check, Ruff lint and format, strict mypy on 31 files, ESLint, Prettier, locale parity, TypeScript and Vite production build passed. The JavaScript bundle measured 402.67 kB, 128.37 kB gzip.
+Windows local results on December 19, 2026. Python 3.11.9, SQLite 3.45.1, Node 24.24.0, npm 11.6.2 via its local CLI. All 51 commercial tests passed after the independent review. Injected storage and batch failures produced the expected sanitized errors. Dependency check, Ruff lint and format, strict mypy on 31 files, ESLint, Prettier, locale parity, TypeScript and Vite production build passed. The JavaScript bundle measured 402.78 kB, 128.39 kB gzip.
 
-Chromium ran 18 passing cases, six per viewport. The first Insights scenario originally timed out looking up a translated select by exact label. Switched to its accessible combobox role and name. All six Insights cases passed again after export changes. Playwright serves the production bundle by interception and sends requests to a real ASGI TestClient. It provisions a temporary database, offline camera settings and sample aggregate for the measurement scenario. No server, live broker or video source was used for these flows.
+Chromium ran 18 passing cases, six per viewport. The first Insights scenario originally timed out looking up a translated select by exact label. Switched to its accessible combobox role and name. All 18 cases passed again after the F2-45 changes, including the selected-access pagination check. Playwright serves the production bundle by interception and sends requests to a real ASGI TestClient. It provisions a temporary database, offline camera settings and sample aggregate for the measurement scenario. No server, live broker or video source was used for these flows.
 
 With isolated NVR test dependencies, `python -B -m unittest discover -s frigate/test -p test_security_alerts.py` passed 33 tests. The extra outbound WebSocket test could not import the NVR stack (missing aiohttp after adding ws4py). The Windows interpreter also lacks the Unix resource module imported by frigate.util.services. The full NVR suite requires a compatible environment. No NVR code, endpoints or generated specifications changed.
 
+## Independent validation (F2-45)
+
+A separate review agent inspected the phase diff from `291d64198` through `1d29dee56` and then checked the fixes against that baseline. It reproduced the split-frame, loss-boundary and unknown-visit issues with isolated in-memory fixtures. The second pass ran all five targeted regression tests and repeated the in-memory scenarios. The reviewer reported no remaining blockers for synthetic validation. This was an independent agent review, without a human field trial.
+
+| Finding | Correction and regression |
+| --- | --- |
+| A conflicting frame split across single-observation batches incremented entries. | Consolidate by source frame before draining the bounded queue. `test_conflicting_frames_across_single_event_batches` expects one ambiguity and no entry. |
+| A queued pre-outage observation could rearm the counter after loss. | Tag the inbox by loss generation and discard the older backlog. `test_old_queue_cannot_rearm_after_loss` covers disconnect, rejection and saturation. |
+| The anchor API accepted a new count while offline. | Check observer readiness inside the authorized write transaction. `test_anchor_rejected_during_outage_and_recovery` and `test_anchor_rejected_until_queued_loss_is_processed` cover the recovery boundary. |
+| A quality-only interval showed zero visits. | Return an unknown visit count without crossing evidence. The outage test checks the API value. |
+| A filtered report could be labeled as all accesses after pagination. | Resolve the selected name separately within the authorized installation. `test_report_label_is_independent_of_access_page` checks the name and unknown IDs. The browser flow requests a page without the selected access. |
+
 ## Measurements
+
+### F2-45 rerun
+
+On the same Windows host with the same synthetic workload and tracing protocol below, the corrected implementation completed all assertions in 34.06 seconds. The 105 batches still produced 5250 crossings and 2625 visits. The 10105-bucket query still returned 12625 entries. The following values are from the rerun at `2e43773a6`.
+
+| Operation | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: |
+| Commit 100 observations | 59.936 | 108.355 | 253.635 |
+| Read 40 days | 218.764 | 337.582 | 402.141 |
+
+| Batches | Main database bytes | Current traced bytes | Peak traced bytes |
+| ---: | ---: | ---: | ---: |
+| 0 | 241664 | n/a | n/a |
+| 5 | 499712 | 56194 | 92616 |
+| 55 | 3141632 | 65662 | 101660 |
+| 105 | 5775360 | 67886 | 103940 |
+
+After seeding, the file measured 11083776 bytes. The additional traced history read peaked at 60688 bytes. Write p95 and p99 increased versus the earlier run. One run per version cannot isolate the cause. Repeat on representative equipment before setting a throughput budget. The 250 ms batch wait controls scheduling, not transaction completion time.
+
+### Initial run before F2-45
 
 Intel Core i7-6500U, Windows, one synchronous writer followed by one reader. One run, temporary local SQLite, five warmups then 100 timed operations each. No broker, HTTP, TLS, accelerator, camera or NVR workload. Elapsed 34.68 s including fixture preparation within the timed section. Zero failed assertions. Numbers describe the measured code path and machine only.
 
@@ -61,7 +93,7 @@ Rows describe implementation or test evidence unless marked partial or pending. 
 | F2-03 | Labeled AB and BA paths plus multi-track reference totals in test_flow and test_reference_reconciliation_and_scope. |
 | F2-04 | Durable receipt and duplicate replay in test_atomic_reentry_restore_and_retention. |
 | F2-05 | ABBAAB reentry, fresh evidence after expiry and per-track sequence recovery. |
-| F2-06 | Overlaps, immediate reversals and conflicting same-time frames in the same batch quarantined. Already committed crossings are not retroactively changed by late evidence. |
+| F2-06 | Overlaps, immediate reversals and conflicting same-time frames across pending batches quarantined. Already committed crossings are not retroactively changed by late evidence. |
 | F2-07 | Expiry, end and tracking loss leave incomplete evidence. Test groups, late loss and ambiguity. |
 | F2-08 | Verified count of 3 becomes 4 after two entries and one exit. Gaps invalidate the estimate. |
 | F2-09 | Opening and correction histories persisted and snapshot verified. |
@@ -100,7 +132,7 @@ Rows describe implementation or test evidence unless marked partial or pending. 
 | F2-42 | Indexed range query over revision-scoped flow_bucket records. |
 | F2-43 | Database and Python allocation samples above. Native RSS and sustained growth require host testing. |
 | F2-44 | 30 original commercial cases retained, original four browser workflows on three sizes and 33 alert regressions passed. Full Linux NVR regression remains open. |
-| F2-45 | Partial. Separate labeled oracle, direct SQL reconciliation and fault injection passed. Independent reviewer sign-off is outstanding. |
+| F2-45 | Independent agent review complete. Five findings corrected and verified on a second pass. See [review evidence](#independent-validation-f2-45). |
 | F2-46 | Updated handoff, operator guide and evidence record. |
 | F2-47 | Source disable, grant checks, engine restart, backup restore and offline cleanup exercised. |
 | F2-48 | Pending representative hardware and independently labeled human counts. No physical accuracy claimed. |
@@ -109,4 +141,4 @@ Rows describe implementation or test evidence unless marked partial or pending. 
 
 ## Remaining gates
 
-Use the [measurement protocol](operations.md) after separate authorization. For F2-48 obtain reference observations per entrance and direction across lighting, crowding and occlusion. Report sample size, matching rules, precision, recall, F1, ambiguous fraction, coverage, interval count error and occupancy drift. A difference of aggregate counts cannot demonstrate precision or recall. For F2-49 compare NVR alone, disabled, normal, overload, outage, disk pressure and recovery under matched workloads. Record recording gaps, frame loss, detection latency, alert delivery, CPU, RSS, I/O and network usage. Stop on recording disruption. Require independent review, site privacy approval and separate integration approval.
+Use the [measurement protocol](operations.md) after separate authorization. For F2-48 obtain reference observations per entrance and direction across lighting, crowding and occlusion. Report sample size, matching rules, precision, recall, F1, ambiguous fraction, coverage, interval count error and occupancy drift. A difference of aggregate counts cannot demonstrate precision or recall. For F2-49 compare NVR alone, disabled, normal, overload, outage, disk pressure and recovery under matched workloads. Record recording gaps, frame loss, detection latency, alert delivery, CPU, RSS, I/O and network usage. Stop on recording disruption. Require site privacy approval and separate integration approval.
