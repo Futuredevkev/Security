@@ -7,7 +7,7 @@ import es from "../src/portal/es-UY.json" with { type: "json" };
 
 test("independent customer registration, loyalty, QR, permissions and logout", async ({
   page,
-}) => {
+}, info) => {
   expect(Object.keys(es).sort()).toEqual(Object.keys(en).sort());
   expect(Object.keys(es.actions).sort()).toEqual(
     Object.keys(en.actions).sort(),
@@ -76,29 +76,48 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
     await page.getByLabel(en.consent).check();
     await button(en.join).click();
     await expect(page.getByText(en.available)).toBeVisible();
+    const history = page.getByRole("group", { name: en.history });
+    await history.getByRole("button", { name: en.more }).click();
+    await expect(history.getByRole("button", { name: en.more })).toBeDisabled();
+    await history.getByRole("button", { name: en.previous }).click();
+    await expect(
+      history.getByRole("button", { name: en.previous }),
+    ).toBeDisabled();
+    await history.getByRole("button", { name: en.more }).click();
+    await history.getByRole("button", { name: en.first }).click();
+    await expect(
+      history.getByRole("button", { name: en.first }),
+    ).toBeDisabled();
     await button(en.show).click();
     await expect(page.locator("code")).toHaveText(/^[A-F0-9]{32}$/);
+    await expect(page.getByRole("heading", { name: en.scan })).toBeFocused();
     await button(en.cancel).click();
     await expect(page.locator("code")).toHaveCount(0);
     await page.getByLabel(en.birthday).selectOption("4");
     await page.getByLabel(en.visits).check();
+    await page.getByLabel(en.preferenceLanguage).selectOption("es-UY");
     await button(en.save).click();
-    await expect(page.getByText(en.saved)).toBeVisible();
+    await expect(page.getByText(es.saved)).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel(en.birthday)).toHaveValue("4");
-    await expect(page.getByLabel(en.visits)).toBeChecked();
-    await button(en.language).click();
+    await expect(page.getByLabel(es.birthday)).toHaveValue("4");
+    await expect(page.getByLabel(es.visits)).toBeChecked();
     await expect(page.getByText(es.available)).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("wallet.png"),
+      mask: [page.locator(".font-mono")],
+    });
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBeTruthy();
-    await button(es.logout).click();
+    await button(es.language).click();
+    await expect(page.getByText(en.available)).toBeVisible();
+    await button(en.logout).click();
     await expect(page.getByText("Synthetic")).toHaveCount(0);
     await page.locator("input[name=number]").fill(number);
     await page.locator("input[name=password]").fill("Example.club.42");
-    await button(es.login).click();
+    await button(en.login).click();
     await expect(page.getByText(es.available)).toBeVisible();
     expect(
       await page.evaluate(

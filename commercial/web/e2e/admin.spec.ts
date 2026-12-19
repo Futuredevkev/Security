@@ -90,8 +90,25 @@ async function setup(page: Page) {
 function button(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true });
 }
+async function navigate(page: Page, name: string, redirected = false) {
+  const menu = page.locator("#section-menu");
+  await expect(page.getByRole("navigation")).toBeVisible();
+  if (
+    (await menu.isVisible()) &&
+    (await menu.getAttribute("aria-expanded")) === "false"
+  )
+    await menu.click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name, exact: true })
+    .click();
+  if (!redirected)
+    await expect(
+      page.getByRole("heading", { name, exact: true }).first(),
+    ).toBeVisible();
+}
 async function create(page: Page, section: string, type: string, name: string) {
-  await button(page, section).click();
+  await navigate(page, section);
   await button(page, "Add " + type).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   if (type !== "business") {
@@ -118,7 +135,7 @@ test("setup, business hierarchy, staff grants and session boundaries", async ({
   await page.getByLabel("Name", { exact: true }).fill("Till A");
   await button(page, "Save").click();
   await expect(page.getByText("Till A")).toBeVisible();
-  await button(page, "Staff access").click();
+  await navigate(page, "Staff access");
   await button(page, "Add user").click();
   await expect(
     page.getByRole("dialog").getByLabel("Branch").locator("option"),
@@ -164,10 +181,10 @@ test("setup, business hierarchy, staff grants and session boundaries", async ({
   await page.getByLabel("Active").check();
   await button(page, "Save").click();
   await expect(page.getByText(/Cashier · Active/)).toBeVisible();
-  await button(page, "System health").click();
+  await navigate(page, "System health");
   await expect(page.getByText("Service ready")).toBeVisible();
   await expect(button(page, "Enable integration")).toHaveCount(0);
-  await button(page, "Audit log").click();
+  await navigate(page, "Audit log");
   await expect(page.getByText("Register updated")).toBeVisible();
   await button(page, "Sign out").click();
   await expect(page.getByLabel("Organization ID")).toHaveValue(
@@ -177,6 +194,8 @@ test("setup, business hierarchy, staff grants and session boundaries", async ({
   await page.getByLabel("Password").fill(password);
   await button(page, "Sign in").click();
   await expect(page.getByText("Market", { exact: true })).toBeVisible();
+  if (await page.locator("#section-menu").isVisible())
+    await page.locator("#section-menu").click();
   await expect(button(page, "Staff access")).toHaveCount(0);
   await expect(button(page, "Add business")).toHaveCount(0);
   await expect(button(page, "Audit log")).toHaveCount(0);
@@ -187,7 +206,13 @@ test("language, keyboard, error handling, themes and empty state", async ({
   admin: page,
 }, info) => {
   await setup(page);
-  await button(page, "Businesses").click();
+  if (info.project.name !== "desktop") {
+    const menu = button(page, "Menu");
+    await menu.click();
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    await expect(button(page, "Businesses")).toBeInViewport();
+  }
+  await navigate(page, "Businesses");
   await expect(page.getByText("No records yet")).toBeVisible();
   await button(page, "Add business").click();
   await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
@@ -195,7 +220,7 @@ test("language, keyboard, error handling, themes and empty state", async ({
   await expect(button(page, "Add business")).toBeFocused();
   await button(page, "Switch to Spanish").click();
   await expect(page.locator("html")).toHaveAttribute("lang", "es-UY");
-  await button(page, "Estado del sistema").click();
+  await navigate(page, "Estado del sistema");
   await expect(page.getByText("Servicio disponible")).toBeVisible();
   await page.screenshot({
     animations: "disabled",
@@ -227,7 +252,7 @@ test("retry after a lost response and expire a session", async ({
   admin: page,
 }) => {
   await setup(page);
-  await button(page, "Businesses").click();
+  await navigate(page, "Businesses");
   await button(page, "Add business").click();
   await page.getByLabel("Name", { exact: true }).fill("Store");
   let key: string | undefined;
@@ -250,7 +275,7 @@ test("retry after a lost response and expire a session", async ({
   await page.route("**/api/v1/registers?*", (route) =>
     route.fulfill({ status: 401, json: { detail: "unauthenticated" } }),
   );
-  await button(page, "Registers").click();
+  await navigate(page, "Registers", true);
   await expect(button(page, "Sign in")).toBeVisible();
   await expect(page.getByText("Store", { exact: true })).toHaveCount(0);
 });
@@ -277,7 +302,7 @@ test("configured source requires explicit confirmation", async ({
     enabled = route.request().postDataJSON().enabled;
     return route.fulfill({ json: state() });
   });
-  await button(page, "System health").click();
+  await navigate(page, "System health");
   await button(page, "Enable integration").click();
   await button(page, "Cancel").click();
   expect(enabled).toBeFalsy();
@@ -303,7 +328,7 @@ test("Insights empty, degraded and calibration filters", async ({
   await create(page, "Businesses", "business", "Demo");
   await create(page, "Branches", "branch", "North");
   await create(page, "Installations", "installation", "Entrance");
-  await button(page, "Business Insights").click();
+  await navigate(page, "Business Insights");
   await expect(
     page.getByText("No measurements for this selection."),
   ).toBeVisible();
@@ -334,7 +359,7 @@ test("Insights measurements, owner calibration, keyboard and download", async ({
   await create(page, "Businesses", "business", "Test");
   await create(page, "Branches", "branch", "Demo");
   await create(page, "Installations", "installation", "Synthetic");
-  await button(page, "Business Insights").click();
+  await navigate(page, "Business Insights");
   await expect(
     page.getByRole("region", { name: /Entries by weekday/ }),
   ).toBeVisible();
@@ -415,7 +440,7 @@ test("customer consent, visits, history, rights and revoked QR", async ({
   await setup(page);
   await create(page, "Businesses", "business", "Market");
   await create(page, "Branches", "branch", "Centro");
-  await button(page, "Customers").click();
+  await navigate(page, "Customers");
   const branch = page.getByRole("combobox", { name: "Branch" });
   await branch.selectOption({ index: 1 });
   const code = await registerCustomer(page);
@@ -468,7 +493,7 @@ test("cashier customer workflow requires a register and hides directory", async 
   await create(page, "Businesses", "business", "Market");
   await create(page, "Branches", "branch", "Centro");
   await create(page, "Registers", "register", "Counter");
-  await button(page, "Staff access").click();
+  await navigate(page, "Staff access");
   await button(page, "Add user").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Username").fill("clerk");
@@ -480,7 +505,7 @@ test("cashier customer workflow requires a register and hides directory", async 
   await page.getByLabel("Username").fill("clerk");
   await page.getByLabel("Password").fill(password);
   await button(page, "Sign in").click();
-  await button(page, "Customers").click();
+  await navigate(page, "Customers");
   await expect(button(page, "Enroll customer")).toHaveCount(0);
   await page
     .getByRole("combobox", { name: "Register" })
@@ -501,7 +526,7 @@ async function salesSetup(page: Page) {
   page.on("dialog", (dialog) => dialog.accept());
 }
 async function selectTill(page: Page) {
-  await button(page, "Sales and loyalty").click();
+  await navigate(page, "Sales and loyalty");
   await page
     .getByRole("combobox", { name: "Branch", exact: true })
     .selectOption({ index: 1 });
@@ -511,7 +536,10 @@ async function selectTill(page: Page) {
 }
 async function openTill(page: Page) {
   await button(page, "Register access").click();
+  const grant = page.waitForEvent("dialog");
   await button(page, "Grant").click();
+  expect((await grant).message()).toContain("Grant");
+  expect((await grant).message()).toContain("Centro");
   await expect(page.getByText(/Changes saved ·/)).toBeVisible();
   await button(page, "Checkout").click();
   await page.getByLabel("Opening cash").fill("50");
@@ -554,6 +582,11 @@ test("sales: split payments, duplicate receipt, shift and report", async ({
   await expect(page.getByRole("alert")).toContainText("must match");
   await page.getByLabel("Card", { exact: true }).fill("50.50");
   await button(page, "Review purchase").click();
+  await button(page, "Cancel").click();
+  await expect(page.getByLabel("Receipt number")).toHaveValue("T-123");
+  await expect(page.getByLabel("Card", { exact: true })).toHaveValue("50.50");
+  await expect(page.getByLabel("Split payment")).toBeChecked();
+  await button(page, "Review purchase").click();
   await button(page, "Confirm purchase").click();
   await expect(page.getByText("Expected cash", { exact: false })).toContainText(
     "100.00",
@@ -586,7 +619,7 @@ test("sales: program, enrollment, scanner and identified sale", async ({
   admin: page,
 }) => {
   await salesSetup(page);
-  await button(page, "Customers").click();
+  await navigate(page, "Customers");
   await page
     .getByRole("combobox", { name: "Branch" })
     .selectOption({ index: 1 });
@@ -616,9 +649,17 @@ test("sales: program, enrollment, scanner and identified sale", async ({
   await qr.press("Enter");
   const amount = page.getByLabel("Amount", { exact: true }).first();
   await expect(amount).toBeFocused();
+  await page.clock.install();
   await amount.fill("1250");
   await button(page, "Review purchase").click();
   await expect(page.getByText(/Points \+12/)).toBeVisible();
+  await page.clock.fastForward(121000);
+  await expect(page.getByRole("status")).toContainText("Code expired");
+  await expect(qr).toBeFocused();
+  await expect(qr).toHaveValue("");
+  await expect(amount).toHaveValue("1250");
+  await qr.fill(code);
+  await button(page, "Review purchase").click();
   await button(page, "Confirm purchase").click();
   await expect(page.getByText("Points · 12")).toBeVisible();
   async function present() {
@@ -699,7 +740,7 @@ test("sales: cashier requests partial refund and owner approves original channel
   admin: page,
 }) => {
   await salesSetup(page);
-  await button(page, "Staff access").click();
+  await navigate(page, "Staff access");
   await button(page, "Add user").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Username").fill("clerk");
@@ -714,7 +755,7 @@ test("sales: cashier requests partial refund and owner approves original channel
     await button(page, "Sign in").click();
   }
   await change("clerk");
-  await button(page, "Sales and loyalty").click();
+  await navigate(page, "Sales and loyalty");
   await page
     .getByRole("combobox", { name: "Register", exact: true })
     .selectOption({ index: 1 });
@@ -771,7 +812,7 @@ test("voluntary synthetic check and removal preserve QR", async ({
   await setup(page);
   await create(page, "Businesses", "business", "Market");
   await create(page, "Branches", "branch", "Centro");
-  await button(page, "Staff access").click();
+  await navigate(page, "Staff access");
   await button(page, "Add user").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Username").fill("supervisor");
@@ -784,7 +825,7 @@ test("voluntary synthetic check and removal preserve QR", async ({
   await page.getByLabel("Username").fill("supervisor");
   await page.getByLabel("Password").fill(password);
   await button(page, "Sign in").click();
-  await button(page, "Customers").click();
+  await navigate(page, "Customers");
   const code = await registerCustomer(page);
   await scan(page, code);
   await page.getByText("Synthetic 1:1 assistance").click();
@@ -814,3 +855,33 @@ test("voluntary synthetic check and removal preserve QR", async ({
   await button(page, "Confirm visit").click();
   await expect(page.getByText("Changes saved")).toBeVisible();
 });
+
+if (process.env.COMMERCIAL_WALKTHROUGH === "1") {
+  test("local synthetic walkthrough", async ({ admin: page }) => {
+    test.setTimeout(120000);
+    await salesSetup(page);
+    await create(page, "Installations", "installation", "Synthetic");
+    await navigate(page, "Customers");
+    await page
+      .getByRole("combobox", { name: "Branch" })
+      .selectOption({ index: 1 });
+    await registerCustomer(page);
+    await selectTill(page);
+    await openTill(page);
+    await page.getByLabel("Amount", { exact: true }).first().fill("125.50");
+    await page.getByLabel("Receipt number").fill("DEMO-001");
+    await button(page, "Review purchase").click();
+    await button(page, "Confirm purchase").click();
+    await expect(page.getByText(/Changes saved ·/)).toBeVisible();
+    page.removeAllListeners("dialog");
+    await navigate(page, "Business Insights");
+    await button(page, "Switch to Spanish").click();
+    await expect(
+      page.getByRole("heading", { name: "Análisis comercial", exact: true }),
+    ).toBeVisible();
+    if (process.env.COMMERCIAL_INTERACTIVE === "1") {
+      test.setTimeout(0);
+      await page.waitForEvent("close", { timeout: 0 });
+    }
+  });
+}

@@ -2,7 +2,10 @@
 
 import json
 import sys
+import time
+from uuid import uuid4
 
+from commercial.loyalty import Loyalty
 from commercial.tests.test_portal import PortalFixture
 
 
@@ -23,6 +26,25 @@ def main() -> None:
                 content=request["body"],
                 headers=request["headers"],
             )
+            if (
+                response.status_code == 200
+                and request["path"] == "/api/v1/account"
+                and json.loads(request["body"] or "{}").get("action") == "join"
+            ):
+                # Exercise a real second page on the disposable one-member fixture.
+                with fixture.db.transaction(write=True) as conn:
+                    customer = conn.execute(
+                        "SELECT customer_id FROM portal_account"
+                    ).fetchone()[0]
+                    for _ in range(51):
+                        Loyalty(
+                            conn,
+                            fixture.org,
+                            fixture.branch_id,
+                            fixture.identity["id"],
+                            int(time.time()),
+                            uuid4().hex,
+                        ).adjust(customer, 1)
             print(
                 json.dumps(
                     {
