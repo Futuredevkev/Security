@@ -11,7 +11,10 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 _APPLICATION_ID = 0x434F4D4D  # COMM
-_MIGRATIONS = (Path(__file__).with_name("migrations") / "001_foundation.sql",)
+_MIGRATIONS = tuple(
+    Path(__file__).with_name("migrations") / name
+    for name in ("001_foundation.sql", "002_insights.sql")
+)
 _BUSY_SECONDS = 1.0
 _COPY_SECONDS = 300.0
 
@@ -173,6 +176,7 @@ class Database:
                     with snapshot:
                         snapshot.execute("DELETE FROM sessions")
                         snapshot.execute("UPDATE integration SET enabled = 0")
+                        snapshot.execute("UPDATE occupancy SET valid = 0")
             # A same-filesystem hard link publishes the finished file atomically
             # and fails if another process created the destination in the meantime.
             os.link(temporary, target)
