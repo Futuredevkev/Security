@@ -42,6 +42,15 @@ def report(
         org = actor["organization_id"]
         organization = store.find("organizations", org, org)
         assert organization
+        selected = None
+        if window.access_id:
+            access = store.conn.execute(
+                """SELECT name FROM access_revision WHERE organization_id=? AND installation_id=? AND access_id=? AND current=1""",
+                (org, window.installation_id, window.access_id),
+            ).fetchone()
+            if not access:
+                raise Refusal(404, "not_found")
+            selected = access["name"]
         result = history(
             store.conn,
             org,
@@ -59,9 +68,7 @@ def report(
         adapter = runtime.adapter if enabled else None
         engine = runtime.engine if enabled else None
         status = adapter.status() if adapter else {}
-        online = (
-            status.get("state") == "online" and engine is not None and not engine.gap
-        )
+        online = enabled and runtime.covered()
         occupancy = store.conn.execute(
             "SELECT * FROM occupancy WHERE organization_id=? AND installation_id=?", key
         ).fetchone()
@@ -80,6 +87,7 @@ def report(
         owner = actor["role"] == "owner"
         result.update(
             device=device["name"],
+            selected_access=selected,
             state=status.get("state", "disabled"),
             freshness=status.get("last_received_at"),
             degraded=not online,

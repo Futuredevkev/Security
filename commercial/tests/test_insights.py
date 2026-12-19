@@ -414,3 +414,46 @@ class Insights(AdministrationFixture):
             )
         self.assertEqual(response.status_code, 401)
         self.assertNotIn("Content-Disposition", response.headers)
+
+    def test_conflicting_frames_across_single_event_batches(self) -> None:
+        queue = Buffer(Limits(batch=1))
+        outside, inside = self.path("AB")
+        for event in (outside, inside, replace(inside, current_zones=("A",))):
+            self.assertTrue(queue.offer(event))
+        while batch := queue.take(self.now + 4):
+            self.assertEqual(len(batch), 1)
+            self.engine.process(batch, self.now + 4)
+        summary = self.read()["summary"]
+        self.assertIsNone(summary["entries"])
+        self.assertEqual(summary["ambiguous"], 1)
+
+    def test_anchor_rejected_during_outage_and_recovery(self) -> None:
+        data = dict(installation_id=self.device, version=1, people=5, reason="recovery")
+        self.adapter.status.return_value = {"state": "disconnected"}
+        self.engine.tick(None, True)
+        self.post("anchor", data, 409)
+        self.adapter.status.return_value = {"state": "online"}
+        self.engine.gap = True
+        self.post("anchor", data, 409)
+        self.engine.process([], self.now)
+        report = self.read()
+        self.assertIsNone(report["summary"]["visits"])
+        self.assertIsNone(report["occupancy"])
+        self.post("anchor", data)
+        self.assertEqual(self.read()["occupancy"], 5)
+
+    def test_report_label_is_independent_of_access_page(self) -> None:
+        data = self.read("&access_offset=100&access_id=" + self.access)
+        self.assertEqual(data["accesses"], [])
+        self.assertEqual(data["selected_access"], "Door")
+        self.assertEqual(
+            self.owner_client.get(self.url + "&access_id=" + "f" * 32).status_code, 404
+        )
+
+    def test_anchor_rejected_until_queued_loss_is_processed(self) -> None:
+        self.adapter.status.return_value = {"state": "online", "loss_pending": True}
+        data = dict(
+            installation_id=self.device, version=1, people=4, reason="correction"
+        )
+        self.post("anchor", data, 409)
+        self.assertIsNone(self.read()["occupancy"])

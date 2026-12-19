@@ -72,7 +72,7 @@ class Totals:
                 round(self.values[field] / totals[count], 2) if totals[count] else None
             )
         if not totals["entries"] and not totals["exits"]:
-            totals["entries"] = totals["exits"] = None
+            totals["entries"] = totals["exits"] = totals["visits"] = None
         return totals
 
 

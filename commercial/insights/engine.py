@@ -3,13 +3,13 @@
 import logging
 import sqlite3
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from ..db import DatabaseBusy, InvalidDatabase
 from ..mqtt import Observation
 from ..service import Service
 from .flow import Effect, Track
-from .intake import Buffer, claim, digest
+from .intake import Buffer, Pending, Stamp, claim, digest, stamp
 from .occupancy import adjust
 from .retention import prune
 
@@ -87,10 +87,10 @@ class Engine:
         now = time.time()
         if loss:
             self.gap = True
-            self.buffer.heap.clear()
+            self.buffer.discard()
         if event and not self.buffer.offer(event):
             self.gap = True
-            self.buffer.heap.clear()
+            self.buffer.discard()
         if (
             now - self.last_flush < self.limits.wait_ms / 1000
             and len(self.buffer.heap) < self.limits.batch
@@ -113,7 +113,7 @@ class Engine:
         else:
             self.last_success = now
 
-    def process(self, batch: list[Observation], now: float) -> None:
+    def process(self, batch: Sequence[Observation | Pending], now: float) -> None:
         """Revalidate source permission inside each bounded writer transaction."""
         if len(batch) > self.limits.batch:
             raise ValueError("Oversized batch")
@@ -155,11 +155,24 @@ class Engine:
                         )
                     del self.tracks[key]
             # Quarantine conflicting simultaneous evidence before applying either side.
-            observations: dict[tuple[str, str, float], Observation] = {}
-            conflicts: set[tuple[str, str, float]] = set()
-            for event in batch:
+            observations: dict[Stamp, Pending] = {}
+            for i, item in enumerate(batch):
+                frame = (
+                    item
+                    if isinstance(item, Pending)
+                    else Pending(item.frame_time, i, item)
+                )
+                event = frame.event
+                key_stamp = stamp(event)
+                if key_stamp in observations:
+                    observations[key_stamp].merge(event)
+                    observations[key_stamp].conflict |= frame.conflict
+                else:
+                    observations[key_stamp] = frame
+            for frame in sorted(observations.values()):
+                event = frame.event
                 mapping = mappings.get(event.camera)
-                if (
+                if not (
                     mapping
                     and (event.organization_id, event.installation_id) == self.scope
                     and event.mapping_revision == self.source.mapping_revision
@@ -169,18 +182,8 @@ class Engine:
                     and event.frame_time >= now - self.limits.retention_days * 86400
                     and claim(conn, event)
                 ):
-                    stamp = (event.camera, event.track_id, event.frame_time)
-                    first = observations.setdefault(stamp, event)
-                    if (first.current_zones, first.false_positive) != (
-                        event.current_zones,
-                        event.false_positive,
-                    ):
-                        conflicts.add(stamp)
-                    if event.event_type == "end":
-                        observations[stamp] = event
-            for stamp, event in observations.items():
-                mapping = mappings[event.camera]
-                if stamp in conflicts:
+                    continue
+                if frame.conflict:
                     rev = (*self.scope, mapping["access_id"], mapping["version"])
                     self.tracks.pop((rev, digest(event.camera, event.track_id)), None)
                     record(

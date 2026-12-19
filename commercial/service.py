@@ -7,7 +7,7 @@ import secrets
 import threading
 import time
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -227,6 +227,8 @@ class Service:
         table: str,
         body: Input,
         target: str | None = None,
+        *,
+        covered: Callable[[], bool] | None = None,
     ) -> Row:
         """Commit a scoped change, audit event, and retry receipt together."""
         fields = body.model_dump(exclude={"password", "version"})
@@ -278,6 +280,8 @@ class Service:
                     AND source=? AND current=1 AND enabled=1 AND calibration=0 LIMIT 1""",
                     (org, body.installation_id, self.source_id),
                 ).fetchone():
+                    raise Refusal(409, "conflict")
+                if not covered or not covered():
                     raise Refusal(409, "conflict")
                 if not reconcile(store.conn, actor, body):
                     raise Refusal(409, "stale_version")

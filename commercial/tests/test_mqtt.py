@@ -163,6 +163,39 @@ class TestProjection(unittest.TestCase):
         self.assertIsNotNone(adapter.status()["last_loss_at"])
         self.assertNotIn("private", repr(adapter._inbox.get_nowait()))
 
+    def test_old_queue_cannot_rearm_after_loss(self) -> None:
+        for reason in ("disconnected", "rejected", "overflow"):
+            with self.subTest(reason=reason):
+                adapter = Adapter(
+                    _settings(queue_size=1 if reason == "overflow" else 2)
+                )
+                adapter._transition("online")
+                sink = Mock()
+                adapter.sink = sink
+                message = mqtt.MQTTMessage(topic=b"test/events")
+                message.payload = _event()
+                adapter._message(Mock(), None, message)
+                if reason == "disconnected":
+                    adapter._transition("disconnected")
+                    adapter._transition("online")
+                elif reason == "rejected":
+                    adapter._record("rejected")
+                message.payload = _event().replace(b"outside", b"inside")
+                adapter._message(Mock(), None, message)
+                self.assertTrue(adapter.status()["loss_pending"])
+                adapter._stop.set()
+                adapter._consume()
+                self.assertFalse(adapter.status()["loss_pending"])
+                self.assertEqual(sink.call_args_list[0].args, (None, True))
+                delivered = [
+                    call.args[0].current_zones
+                    for call in sink.call_args_list
+                    if call.args[0]
+                ]
+                self.assertEqual(
+                    delivered, [] if reason == "overflow" else [("inside",)]
+                )
+
 
 class TestBroker(unittest.TestCase):
     """Exercise subscription, disconnect and retry over actual loopback sockets."""

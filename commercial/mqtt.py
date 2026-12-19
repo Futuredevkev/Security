@@ -139,7 +139,11 @@ class Adapter:
         self._settings = settings
         self.poll_seconds = 0.2
         self._topic = settings.topic_prefix + "/events"
-        self._inbox: queue.Queue[Observation] = queue.Queue(settings.queue_size)
+        self._inbox: queue.Queue[tuple[int, Observation]] = queue.Queue(
+            settings.queue_size
+        )
+        self._generation = 0
+        self._consumed_generation = 0
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
@@ -170,6 +174,7 @@ class Adapter:
                 **self._counts,
                 "state": self._state,
                 "queue_depth": self._inbox.qsize(),
+                "loss_pending": self._generation != self._consumed_generation,
                 "gap_since": self._gap_since,
                 "last_gap_end": self._last_gap_end,
                 "last_loss_at": self._last_loss_at,
@@ -189,6 +194,7 @@ class Adapter:
                 self._gap_since = time.time()
                 if self._state == "online":
                     self._counts["outages"] += 1
+                    self._generation += 1
             self._state = state
 
     def _record(self, key: str) -> None:
@@ -196,6 +202,7 @@ class Adapter:
             self._counts[key] += 1
             if key == "rejected":
                 self._last_loss_at = time.time()
+                self._generation += 1
 
     def _message(
         self, client: mqtt.Client, userdata: object, message: mqtt.MQTTMessage
@@ -219,24 +226,32 @@ class Adapter:
             if self._stop.is_set():
                 return
             try:
-                self._inbox.put_nowait(observation)
+                self._inbox.put_nowait((self._generation, observation))
             except queue.Full:
                 self._counts["dropped"] += 1
                 self._last_loss_at = received
+                self._generation += 1
 
     def _consume(self) -> None:
-        previous: tuple[int, float | None] = (0, None)
         seen: OrderedDict[bytes, None] = OrderedDict()
         while not self._stop.is_set() or not self._inbox.empty():
             try:
-                obs = self._inbox.get(timeout=self.poll_seconds)
+                generation, obs = self._inbox.get(timeout=self.poll_seconds)
             except queue.Empty:
-                obs = None
+                generation, obs = -1, None
             with self._lock:
-                current = (self._counts["outages"], self._last_loss_at)
-            if self.sink and (obs is None or current != previous):
-                self.sink(None, current != previous)
-            previous = current
+                current = self._generation
+                loss = current != self._consumed_generation
+                # The first observation after a loss signal might still be
+                # queued from before the break. Never rearm from that backlog.
+                if self.sink and obs is not None and generation != current:
+                    self._counts["dropped"] += 1
+                    obs = None
+            if self.sink and (obs is None or loss):
+                self.sink(None, loss)
+            if loss:
+                with self._lock:
+                    self._consumed_generation = current
             if obs is None:
                 continue
             key = hashlib.sha256(

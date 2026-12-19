@@ -241,7 +241,9 @@ def create_app(settings: Settings) -> FastAPI:
     @api.post("/insights/anchor")
     def anchor(body: Anchor, session: _Auth, key: _Key) -> Row:
         """Verify or correct an installation count."""
-        return service.command(session, str(key), "anchor", body)
+        return service.command(
+            session, str(key), "anchor", body, covered=runtime.covered
+        )
 
     @api.get("/insights")
     def dashboard(session: _Auth, window: Annotated[Window, Query()]) -> Row:

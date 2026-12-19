@@ -31,6 +31,19 @@ class Runtime:
         """Stop new admin writes before exhausting the configured disk reserve."""
         return self._available_mb() >= self.service.settings.min_free_mb
 
+    def covered(self) -> bool:
+        """Allow verification only after the consumer has handled known losses."""
+        adapter = self.adapter
+        engine = self.engine
+        if not adapter or not engine:
+            return False
+        status = adapter.status()
+        return (
+            status.get("state") == "online"
+            and not status.get("loss_pending")
+            and not engine.gap
+        )
+
     def reconcile(self) -> None:
         """Follow the latest committed grant, including after restart or retry."""
         source = self.service.settings.mqtt
