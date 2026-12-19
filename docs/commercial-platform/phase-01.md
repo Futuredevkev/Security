@@ -1,6 +1,6 @@
 # Phase 1 validation record
 
-The owner approved local integration of phase 0 and implementation of phase 1. The integration branch advanced by fast-forward to 2be6774f6. Phase 1 is on codex/phase-01-commercial-foundation awaiting a separate integration decision. No NVR file, API, config, migration, or generated specification changed.
+The owner approved local integration of phase 0 and implementation of phase 1. The integration branch advanced by fast-forward to 2be6774f6. The owner subsequently authorized local phase 1 integration. The integration branch advanced by fast-forward to 4d8d598f2. Commit 60dc34e91 pins commercial web checkouts to LF after a Windows checkout caused 21 Prettier warnings. The application files were unchanged. All 30 commercial tests, 33 security alert tests, eight browser scenarios, lint, type, formatting, locale and production build checks passed on integration. No NVR file, API, config, migration, or generated specification changed.
 
 ## Reproduction
 
@@ -56,4 +56,4 @@ At 100,000 rows the initial write p95 was 120.53 ms at 121.3 requests/s. Seriali
 
 Review found a possible gap between disabling a source and reloading the committed grant, missing owner recovery, global audit sequence visibility, and mobile layout differences. The implementation now stops intake on a failed grant read, permits disablement below the reserve, provides console recovery, scopes audit cursors per organization and branch, and matches the mobile form pattern.
 
-Candidate for local integration only. Require explicit authorization before integration. Production acceptance remains open until NVR availability, load, Linux regressions, broker TLS, and the site-specific [privacy gates](privacy.md) are verified. No approval for phase 2 is implied.
+Integrated locally only. The recovery tag is commercial/phase-01-integrated. Production acceptance remains open until NVR availability, load, Linux regressions, broker TLS, and the site-specific [privacy gates](privacy.md) are verified. No approval for phase 2 is implied.
