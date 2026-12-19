@@ -869,6 +869,51 @@ os._exit(38)
             self.assertTrue(self.call("overview")["frozen"])
             self.call("purchase", 409, amount=42, payments={"card": 42})
 
+    def test_pilot_shift_snapshot_boundary(self) -> None:
+        """Keep a recovered shift frozen when a later receipt is missing."""
+        key = str(uuid4())
+        sale = self.call("purchase", uid=key, **TICKET)
+        self.assertEqual(self.call("status", key=key)["id"], sale["id"])
+        self.assertEqual(self.call("purchase", uid=key, **TICKET), sale)
+        request = self.call(
+            "request",
+            kind="refund",
+            target=sale["id"],
+            amount=5000,
+            reason="Partial return",
+            payments={"cash": 5000},
+        )["id"]
+        self.call("approve", 403, target=request)
+        self.manage("approve", target=request)
+        snapshot = self.settings.database.with_name("midshift.db")
+        self.db.backup(snapshot)
+        self.call(
+            "purchase",
+            amount=12550,
+            payments={"cash": 12550},
+            reference="Ticket-02",
+        )
+        self.assertEqual(self.call("overview")["shift"]["expected"], 72550)
+        self.assertEqual(self.call("close", declared=72550)["difference"], 0)
+        final = self.manage("report")
+        self.assertEqual(
+            [final[k] for k in ("tickets", "gross", "refunds", "net")],
+            [2, 37550, 5000, 32550],
+        )
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+
+        restored = snapshot.with_name("isolated.db")
+        Database(snapshot).restore(restored)
+        settings = self.config.model_copy(update={"database": restored})
+        self.owner_session = self.login(settings=settings)
+        self.desk = self.login("desk", settings=settings)
+        recovered = self.manage("report")
+        self.assertEqual(recovered["tickets"], 1)
+        self.assertEqual(final["net"] - recovered["net"], 12550)
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+        self.assertTrue(self.call("overview")["frozen"])
+        self.call("purchase", 409, amount=12550, payments={"cash": 12550})
+
     def test_restore_freeze(self) -> None:
         """Require post-restore reconciliation and refuse unresolved mismatches."""
         self.call("purchase", **TICKET)
