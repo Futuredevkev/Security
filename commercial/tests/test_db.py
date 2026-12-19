@@ -51,7 +51,9 @@ class TestCommercialStorage(unittest.TestCase):
                 conn.execute("INSERT INTO organizations(id,name) VALUES('a','Example')")
         original.migrate()
         with original.transaction() as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(
+                conn.execute("PRAGMA user_version").fetchone()[0], len(db._MIGRATIONS)
+            )
             self.assertEqual(
                 conn.execute("SELECT name FROM organizations").fetchone()[0], "Example"
             )
