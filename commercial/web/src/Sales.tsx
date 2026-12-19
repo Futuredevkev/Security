@@ -15,6 +15,7 @@ import {
 } from "./salesApi";
 import { Field, ShiftForm, Purchase, RequestForm, Decisions } from "./Till";
 import Member from "./Member";
+const Team = lazy(() => import("./Team"));
 const Imports = lazy(() => import("./Imports"));
 const Program = lazy(() => import("./Program"));
 const Reports = lazy(() => import("./SalesReports"));
@@ -84,6 +85,9 @@ function Station(scope: Scope) {
     "till",
     ...(scope.register_id ? ["imports"] : []),
     "history",
+    ...(session.team && scope.register_id && session.role !== "admin"
+      ? ["team"]
+      : []),
     ...(session.customers ? ["member"] : []),
     ...(session.role === "cashier" ? [] : ["review", "report", "check"]),
     ...(admin && session.customers ? ["program"] : []),
@@ -195,6 +199,8 @@ function Section({ page, desk }: { page: string; desk: Desk }) {
     { session, register_id, branch_id },
     { action: "overview" },
   );
+  if (page === "team" && register_id)
+    return <Team {...desk} register_id={register_id} />;
   if (!q.data) return <Loading {...q} />;
   const { shift, can_operate, frozen } = q.data;
   if (page === "imports")

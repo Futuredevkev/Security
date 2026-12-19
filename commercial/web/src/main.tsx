@@ -333,6 +333,7 @@ function App() {
           !controller.signal.aborted &&
           (user.csrf !== session.csrf ||
             user.role !== session.role ||
+            user.team !== session.team ||
             user.sales !== session.sales ||
             user.portal !== session.portal ||
             user.customers !== session.customers ||

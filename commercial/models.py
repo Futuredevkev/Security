@@ -59,6 +59,7 @@ class Settings(Input):
     min_free_mb: int = Field(default=256, ge=1, le=1048576)
     customers: bool = False
     sales: bool = False
+    team: bool = False
     portal_origin: str | None = None
 
     @model_validator(mode="after")

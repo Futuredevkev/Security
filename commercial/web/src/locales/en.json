@@ -142,6 +142,7 @@
   "target": "Resource ID",
   "request": "Request ID",
   "actions": {
+    "team": { "read": "Team access", "change": "Team update" },
     "owner": {
       "console_reset": "Owner password reset from console"
     },
@@ -425,7 +426,49 @@
     }
   },
   "sales": "Sales and loyalty",
+  "team": {
+    "event": {
+      "offer": "Proposed",
+      "accept": "Accepted",
+      "decline": "Declined",
+      "claim": "Claim recorded",
+      "appeal": "Appeal filed",
+      "grant": "Exception granted",
+      "uphold": "Calculation upheld"
+    },
+    "notice": "Synthetic only. One star after closing for reaching the target. Only claim your own manual purchases posted after acceptance (up to 100). Any refund removes that ticket. You can appeal once after closing. No payroll or discipline.",
+    "refresh": "Refresh goals",
+    "review": "For a cashier shift, check remaining opportunity, breaks and equal treatment. Multiply remaining productive hours by a comparable hourly rate. Skip if unsuitable.",
+    "hours": "Productive hours (1–12)",
+    "rate": "Tickets per hour (1–5)",
+    "offer": "Propose goal",
+    "empty": "No goals for this register",
+    "badge": "Shift badge",
+    "progress": "Eligible tickets / target",
+    "revoked": "Revoked",
+    "closed": "Closed",
+    "open": "Provisional",
+    "star": "★ Recognition earned",
+    "history": "Evidence and decisions",
+    "returned": "Reversed",
+    "accept": "Accept goal",
+    "decline": "Decline goal",
+    "reason": "Appeal reason",
+    "opportunity": "Unequal opportunity",
+    "credit": "Missing credit",
+    "returns": "Returns",
+    "appeal": "Appeal",
+    "sale": "Purchase operation ID",
+    "claim": "Credit my purchase",
+    "grant": "Grant exception star",
+    "uphold": "Confirm calculation",
+    "exception": "Exception approved",
+    "verified": "Calculation verified",
+    "latest": "Latest goals",
+    "older": "Older goals"
+  },
   "pos": {
+    "team": "Team",
     "imports": "Imports",
     "voidHint": "A void reverses the original payment split.",
     "refundHint": "Enter the refund by original payment method. The sum must equal the refund.",

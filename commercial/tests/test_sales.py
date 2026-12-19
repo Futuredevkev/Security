@@ -526,6 +526,98 @@ os._exit(38)
                 2,
             )
 
+    def test_team(self) -> None:
+        """Exercise opt-in, explicit attribution, returns and independent appeal."""
+        scope = dict(branch_id=self.branch_id, register_id=self.register)
+        shift = self.call("overview")["shift"]["id"]
+
+        def run(
+            client: TestClient,
+            action: str = "",
+            expected: int = 200,
+            token: str = "",
+            **data: Any,
+        ) -> Row:
+            payload: Row = {**scope, **data}
+            if action:
+                payload.update(action=action, shift=shift)
+            reply = client.post(
+                ROOT + "team/" + ("write" if action else "read"),
+                json=payload,
+                headers={"Idempotency-Key": token or str(uuid4())},
+            )
+            self.assertEqual(reply.status_code, expected, reply.text)
+            return dict(reply.json())
+
+        run(self.desk, expected=403)
+        for name, role in [("lead", "manager"), ("other", "cashier")]:
+            self.change(
+                "users",
+                username=name,
+                password=PASSWORD,
+                role=role,
+                branch_id=self.branch_id,
+            )
+        config = self.config.model_copy(update={"team": True})
+        lead, worker, other, owner = [
+            self.login(name, settings=config)
+            for name in ("lead", "desk", "other", "owner")
+        ]
+        self.assertEqual(run(lead)["current"]["id"], shift)
+        self.assertIsNone(run(other)["current"])
+        run(worker, expected=403, branch_id=uuid4().hex)
+        run(owner, "offer", 403, rate=1, hours=1)
+        run(lead, "offer", 422, rate=6, hours=1)
+        key = str(uuid4())
+        for _ in range(2):
+            run(lead, "offer", token=key, rate=1, hours=1)
+        run(lead, "offer", 409, token=key, rate=2, hours=1)
+        self.assertFalse(run(other)["items"])
+        run(other, "accept", 404)
+        early = self.call("purchase", **TICKET)["id"]
+        run(worker, "accept")
+        run(worker, "claim", 409, sale=early)
+        sale = self.call(
+            "purchase", amount=5000, payments={"cash": 5000}, reference="Later"
+        )["id"]
+        run(worker, "claim", sale=sale)
+        run(worker, "claim", 409, sale=sale)
+
+        def goal() -> Row:
+            return dict(run(worker)["items"][0])
+
+        copy = self.settings.database.with_name("team-restore.db")
+        self.db.restore(copy)
+        with Database(copy).transaction() as conn:
+            self.assertEqual(
+                conn.execute("SELECT revoked FROM team_goal").fetchone()[0], 1
+            )
+            self.assertEqual(
+                conn.execute("SELECT count(*) FROM team_event").fetchone()[0], 3
+            )
+        self.assertFalse(goal()["star"])
+        run(worker, "appeal", 409, reason="returns")
+        self.call("close", declared=70000)
+        self.assertTrue(goal()["star"])
+        self.call("open", opening=50000)
+        request = self.call(
+            "request",
+            kind="refund",
+            target=sale,
+            amount=100,
+            reason="Return",
+            payments={"cash": 100},
+        )
+        self.manage("approve", target=request["id"])
+        self.assertFalse(goal()["star"])
+        self.assertEqual(goal()["count"], 0)
+        run(worker, "appeal", reason="returns")
+        run(lead, "grant", 403, reason="exception")
+        run(owner, "grant", reason="exception")
+        run(owner, "uphold", 409, reason="verified")
+        self.assertTrue(goal()["star"])
+        self.assertEqual(len(goal()["events"]), 5)
+
     def test_returns_and_separation(self) -> None:
         """Check review separation, balances and tender limits."""
         sale = self.call("purchase", **TICKET)

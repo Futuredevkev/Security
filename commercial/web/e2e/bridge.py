@@ -27,6 +27,7 @@ def main() -> None:
                 "min_free_mb": 1,
                 "customers": True,
                 "sales": True,
+                "team": True,
                 "insights": {"allow_export": True},
             }
         )

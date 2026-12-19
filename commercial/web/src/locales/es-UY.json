@@ -142,6 +142,7 @@
   "target": "ID de recurso",
   "request": "ID de solicitud",
   "actions": {
+    "team": { "read": "Acceso a Equipo", "change": "Cambio en Equipo" },
     "owner": {
       "console_reset": "Contraseña del propietario restablecida desde la consola"
     },
@@ -425,7 +426,49 @@
     }
   },
   "sales": "Compras y fidelización",
+  "team": {
+    "event": {
+      "offer": "Propuesta",
+      "accept": "Aceptada",
+      "decline": "Rechazada",
+      "claim": "Compra acreditada",
+      "appeal": "Apelación presentada",
+      "grant": "Excepción otorgada",
+      "uphold": "Cálculo confirmado"
+    },
+    "notice": "Solo simulación. Una estrella al cerrar si alcanzás la meta. Acreditá solo compras manuales propias posteriores a la aceptación (hasta 100). Cualquier devolución descuenta ese ticket. Podés apelar una vez después del cierre. Sin efectos salariales ni disciplinarios.",
+    "refresh": "Actualizar metas",
+    "review": "Para un turno de cajero, revisá oportunidades, descansos e igualdad de trato. Multiplicá horas productivas restantes por una tasa comparable. Omití si no corresponde.",
+    "hours": "Horas productivas (1–12)",
+    "rate": "Tickets por hora (1–5)",
+    "offer": "Proponer meta",
+    "empty": "Sin metas para esta caja",
+    "badge": "Credencial de turno",
+    "progress": "Tickets válidos / meta",
+    "revoked": "Revocada",
+    "closed": "Cerrado",
+    "open": "Provisorio",
+    "star": "★ Reconocimiento obtenido",
+    "history": "Evidencia y decisiones",
+    "returned": "Revertida",
+    "accept": "Aceptar meta",
+    "decline": "Rechazar meta",
+    "reason": "Motivo de apelación",
+    "opportunity": "Oportunidades desiguales",
+    "credit": "Falta de acreditación",
+    "returns": "Devoluciones",
+    "appeal": "Apelar",
+    "sale": "ID de operación de compra",
+    "claim": "Acreditar mi compra",
+    "grant": "Otorgar estrella por excepción",
+    "uphold": "Confirmar cálculo",
+    "exception": "Excepción aprobada",
+    "verified": "Cálculo verificado",
+    "latest": "Últimas metas",
+    "older": "Metas anteriores"
+  },
   "pos": {
+    "team": "Equipo",
     "imports": "Importaciones",
     "voidHint": "La anulación revierte los medios de pago originales.",
     "refundHint": "Distribuí la devolución entre los medios de pago originales. La suma debe coincidir con el importe a devolver.",

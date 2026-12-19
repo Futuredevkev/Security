@@ -518,6 +518,14 @@ async function openTill(page: Page) {
   await button(page, "Open shift").click();
   await expect(page.getByText("Expected cash", { exact: false })).toBeVisible();
 }
+test("team: scoped synthetic history", async ({ admin: page }) => {
+  await salesSetup(page);
+  await selectTill(page);
+  await button(page, "Team").click();
+  await expect(page.getByText("No goals for this register")).toBeVisible();
+  await button(page, "Refresh goals").click();
+  await expect(page.getByText(/Synthetic only/)).toBeVisible();
+});
 test("sales: split payments, duplicate receipt, shift and report", async ({
   admin: page,
 }) => {

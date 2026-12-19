@@ -35,6 +35,7 @@ export interface Session extends Pick<
   insights?: boolean;
   customers?: boolean;
   sales?: boolean;
+  team?: boolean;
   portal?: boolean;
 }
 export interface Audit {

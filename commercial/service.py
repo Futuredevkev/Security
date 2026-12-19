@@ -115,6 +115,7 @@ class Service:
             "csrf": self._csrf(session),
             "customers": self.settings.customers,
             "sales": self.settings.sales,
+            "team": self.settings.sales and self.settings.team,
             "portal": bool(self.settings.portal_origin),
             "insights": bool(self.settings.insights and actor["role"] != "cashier"),
         }
