@@ -26,6 +26,7 @@ def main() -> None:
                 "setup_token": "t" * 32,
                 "min_free_mb": 1,
                 "customers": True,
+                "sales": True,
                 "insights": {"allow_export": True},
             }
         )

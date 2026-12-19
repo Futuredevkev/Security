@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
 import {
+  ShoppingBasket,
   ContactRound,
   Activity,
   ChartColumn,
@@ -29,6 +30,7 @@ import { AuditView, HealthView } from "./Monitoring";
 import { Insights } from "./Insights";
 import { cn } from "./utils";
 
+const Sales = lazy(() => import("./Sales"));
 const Customers = lazy(() => import("./Customers"));
 function Options() {
   const { t, i18n } = useTranslation();
@@ -170,6 +172,7 @@ const sections = {
   audit: ScrollText,
   insights: ChartColumn,
   customers: ContactRound,
+  sales: ShoppingBasket,
 };
 type Section = keyof typeof sections;
 function Workspace({
@@ -185,15 +188,17 @@ function Workspace({
   const logout = useWrite(session.csrf);
   const { role, organization, username } = session;
   const visible = (Object.keys(sections) as Section[]).filter((key) =>
-    key === "customers"
-      ? Boolean(session.customers)
-      : key === "insights"
-        ? Boolean(session.insights) && role !== "cashier"
-        : role === "cashier"
-          ? ["businesses", "branches", "registers"].includes(key)
-          : role === "manager"
-            ? !["users", "health"].includes(key)
-            : true,
+    key === "sales"
+      ? Boolean(session.sales)
+      : key === "customers"
+        ? Boolean(session.customers)
+        : key === "insights"
+          ? Boolean(session.insights) && role !== "cashier"
+          : role === "cashier"
+            ? ["businesses", "branches", "registers"].includes(key)
+            : role === "manager"
+              ? !["users", "health"].includes(key)
+              : true,
   );
   const [current, setCurrent] = useState<Section>(visible[0]);
   return (
@@ -253,7 +258,11 @@ function Workspace({
         <h1 className="mb-6 text-xl font-semibold" aria-live="polite">
           {t(current)}
         </h1>
-        {current === "customers" ? (
+        {current === "sales" ? (
+          <Suspense fallback={<p role="status">{t("loading")}</p>}>
+            <Sales session={session} />
+          </Suspense>
+        ) : current === "customers" ? (
           <Suspense fallback={<p role="status">{t("loading")}</p>}>
             <Customers session={session} />
           </Suspense>
@@ -324,6 +333,8 @@ function App() {
           !controller.signal.aborted &&
           (user.csrf !== session.csrf ||
             user.role !== session.role ||
+            user.sales !== session.sales ||
+            user.portal !== session.portal ||
             user.customers !== session.customers ||
             user.branch_id !== session.branch_id)
         )

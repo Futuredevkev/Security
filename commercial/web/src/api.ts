@@ -34,6 +34,8 @@ export interface Session extends Pick<
   csrf: string;
   insights?: boolean;
   customers?: boolean;
+  sales?: boolean;
+  portal?: boolean;
 }
 export interface Audit {
   seq: number;

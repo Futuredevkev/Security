@@ -50,7 +50,15 @@ const test = base.extend<{ admin: Page }>({
         processApi.stdin.write(JSON.stringify(payload) + "\n");
         const line = await lines.next();
         if (line.done) throw new Error("ASGI bridge stopped");
-        await route.fulfill(JSON.parse(line.value));
+        const response = JSON.parse(line.value);
+        if (
+          req.method() === "POST" &&
+          url.pathname === "/api/v1/sales/write" &&
+          JSON.parse(payload.body ?? "{}").reference === "TEST-LOST-ACK" &&
+          response.status === 200
+        ) {
+          await route.abort("connectionfailed");
+        } else await route.fulfill(response);
       });
       await sequence;
     });
@@ -483,4 +491,196 @@ test("cashier customer workflow requires a register and hides directory", async 
   await button(page, "Confirm visit").click();
   await expect(page.getByText("Changes saved")).toBeVisible();
   await expect(page.getByText("Test Alias")).toHaveCount(0);
+});
+
+async function salesSetup(page: Page) {
+  await setup(page);
+  await create(page, "Businesses", "business", "Market");
+  await create(page, "Branches", "branch", "Centro");
+  await create(page, "Registers", "register", "Register 1");
+  page.on("dialog", (dialog) => dialog.accept());
+}
+async function selectTill(page: Page) {
+  await button(page, "Sales and loyalty").click();
+  await page
+    .getByRole("combobox", { name: "Branch", exact: true })
+    .selectOption({ index: 1 });
+  await page
+    .getByRole("combobox", { name: "Register", exact: true })
+    .selectOption({ index: 1 });
+}
+async function openTill(page: Page) {
+  await button(page, "Register access").click();
+  await button(page, "Grant").click();
+  await expect(page.getByText(/Changes saved ·/)).toBeVisible();
+  await button(page, "Checkout").click();
+  await page.getByLabel("Opening cash").fill("50");
+  await button(page, "Open shift").click();
+  await expect(page.getByText("Expected cash", { exact: false })).toBeVisible();
+}
+test("sales: split payments, duplicate receipt, shift and report", async ({
+  admin: page,
+}) => {
+  await salesSetup(page);
+  await selectTill(page);
+  await openTill(page);
+  await page.getByLabel("Amount", { exact: true }).first().fill("100,50");
+  await page.getByLabel("Receipt number").fill("T-123");
+  await page.getByLabel("Split payment").check();
+  await page.getByLabel("Cash", { exact: true }).fill("50");
+  await button(page, "Review purchase").click();
+  await expect(page.getByRole("alert")).toContainText("must match");
+  await page.getByLabel("Card", { exact: true }).fill("50.50");
+  await button(page, "Review purchase").click();
+  await button(page, "Confirm purchase").click();
+  await expect(page.getByText("Expected cash", { exact: false })).toContainText(
+    "100.00",
+  );
+  await page.getByLabel("Amount", { exact: true }).first().fill("100.50");
+  await page.getByLabel("Receipt number").fill("T-123");
+  await button(page, "Review purchase").click();
+  await button(page, "Confirm purchase").click();
+  await expect(page.getByRole("alert")).toContainText("conflicting");
+  await button(page, "Cancel").click();
+  await page.getByLabel("Counted cash").fill("100");
+  await button(page, "Close shift").click();
+  await expect(button(page, "Open shift")).toBeVisible();
+  await button(page, "Reports").click();
+  await expect(page.getByRole("cell", { name: /100.50/ })).toHaveCount(1);
+  const pending = page.waitForEvent("download");
+  await button(page, "Export daily CSV").click();
+  expect((await pending).suggestedFilename()).toBe("sales.csv");
+  await button(page, "Reconciliation").click();
+  await expect(page.getByText("Balance discrepancies · 0")).toBeVisible();
+});
+test("sales: program, enrollment, scanner and identified sale", async ({
+  admin: page,
+}) => {
+  await salesSetup(page);
+  await button(page, "Customers").click();
+  await page
+    .getByRole("combobox", { name: "Branch" })
+    .selectOption({ index: 1 });
+  const code = await registerCustomer(page);
+  await selectTill(page);
+  await openTill(page);
+  await button(page, "Program").click();
+  await button(page, "Add · Rewards").click();
+  await page.getByLabel("Stable reference").fill("coffee");
+  await page.getByLabel("Name", { exact: true }).last().fill("Coffee");
+  await page.getByLabel("Point cost").fill("10");
+  await page.getByLabel("Lifetime stock limit").fill("1");
+  await button(page, "Simulate purchase").click();
+  await button(page, "Publish program").click();
+  await expect(
+    page.getByRole("heading", { name: "Program · 1" }),
+  ).toBeVisible();
+  await button(page, "Membership").click();
+  await page.getByLabel("Customer QR or code").fill(code);
+  await page.getByLabel("Customer QR or code").press("Enter");
+  await page.getByLabel(/customer accepted/).check();
+  await button(page, "Join loyalty program").click();
+  await expect(page.getByLabel("Customer QR or code")).toBeVisible();
+  await button(page, "Checkout").click();
+  const qr = page.getByLabel("Customer QR or code");
+  await qr.fill(code);
+  await qr.press("Enter");
+  const amount = page.getByLabel("Amount", { exact: true }).first();
+  await expect(amount).toBeFocused();
+  await amount.fill("1250");
+  await button(page, "Review purchase").click();
+  await expect(page.getByText(/Points \+12/)).toBeVisible();
+  await button(page, "Confirm purchase").click();
+  await expect(page.getByText("Points · 12")).toBeVisible();
+  async function present() {
+    const field = page.getByLabel("Customer QR or code", { exact: true });
+    await field.fill(code);
+    await field.press("Enter");
+  }
+  await button(page, "Membership").click();
+  await present();
+  await button(page, "Issue physical authorization").click();
+  const proof = await page.locator("code").innerText();
+  await button(page, "Close").click();
+  await present();
+  await page.getByLabel("Single-use authorization").fill(proof);
+  await button(page, "Redeem").click();
+  await present();
+  await expect(page.getByText(/2 Points ·/)).toBeVisible();
+  await button(page, "Checkout").click();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await button(page, "Switch to Spanish").click();
+  await expect(button(page, "Revisar compra")).toBeVisible();
+});
+
+test("sales: lost purchase acknowledgment survives reload and resolves once", async ({
+  admin: page,
+}) => {
+  await salesSetup(page);
+  await selectTill(page);
+  await openTill(page);
+  await page.getByLabel("Amount", { exact: true }).first().fill("23");
+  await page.getByLabel("Receipt number").fill("TEST-LOST-ACK");
+  await button(page, "Review purchase").click();
+  await button(page, "Confirm purchase").click();
+  await expect(button(page, "Check confirmation")).toBeVisible();
+  await page.reload();
+  await selectTill(page);
+  await button(page, "Check confirmation").click();
+  await expect(page.getByText("Expected cash", { exact: false })).toContainText(
+    "73.00",
+  );
+  await button(page, "Operations").click();
+  await expect(page.getByText(/TEST-LOST-ACK/)).toHaveCount(1);
+});
+
+test("sales: cashier requests partial refund and owner approves original channel", async ({
+  admin: page,
+}) => {
+  await salesSetup(page);
+  await button(page, "Staff access").click();
+  await button(page, "Add user").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Username").fill("clerk");
+  await dialog.getByLabel("Password").fill(password);
+  await dialog.getByLabel("Branch").selectOption({ index: 1 });
+  await button(page, "Save").click();
+  await expect(page.getByText("clerk")).toBeVisible();
+  async function change(username: string) {
+    await button(page, "Sign out").click();
+    await page.getByLabel("Username").fill(username);
+    await page.getByLabel("Password").fill(password);
+    await button(page, "Sign in").click();
+  }
+  await change("clerk");
+  await button(page, "Sales and loyalty").click();
+  await page
+    .getByRole("combobox", { name: "Register", exact: true })
+    .selectOption({ index: 1 });
+  await expect(button(page, "Approvals")).toHaveCount(0);
+  await page.getByLabel("Opening cash").fill("100");
+  await button(page, "Open shift").click();
+  await page.getByLabel("Amount", { exact: true }).first().fill("35");
+  await button(page, "Review purchase").click();
+  await button(page, "Confirm purchase").click();
+  await expect(page.getByText(/Expected cash ·/)).toContainText("135.00");
+  await button(page, "Operations").click();
+  await page.locator("summary").first().click();
+  await page.getByLabel("Amount", { exact: true }).fill("10");
+  await page.getByLabel("Cash", { exact: true }).fill("10");
+  await page.getByLabel("Reason").fill("Partial return");
+  await button(page, "Request refund").click();
+  await expect(page.getByText(/Partial return/)).toBeVisible();
+  await change("operator");
+  await selectTill(page);
+  await button(page, "Approvals").click();
+  await expect(page.getByText(/Cash ·/)).toContainText("10.00");
+  await button(page, "Approve").click();
+  await expect(page.getByText(/Changes saved ·/)).toBeVisible();
+  await button(page, "Checkout").click();
+  await expect(page.getByText(/Expected cash ·/)).toContainText("125.00");
 });

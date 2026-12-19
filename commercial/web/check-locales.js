@@ -12,6 +12,10 @@ function keys(object, prefix = "") {
 }
 const expected = keys(JSON.parse(readFileSync("src/locales/en.json", "utf8")));
 deepStrictEqual(
+  keys(JSON.parse(readFileSync("src/portal/es-UY.json", "utf8"))),
+  keys(JSON.parse(readFileSync("src/portal/en.json", "utf8"))),
+);
+deepStrictEqual(
   keys(JSON.parse(readFileSync("src/locales/es-UY.json", "utf8"))),
   expected,
 );

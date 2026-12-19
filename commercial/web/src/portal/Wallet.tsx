@@ -1,0 +1,413 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@ui/button";
+import { BadgeCheck, Gift, QrCode } from "lucide-react";
+import { Check, Password } from "./Auth";
+import type { Account, Program, Send, View } from "./api";
+
+type Item = { name: string; id: string; cost: number };
+function Approval({
+  account,
+  program,
+  send,
+}: {
+  account: Account;
+  program: Program;
+  send: Send;
+}) {
+  const { t, i18n } = useTranslation();
+  const [item, setItem] = useState<Item>();
+  const registers = account.registers;
+  if (item)
+    return (
+      <form
+        className="panel grid content-start gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          send({
+            action: "authorize",
+            version: program.version,
+            member_version: account.version,
+            reward_id: item.id,
+            cost: item.cost,
+            register_id: form.get("register_id"),
+            password: form.get("password"),
+            confirmed: form.has("confirmed"),
+          });
+          e.currentTarget.reset();
+        }}
+      >
+        <h2 className="text-lg font-semibold">{item.name}</h2>
+        <strong>
+          {item.cost ? t("points", { value: item.cost }) : t("use")}
+        </strong>
+        <p>{t("noReservation")}</p>
+        {registers.items.length === 0 ? (
+          <p>{t("none")}</p>
+        ) : (
+          <>
+            <label>
+              {t("registerLabel")}
+              <select name="register_id" required defaultValue="">
+                <option disabled value="">
+                  {t("choose")}
+                </option>
+                {registers.items.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {registers.next && (
+              <Button
+                type="button"
+                onClick={() =>
+                  send({ action: "view", registers: registers.next })
+                }
+              >
+                {t("more")}
+              </Button>
+            )}
+            <Password />
+            <Check name="confirmed" title={t("confirm")} required />
+            <Button variant="select">{t("authorize")}</Button>
+          </>
+        )}
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => setItem(undefined)}
+        >
+          {t("back")}
+        </Button>
+      </form>
+    );
+  return (
+    <section className="panel space-y-4">
+      <h2 className="flex items-center gap-2 text-lg font-semibold">
+        <Gift size={19} />
+        {t("rewards")}
+      </h2>
+      {!account.rewards.length && <p>{t("empty")}</p>}
+      {account.rewards.map((r) => (
+        <div
+          key={r.id}
+          className="flex items-center justify-between gap-2 border-t pt-3"
+        >
+          <div>
+            <strong>{r.name}</strong>
+            <p>
+              {t("actions." + r.kind)} · {t("points", { value: r.cost })}
+            </p>
+            {r.kind === "coupon" && <p>{t("validity", { days: r.days })}</p>}
+          </div>
+          <Button
+            variant="secondary"
+            disabled={!r.eligible}
+            onClick={() => setItem(r)}
+          >
+            {t(r.eligible ? "redeem" : "unavailable")}
+          </Button>
+        </div>
+      ))}
+      <h2 className="text-lg font-semibold">{t("coupons")}</h2>
+      {!account.coupons.length && <p>{t("empty")}</p>}
+      {account.coupons.length >= 50 && <p>{t("historyLimit")}</p>}
+      {account.coupons.map((c) => (
+        <div
+          key={c.id}
+          className="flex items-center justify-between gap-2 border-t pt-3"
+        >
+          <div>
+            <strong>{c.name}</strong>
+            <p>
+              {t("expires", {
+                date: new Date(c.expires * 1000).toLocaleString(i18n.language, {
+                  timeZone: program.timezone,
+                }),
+              })}
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            disabled={account.held}
+            onClick={() => setItem({ ...c, cost: 0 })}
+          >
+            {t("use")}
+          </Button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Preferences({ view, send }: { view: View; send: Send }) {
+  const { t, i18n } = useTranslation();
+  const { profile, account } = view;
+  return (
+    <section className="panel grid content-start gap-5">
+      <h2 className="text-lg font-semibold">{t("preferences")}</h2>
+      <form
+        key={profile.version + "-" + account?.version}
+        className="grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          send({
+            action: "preferences",
+            version: profile.version,
+            member_version: account?.version ?? null,
+            language: form.get("language"),
+            visits: form.has("visits"),
+            birthday_month: Number(form.get("birthday")) || null,
+            segmentation: account ? form.has("segmentation") : null,
+          });
+        }}
+      >
+        <label>
+          {t("preferenceLanguage")}
+          <select name="language" defaultValue={profile.language}>
+            <option value="en">{t("english")}</option>
+            <option value="es-UY">{t("spanish")}</option>
+          </select>
+        </label>
+        <Check title={t("visits")} name="visits" active={profile.visits} />
+        {account && (
+          <Check
+            title={t("segmentation")}
+            name="segmentation"
+            active={account.segmentation}
+          />
+        )}
+        {account && (
+          <label>
+            {t("birthday")}
+            <select name="birthday" defaultValue={account.birthday_month ?? ""}>
+              <option value="">{t("optOut")}</option>
+              {Array.from({ length: 12 }, (_, m) => (
+                <option key={m} value={m + 1}>
+                  {new Date(2000, m, 1).toLocaleString(i18n.language, {
+                    month: "long",
+                  })}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <Button variant="select">{t("save")}</Button>
+      </form>
+      <details>
+        <summary className="cursor-pointer font-semibold">{t("close")}</summary>
+        <form
+          className="mt-4 grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            send({
+              action: "close",
+              password: form.get("password"),
+              confirmed: form.has("confirmed"),
+            });
+            e.currentTarget.reset();
+          }}
+        >
+          <Check title={t("confirmClose")} name="confirmed" required />
+          <Password />
+          <Button>{t("close")}</Button>
+        </form>
+      </details>
+    </section>
+  );
+}
+
+export function Wallet({ view, send }: { view: View; send: Send }) {
+  const { profile, program, account } = view;
+  const { t, i18n } = useTranslation();
+  const money = (value: number, currency: string) =>
+    new Intl.NumberFormat(i18n.language, {
+      style: "currency",
+      currency,
+      currencyDisplay: "code",
+    }).format(value / 100);
+  const date = (ts: number) =>
+    new Date(ts * 1000).toLocaleString(i18n.language, {
+      timeZone: profile.timezone,
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  return (
+    <div className="grid items-start gap-4 md:grid-cols-2">
+      <div className="space-y-4">
+        <section className="panel grid gap-4">
+          <div className="flex justify-between gap-3">
+            <div>
+              <p className="text-secondary-foreground">
+                {profile.organization} · {profile.branch}
+              </p>
+              <h2 className="text-xl font-semibold">{profile.name}</h2>
+              <p className="font-mono">{profile.number}</p>
+            </div>
+            <BadgeCheck className="shrink-0 text-selected" size={28} />
+          </div>
+          {account && (
+            <div className="rounded-xl bg-selected px-5 py-4 text-white">
+              <p>{t("available")}</p>
+              <strong className="text-4xl tabular-nums">
+                {account.available.toLocaleString(i18n.language)}
+              </strong>
+              <p>{account.tier ?? t("base")}</p>
+              {program && account.next_tier && (
+                <p>
+                  {t("progress", {
+                    amount: money(
+                      account.next_tier.remaining,
+                      program.currency,
+                    ),
+                    tier: account.next_tier.name,
+                  })}
+                </p>
+              )}
+              {account.next_expiry && (
+                <p>
+                  {t("upcoming", {
+                    points: account.next_expiry.points,
+                    date: date(account.next_expiry.expires),
+                  })}
+                </p>
+              )}
+              {account.held && <p>{t("held", { value: account.pending })}</p>}
+              {account.debt > 0 && <p>{t("debt", { value: account.debt })}</p>}
+            </div>
+          )}
+          <Button variant="select" onClick={() => send({ action: "present" })}>
+            <QrCode className="mr-2" size={18} />
+            {t("show")}
+          </Button>
+          <div>
+            <p>{t("count", { value: profile.count })}</p>
+            {profile.last && <p>{t("last", { date: date(profile.last) })}</p>}
+          </div>
+        </section>
+        {program ? (
+          <section className="panel space-y-3">
+            <h2 className="text-lg font-semibold">{program.name}</h2>
+            <p>
+              {t("rate", {
+                points: program.points,
+                unit: money(program.unit, program.currency),
+              })}
+            </p>
+            {program.visit_points > 0 && (
+              <p>{t("visitRate", { points: program.visit_points })}</p>
+            )}
+            {program.expiry_days > 0 && (
+              <p>{t("expiry", { days: program.expiry_days })}</p>
+            )}
+            {program.tiers.map((tier) => (
+              <p key={tier.name}>
+                {t("tier", {
+                  name: tier.name,
+                  rate: tier.multiplier / 10000,
+                  amount: money(tier.min_spend, program.currency),
+                })}
+                {tier.days > 0 && <> · {t("window", { days: tier.days })}</>}
+              </p>
+            ))}
+            {!account && (
+              <form
+                className="grid gap-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = new FormData(e.currentTarget);
+                  send({
+                    action: "join",
+                    confirmed: form.has("confirmed"),
+                    version: program.version,
+                    segmentation: form.has("segmentation"),
+                  });
+                }}
+              >
+                <Check title={t("consent")} name="confirmed" required />
+                <Check title={t("segmentation")} name="segmentation" />
+                <Button variant="select">{t("join")}</Button>
+              </form>
+            )}
+          </section>
+        ) : (
+          <p className="panel">{t("noProgram")}</p>
+        )}
+      </div>
+      <div className="space-y-4">
+        {program && account && (
+          <Approval
+            key={program.version + "-" + account.version + "-" + account.held}
+            account={account}
+            program={program}
+            send={send}
+          />
+        )}
+        <Preferences view={view} send={send} />
+      </div>
+      {account && (
+        <>
+          <section className="panel space-y-3">
+            <h2 className="text-lg font-semibold">{t("history")}</h2>
+            {!account.movements.length && <p>{t("empty")}</p>}
+            {account.movements.map((m) => (
+              <div
+                key={m.seq}
+                className="flex items-center justify-between gap-2 border-t pt-2"
+              >
+                <div>
+                  {t("actions." + m.kind)}
+                  <p className="text-xs">{date(m.ts)}</p>
+                </div>
+                <strong>{t("points", { value: m.points })}</strong>
+              </div>
+            ))}
+            {account.next && (
+              <Button
+                onClick={() =>
+                  send({ action: "view", movements: account.next })
+                }
+              >
+                {t("more")}
+              </Button>
+            )}
+          </section>
+          <section className="panel space-y-3">
+            <h2 className="text-lg font-semibold">{t("purchases")}</h2>
+            {!account.purchases.items.length && <p>{t("empty")}</p>}
+            {account.purchases.items.map((m) => (
+              <div
+                key={m.id}
+                className="flex flex-wrap justify-between gap-2 border-t pt-2"
+              >
+                {date(m.ts)}
+                <div>
+                  <strong>{money(m.amount, m.currency)}</strong>
+                  {m.refunded > 0 && (
+                    <p>
+                      {t("refunded", { value: money(m.refunded, m.currency) })}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+            {account.purchases.next && (
+              <Button
+                onClick={() =>
+                  send({ action: "view", purchases: account.purchases.next })
+                }
+              >
+                {t("more")}
+              </Button>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

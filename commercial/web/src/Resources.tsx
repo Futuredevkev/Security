@@ -166,12 +166,14 @@ function EditOrganization({
 
 export function ParentPicker({
   register = false,
+  branch,
   onSelect,
   business = false,
   value,
 }: {
   business?: boolean;
   register?: boolean;
+  branch?: string;
   onSelect?: (id: string) => void;
   value?: string | null;
 }) {
@@ -191,7 +193,10 @@ export function ParentPicker({
         <Loading {...query} />
       </>
     );
-  const { items, next_cursor } = query.data;
+  const { items: choices, next_cursor } = query.data;
+  const items = branch
+    ? choices.filter((row) => row.branch_id === branch)
+    : choices;
   return (
     <div>
       <label>
@@ -207,7 +212,9 @@ export function ParentPicker({
             onSelect?.(e.target.value);
           }}
         >
-          <option value="">{t(items.length ? "choose" : "noParents")}</option>
+          <option value="">
+            {t(items.length || next_cursor ? "choose" : "noParents")}
+          </option>
           {selected && !items.some((x) => x.id === selected) && (
             <option value={selected}>{selected}</option>
           )}

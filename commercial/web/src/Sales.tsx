@@ -1,0 +1,350 @@
+import { lazy, Suspense, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { QRCodeSVG } from "qrcode.react";
+import { Button } from "@ui/button";
+import { type Session, type User, type Page, useRead } from "./api";
+import { ErrorNotice, Loading, Pager, useCursor } from "./Common";
+import { ParentPicker } from "./Resources";
+import { useTime } from "./Monitoring";
+import {
+  type Desk,
+  type Scope,
+  useMoney,
+  useOperation,
+  useSaleRead,
+} from "./salesApi";
+import { Field, ShiftForm, Purchase, RequestForm, Decisions } from "./Till";
+import Member from "./Member";
+const Program = lazy(() => import("./Program"));
+const Reports = lazy(() => import("./SalesReports"));
+
+export default function Sales({ session }: { session: Session }) {
+  const { t } = useTranslation();
+  const [branch, setBranch] = useState(session.branch_id);
+  const [register, setRegister] = useState("");
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 print:hidden">
+        {session.branch_id ? (
+          <p className="break-all">
+            {t("branch")} · {branch}
+          </p>
+        ) : (
+          <ParentPicker
+            onSelect={(id) => {
+              setBranch(id);
+              setRegister("");
+            }}
+          />
+        )}
+        {branch && (
+          <ParentPicker
+            key={branch}
+            register
+            branch={branch}
+            onSelect={setRegister}
+          />
+        )}
+      </div>
+      {branch && (session.role !== "cashier" || register) ? (
+        <Station
+          key={branch + register}
+          session={session}
+          branch_id={branch}
+          register_id={register || undefined}
+        />
+      ) : (
+        <p>{t("client.scope")}</p>
+      )}
+    </div>
+  );
+}
+
+type Overview = {
+  shift: null | {
+    id: string;
+    actor_id: string;
+    opening: number;
+    expected: number;
+    opened: number;
+    currency: string;
+  };
+  can_operate: boolean;
+  frozen: boolean;
+};
+function Station(scope: Scope) {
+  const { t } = useTranslation();
+  const { session } = scope;
+  const op = useOperation(scope);
+  const [page, setPage] = useState("till");
+  const money = useMoney(session);
+  const admin = ["owner", "admin"].includes(session.role);
+  const tabs = [
+    "till",
+    "history",
+    ...(session.customers ? ["member"] : []),
+    ...(session.role === "cashier" ? [] : ["review", "report", "check"]),
+    ...(admin && session.customers ? ["program"] : []),
+    ...(session.role === "owner" ? ["assign"] : []),
+  ];
+  const result = op.result;
+  if (op.unknown)
+    return (
+      <section className="panel grid gap-3" role="alert">
+        <strong>{t("pos.uncertain")}</strong>
+        <code className="break-all">{op.unknown}</code>
+        <ErrorNotice error={op.error} />
+        <Button
+          disabled={op.busy}
+          variant="select"
+          onClick={() => op.send(null)}
+        >
+          {t("pos.status")}
+        </Button>
+        {op.retry && (
+          <Button disabled={op.busy} onClick={() => op.send(op.retry)}>
+            {t("retry")}
+          </Button>
+        )}
+        {op.error === "not_found" && (
+          <Button
+            disabled={op.busy}
+            onClick={() => {
+              if (window.confirm(t("pos.checked"))) op.clear();
+            }}
+          >
+            {t("pos.checked")}
+          </Button>
+        )}
+      </section>
+    );
+  return (
+    <>
+      <div className="flex flex-wrap gap-2 print:hidden">
+        {tabs.map((k) => (
+          <Button
+            key={k}
+            variant={k === page ? "select" : "default"}
+            aria-pressed={k === page}
+            disabled={op.busy}
+            onClick={() => {
+              setPage(k);
+              op.fail("");
+              op.dismiss();
+            }}
+          >
+            {t("pos." + k)}
+          </Button>
+        ))}
+      </div>
+      {result && (
+        <div role="status" className="panel space-y-2 break-all print:hidden">
+          <strong>
+            {t("saved")} · {result.id}
+          </strong>
+          {result.points != null && (
+            <p>
+              {t("pos.points")} · {result.points}
+            </p>
+          )}
+          {result.held && <p>{t("pos.held")}</p>}
+          {result.difference != null && (
+            <p>
+              {t("pos.difference")} · {money(result.difference)}
+            </p>
+          )}
+          {result.code && (
+            <>
+              <p>{t("pos.handoff")}</p>
+              <QRCodeSVG value={result.code} marginSize={4} />
+              <code>{result.code}</code>
+            </>
+          )}
+          <Button className="block" onClick={op.dismiss}>
+            {t("close")}
+          </Button>
+        </div>
+      )}
+      <ErrorNotice error={op.error} />
+      <fieldset
+        key={page + op.revision}
+        disabled={op.busy}
+        aria-busy={op.busy}
+        className={
+          page === "report"
+            ? "min-w-0 space-y-4"
+            : "min-w-0 space-y-4 print:hidden"
+        }
+      >
+        <Suspense fallback={<p role="status">{t("loading")}</p>}>
+          <Section page={page} desk={{ ...scope, op }} />
+        </Suspense>
+      </fieldset>
+    </>
+  );
+}
+
+function Section({ page, desk }: { page: string; desk: Desk }) {
+  const { session, register_id, op, branch_id } = desk;
+  const { t } = useTranslation();
+  const time = useTime(session);
+  const money = useMoney(session);
+  const q = useSaleRead<Overview>(
+    { session, register_id, branch_id },
+    { action: "overview" },
+  );
+  if (!q.data) return <Loading {...q} />;
+  const { shift, can_operate, frozen } = q.data;
+  if (page === "check") return <Check {...desk} />;
+  if (page === "report") return <Reports {...desk} />;
+  if (page === "assign") return <Assignments {...desk} />;
+  if (page === "review") return <Decisions {...desk} />;
+  if (page === "history") return <RequestForm {...desk} />;
+  if (frozen) return <p role="alert">{t("pos.frozen")}</p>;
+  if (page === "program") return <Program {...desk} />;
+  if (page === "member") return <Member {...desk} />;
+  if (!register_id) return <p>{t("pos.select")}</p>;
+  if (!can_operate && !shift) return <p>{t("pos.permission")}</p>;
+  if (!shift) return <ShiftForm desk={desk} action="open" />;
+  return (
+    <>
+      <section className="panel flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <strong>
+            {t("pos.opened")} · {time(shift.opened)}
+          </strong>
+          <p>
+            {t("pos.expected")} · {money(shift.expected, shift.currency)}
+          </p>
+        </div>
+        <Button
+          onClick={() => {
+            op.fail("");
+            q.refresh();
+          }}
+        >
+          {t("refresh")}
+        </Button>
+      </section>
+      {shift.actor_id === session.id && can_operate ? (
+        <>
+          <Purchase {...desk} />
+          <div className="grid gap-4 md:grid-cols-2">
+            <ShiftForm desk={desk} action="cash" />
+            <ShiftForm desk={desk} action="close" />
+          </div>
+        </>
+      ) : (
+        <>
+          <p>{t("pos.otherShift")}</p>
+          {session.role !== "cashier" && (
+            <ShiftForm desk={desk} action="close" />
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function Assignments({ op, branch_id }: Desk) {
+  const { t } = useTranslation();
+  const pages = useCursor();
+  const users = useRead<Page<User>>("users" + pages.query);
+  if (!users.data) return <Loading {...users} />;
+  return (
+    <section className="panel space-y-3">
+      <p>{t("pos.assignHint")}</p>
+      {users.data.items
+        .filter(
+          (u) =>
+            u.active &&
+            u.role !== "cashier" &&
+            (!u.branch_id || u.branch_id === branch_id),
+        )
+        .map((u) => (
+          <div className="flex flex-wrap items-center gap-2" key={u.id}>
+            <strong className="mr-auto break-all">
+              {u.username} · {t("roles." + u.role)}
+            </strong>
+            {[true, false].map((enabled) => (
+              <Button
+                key={String(enabled)}
+                onClick={() => {
+                  if (window.confirm(t("pos.validated") + " · " + u.username))
+                    op.send({ action: "assign", target: u.id, enabled });
+                }}
+              >
+                {t(enabled ? "pos.grant" : "pos.withdraw")}
+              </Button>
+            ))}
+          </div>
+        ))}
+      <Pager
+        pages={pages}
+        next={users.data.next_cursor}
+        refresh={users.refresh}
+      />
+    </section>
+  );
+}
+
+function Check({ op, session, branch_id }: Desk) {
+  const { t } = useTranslation();
+  const time = useTime(session);
+  const q = useSaleRead<{
+    mismatches: number;
+    verified: number;
+    pending_checks: number;
+    oldest_check: number | null;
+    last_check: number | null;
+    open_requests: number;
+    frozen: boolean;
+  }>({ session, branch_id }, { action: "reconcile" });
+  if (!q.data) return <Loading {...q} />;
+  return (
+    <section className="panel grid gap-4">
+      <p>
+        {t("pos.mismatches")} · {q.data.mismatches}
+      </p>
+      <p>
+        {t("pos.open_requests")} · {q.data.open_requests}
+      </p>
+      <p>
+        {t("pos.verifiedSeq")} · {q.data.verified}
+      </p>
+      <p>
+        {t("pos.pendingChecks")} · {q.data.pending_checks}
+      </p>
+      <p>
+        {t("pos.oldest")} ·{" "}
+        {q.data.oldest_check ? time(q.data.oldest_check) : t("empty")}
+      </p>
+      <p>
+        {t("pos.last")} ·{" "}
+        {q.data.last_check ? time(q.data.last_check) : t("unknown")}
+      </p>
+      <Button onClick={q.refresh}>{t("refresh")}</Button>
+      {q.data.frozen && (
+        <>
+          <p role="alert">{t("pos.frozen")}</p>
+          {session.role === "owner" && !q.data.mismatches && (
+            <form
+              className="grid gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (window.confirm(t("pos.checked")))
+                  op.send({
+                    action: "resume",
+                    reason: new FormData(e.currentTarget).get("reason"),
+                  });
+              }}
+            >
+              <Field name="reason" />
+              <Button>{t("pos.resume")}</Button>
+            </form>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

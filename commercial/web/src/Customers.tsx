@@ -443,6 +443,9 @@ function Detail({
             <h2 className="font-semibold">
               {t("client.history")} · {scope.session.organization.timezone}
             </h2>
+            {owner && scope.session.sales && (
+              <CommercialExport scope={scope} id={profile.id} />
+            )}
             {owner && (
               <Modal
                 title={t("client.export")}
@@ -483,6 +486,45 @@ function Detail({
         </>
       )}
     </div>
+  );
+}
+function CommercialExport({ scope, id }: { scope: Scope; id: string }) {
+  const { t } = useTranslation();
+  const [before, setBefore] = useState<number>();
+  const command = useWrite(scope.session.csrf);
+  return (
+    <>
+      <Button
+        disabled={command.busy}
+        onClick={() => {
+          if (window.confirm(t("client.exportHint")))
+            command.write<{ items: unknown[]; next: number | null }>(
+              "sales/read",
+              {
+                branch_id: scope.branch_id,
+                action: "rights",
+                customer_id: id,
+                before,
+              },
+              (data) => {
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(
+                  new Blob([JSON.stringify(data, null, 2)], {
+                    type: "application/json",
+                  }),
+                );
+                link.download = "history-" + (before ?? "first") + ".json";
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                setBefore(data.next ?? undefined);
+              },
+            );
+        }}
+      >
+        {t("pos.rights")} · {t(before ? "next" : "first")}
+      </Button>
+      <ErrorNotice error={command.error} />
+    </>
   );
 }
 function ExportPage({
