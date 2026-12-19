@@ -15,6 +15,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 
 from .db import Database
+from .insights.access import Access, revise
 from .models import EditUser, Input, Integration, Login, NewUser, Settings, Setup
 from .store import Row, Store
 
@@ -200,7 +201,8 @@ class Service:
         actor = self.actor(store, session, write=True)
         owner = actor["role"] == "owner"
         if not owner and (
-            actor["role"] != "admin" or table in {"organizations", "integration"}
+            actor["role"] != "admin"
+            or table in {"organizations", "integration", "access", "anchor"}
         ):
             raise Refusal(403, "forbidden")
         if isinstance(body, (NewUser, EditUser)):
@@ -232,7 +234,9 @@ class Service:
             [
                 table,
                 target,
-                self.source_id if table == "integration" else None,
+                self.source_id
+                if table in {"integration", "access", "anchor"}
+                else None,
                 body.model_dump(mode="json"),
                 password.get_secret_value() if password else None,
             ],
@@ -254,7 +258,25 @@ class Service:
                 return dict(json.loads(receipt["result"]))
             if password_hash:
                 fields["password_hash"] = password_hash
-            if isinstance(body, Integration):
+            result: Row
+            if isinstance(body, Access):
+                source = self.settings.mqtt
+                device = store.find("installations", org, body.installation_id)
+                if (
+                    not self.settings.insights
+                    or not source
+                    or source.organization_id != org
+                    or source.installation_id != body.installation_id
+                    or not device
+                    or (body.enabled and body.camera not in source.cameras)
+                ):
+                    raise Refusal(403, "forbidden")
+                revision = revise(store, org, device["branch_id"], self.source_id, body)
+                if not revision:
+                    raise Refusal(409, "stale_version")
+                result = revision
+                action = "access.calibrate" if body.calibration else "access.configure"
+            elif isinstance(body, Integration):
                 source = self.settings.mqtt
                 if (
                     not source
@@ -265,7 +287,7 @@ class Service:
                 store.set_enabled(
                     org, source.installation_id, self.source_id, body.enabled
                 )
-                result: Row = {"id": source.installation_id}
+                result = {"id": source.installation_id}
                 action = "integration.enable" if body.enabled else "integration.disable"
             elif target or table == "organizations":
                 updated = store.update(
