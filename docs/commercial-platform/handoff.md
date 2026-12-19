@@ -289,3 +289,22 @@ The owner retains responsibility for obtaining legal clearance. Both
 legal and independent technical approval remain pending before any real
 capture or pilot. The synthetic code review confers neither. No approval
 for real data, deployment, integration, publication or another phase.
+
+## Phase 10 | Local usability and camera readiness
+
+The owner authorized local testing with Docker and webcams, synthetic
+users, UI fixes, branches and additional chats. The separate review
+chat was read-only. Started clean at 1707ab193. Local branch
+codex/phase-10-camera-readiness contains d348c9908 for the console and
+portal and d3a410e88 for the walkthrough and regression coverage.
+Resolve the documentation tip with git rev-parse codex/phase-10-camera-readiness.
+See [evidence, demo instructions and recovery](phase-10.md).
+
+110 commercial tests, 51 Chromium scenarios, the walkthrough smoke test
+and 499 selected Linux tests passed. Two generated video streams produced
+the expected synthetic zone counts. Only HD WebCam was present. USB
+Camera was disconnected and the interactive diagnostic returned no
+physical video measurements. Repeat with both devices, then validate
+the actual authorized NVR and MQTT path, recording continuity and resource
+budgets. No real personnel or customer data, biometric capture, deployment,
+publication or stable branch change. Field and release gates remain open.

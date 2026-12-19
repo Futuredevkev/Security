@@ -31,3 +31,5 @@ Release and pilot approval remain pending.
 The subsequent [phase 6 synthetic exercise](phase-06.md) is local,
 optional and disabled by default. Read the latest handoff for its scope.
 Real capture and pilot approval remain pending.
+
+See the [phase 10 walkthrough and camera checks](phase-10.md).
