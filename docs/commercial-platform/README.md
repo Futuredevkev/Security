@@ -23,3 +23,7 @@ before starting the next phase.
 Read [AGENTS.md](../../AGENTS.md) before changing the repository. Keep documents in American English and user discussions in Spanish. Update documentation alongside behavior. Separate design targets from evidence.
 
 See [Synthetic Team and its acceptance record](phase-08.md).
+
+See the [phase 9 local evidence](phase-09.md) and
+[installation, training and support manual](support.md).
+Release and pilot approval remain pending.

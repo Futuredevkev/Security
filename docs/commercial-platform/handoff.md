@@ -27,7 +27,8 @@ git diff --check commercial/phase-01-integrated..HEAD
 | Integrated locally | Phase 2 Business Insights. See [runbook](insights.md) and [F2-01 through F2-50 evidence](phase-02.md). |
 | Integrated locally | Phase 3 Customers. See [staff guide](customers.md) and [validation](phase-03.md). |
 | Local branch | Phase 4 Sales and Loyalty. See [validation](phase-04.md) and the laptop mandate below. |
-| Pending | Representative validation and phases 5 through 9 subject to the gates below. Security hardening needs its own authorization. |
+| Local branches | Phases 5, 7, 8 and 9 have synthetic records below. Phase 6 remains blocked. |
+| Pending | Representative validation, independent reviews and separate pilot and release authorization. Security hardening needs its own authorization. |
 
 Keep the external-first adapter, existing Frigate visual language, independent permissions and data, voluntary QR, authoritative shared redemptions, and default-off biometrics. Preserve the [decisions](architecture.md) and [domain contracts](contracts.md). Commercial execution is optional. Do not start development servers, build Docker images, access real data, or publish without authorization.
 
@@ -191,3 +192,30 @@ that exact tip. Follow the laptop mandate above through final local regression,
 accessibility, load, optimization, migrations, recovery and manuals. Include
 the phase 4 latency risks and Team in validation. Preserve every previous
 branch. No pilot, production or further transfer after phase 9.
+
+## Phase 9 final laptop checkpoint
+
+Verified clean start on codex/phase-09-validation at the unchanged phase 8
+tip b80fb16257d20dda53e861bf4d551341e7d571cd. Local commit cff491c3d
+optimizes expiry and fragmented debit processing and adds regression
+coverage. The documentation commit containing this record closes the
+local sequence. Resolve it with git rev-parse codex/phase-09-validation.
+No integration, push or further transfer.
+
+See [phase 9 criteria and measured results](phase-09.md) and the
+[installation and support manual](support.md). Final evidence includes
+100 commercial tests, 33 isolated alert tests, 48 Chromium scenarios,
+three strengthened Team retests, static checks, both production builds,
+upgrades from 001 through 008 and isolated recovery. Independent review
+verified the Team correction and ledger changes. Schema stays at 009.
+For recovery preserve both copies, restore a matching snapshot separately,
+verify revoked access and frozen sales, then reconcile later operations,
+rights and Team appeals before any authorized resumption.
+
+Sales completed through 10,000 profiles with three resolved 503 retries.
+An overlapping customer run stopped on 503. The isolated rerun reached
+100,000 profiles. Ranking and Insights history missed latency targets.
+Writer contention, hardware and Linux regression, field accuracy,
+accessibility, independent recovery and policy reviews remain open.
+Keep phase 6 blocked pending legal and technical approvals. No real staff,
+biometrics, pilot, deployment or production. Preserve all prior branches.
