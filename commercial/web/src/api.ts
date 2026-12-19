@@ -93,7 +93,7 @@ export async function api<T>(
     const payload = await response.json().catch(() => null);
     const reason = payload?.detail;
     const error =
-      typeof reason === "string" && /^[a-z_]+$/.test(reason)
+      typeof reason === "string" && /^[a-z_0-9]+$/.test(reason)
         ? reason
         : "unavailable";
     if (response.status === 401 && path !== "login" && path !== "me")

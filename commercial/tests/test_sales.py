@@ -1,10 +1,13 @@
 """Exercise register operations through the authenticated ASGI application."""
 
+import base64
+import io
 import json
 import sqlite3
 import subprocess
 import sys
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from queue import SimpleQueue
 from typing import Any
@@ -145,6 +148,149 @@ class Sales(AdministrationFixture):
         data = dict(response.json())
         self.call("join", code=data["code"], consent=True, segmentation=True)
         return data
+
+    def delivery(
+        self,
+        action: str,
+        state: Row | None = None,
+        expected: int = 200,
+        owner: bool = False,
+        **values: Any,
+    ) -> Row:
+        """Exercise the simulated inbox through staff authentication."""
+        response = (self.owner_session if owner else self.desk).post(
+            ROOT + "sales/import",
+            json=dict(
+                dict(
+                    action=action,
+                    branch_id=self.branch_id,
+                    register_id=self.register,
+                    revision=(state or {}).get("revision", 0),
+                    token=(state or {}).get("token", ""),
+                ),
+                **values,
+            ),
+        )
+        self.assertEqual(response.status_code, expected, response.text)
+        return dict(response.json())
+
+    def test_import_recovery(self) -> None:
+        source = dict(
+            kind="csv",
+            payload="currency,reference,channel,amount\nUYU,a,cash,150\nUYU,b,card,350",
+        )
+        preview = self.delivery("preview", source=source)
+        self.delivery(
+            "approve",
+            preview,
+            409,
+            source=dict(source, payload=source["payload"].replace("150", "151")),
+        )
+        batch = self.delivery("approve", preview, source=source)
+        self.assertEqual(batch, self.delivery("approve", preview, source=source))
+        self.change(
+            "users",
+            username="backup",
+            password=PASSWORD,
+            role="cashier",
+            branch_id=self.branch_id,
+        )
+        other = self.operator("backup")
+        for action in ("status", "sync"):
+            response = other.post(
+                ROOT + "sales/import",
+                json=dict(
+                    action=action,
+                    branch_id=self.branch_id,
+                    register_id=self.register,
+                    token=batch["token"],
+                ),
+            )
+            self.assertEqual(response.status_code, 403)
+        self.call("close", 409, declared=50000)
+        for _ in range(3):
+            batch = self.delivery("offline", batch)
+        self.assertEqual(batch["status"], "paused")
+        self.delivery("sync", batch, 409)
+        batch = self.delivery("retry", batch)
+        first = self.delivery("sync", batch)
+        self.assertEqual(first, self.delivery("sync", batch))
+        self.assertEqual(first["posted"], 1)
+        done = self.delivery("sync", self.delivery("status"))
+        self.assertEqual(
+            (done["status"], done["amount"], done["rows"]), ("complete", 500, [])
+        )
+        self.assertEqual(self.call("overview")["shift"]["expected"], 50150)
+        self.delivery("status", expected=403, branch_id=self.branch("Elsewhere"))
+        self.call("purchase", 409, amount=150, payments={"cash": 150}, reference="A")
+
+    def test_import_review(self) -> None:
+        source = dict(
+            kind="ocr",
+            payload="reference=Ticket-01\namount=25000\nchannel=card\ncurrency=UYU",
+        )
+        preview = self.delivery("preview", source=source)
+        self.assertFalse(self.delivery("status"))
+        batch = self.delivery("approve", preview, source=source)
+        self.call("purchase", **TICKET)
+        conflict = self.delivery("sync", batch)
+        self.assertEqual(conflict["status"], "conflict")
+        self.delivery("resolve", conflict, 403)
+        self.assertEqual(
+            self.delivery("resolve", conflict, owner=True)["status"], "excluded"
+        )
+        ticket = dict(
+            reference="ticket-01", amount=25000, channel="cash", currency="UYU"
+        )
+        provider = dict(
+            kind="pos-v1", payload=json.dumps(dict(version="pos-v1", tickets=[ticket]))
+        )
+        duplicate = self.delivery("preview", source=provider)
+        self.assertEqual(duplicate["errors"], [1])
+        self.delivery("approve", duplicate, 409, source=provider)
+        for kind, payload in [
+            ("xlsx", "AAAA"),
+            ("csv", "x,y"),
+            ("ocr", "reference=x"),
+            ("pos-v1", "{}"),
+        ]:
+            self.delivery(
+                "preview", expected=422, source=dict(kind=kind, payload=payload)
+            )
+
+    def test_import_sheet(self) -> None:
+        for formula in ["", "<f>1</f>"]:
+            data = io.BytesIO()
+            rows = ""
+            for n, values in enumerate(
+                [
+                    ["reference", "amount", "channel", "currency"],
+                    ["x", "1", "cash", "UYU"],
+                ],
+                1,
+            ):
+                rows += (
+                    "<row>"
+                    + "".join(
+                        f'<c r="{col}{n}" t="inlineStr">{formula}<is><t>{value}</t></is></c>'
+                        for col, value in zip("ABCD", values)
+                    )
+                    + "</row>"
+                )
+            with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as book:
+                book.writestr(
+                    "xl/worksheets/sheet1.xml",
+                    f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{rows}</sheetData></worksheet>',
+                )
+            result = self.delivery(
+                "preview",
+                expected=422 if formula else 200,
+                source=dict(
+                    kind="xlsx", payload=base64.b64encode(data.getvalue()).decode()
+                ),
+            )
+            if not formula:
+                self.assertEqual(result["total"], 1)
 
     def test_exact_amounts_shift_and_report(self) -> None:
         """Exercise strict amounts, tender totals, duplicate receipts and shift cash."""

@@ -529,6 +529,14 @@ class Counter:
             self._shift(False)
             own = self.shift["actor_id"] == self.user
             _require(own or self.role != "cashier", 403, "forbidden")
+            _require(
+                not self.sql(
+                    "SELECT 1 FROM pos_batch WHERE register_id=? AND active=1",
+                    (self.register,),
+                ).fetchone(),
+                409,
+                "pending_import",
+            )
             self.amount = body.declared
             self.currency = self.shift["currency"]
             self.reason = body.reason
@@ -690,34 +698,39 @@ def write(service: Service, session: Session, body: s.Write, key: str) -> Row:
     """Use a durable key even when the operator changes or loses their session."""
     with service.store(write=True) as store:
         counter = Counter(service, store, session, body)
-        fingerprint = service.customer_fingerprint(body)
-        previous = counter.receipt(key, fingerprint)
-        if previous:
-            return previous
-        reply = counter.apply(body)
-        result = {
-            k: v
-            for k, v in reply.items()
-            if k
-            in {
-                "points",
-                "difference",
-                "cost",
-                "redemption_id",
-                "coupon_id",
-                "version",
-                "segmentation",
-                "held",
-            }
+        return record(service, store, counter, body, key)
+
+
+def record(
+    service: Service, store: Store, counter: Counter, body: s.Write, key: str
+) -> Row:
+    """Commit the same register effects within a caller-owned transaction."""
+    fingerprint = service.customer_fingerprint(body)
+    previous = counter.receipt(key, fingerprint)
+    if previous:
+        return previous
+    reply = counter.apply(body)
+    result = {
+        k: v
+        for k, v in reply.items()
+        if k
+        in {
+            "points",
+            "difference",
+            "cost",
+            "redemption_id",
+            "coupon_id",
+            "version",
+            "segmentation",
+            "held",
         }
-        result.update(id=counter.id, action=counter.action)
-        counter.journal(body, key, fingerprint, result)
-        store.audit(
-            counter.actor, "sales." + counter.action, counter.id, body.branch_id
-        )
-        if "code" in reply:
-            result["code"] = reply["code"]
-        return result
+    }
+    result.update(id=counter.id, action=counter.action)
+    counter.journal(body, key, fingerprint, result)
+    store.audit(counter.actor, "sales." + counter.action, counter.id, body.branch_id)
+    if "code" in reply:
+        result["code"] = reply["code"]
+    return result
 
 
 def read(service: Service, session: Session, body: s.Read) -> Row:

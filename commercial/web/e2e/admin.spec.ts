@@ -712,3 +712,26 @@ test("sales: cashier requests partial refund and owner approves original channel
   await button(page, "Checkout").click();
   await expect(page.getByText(/Expected cash ·/)).toContainText("125.00");
 });
+
+test("imports: reviewed offline delivery and recovery", async ({
+  admin: page,
+}) => {
+  await salesSetup(page);
+  await selectTill(page);
+  await openTill(page);
+  await button(page, "Imports").click();
+  await page
+    .getByLabel("Source text")
+    .fill("reference,amount,channel,currency\nA,123,cash,UYU");
+  await button(page, "Preview batch").click();
+  await expect(button(page, "Approve and queue")).toBeDisabled();
+  await page.getByRole("checkbox", { name: /I checked/ }).check();
+  await button(page, "Approve and queue").click();
+  await button(page, "Simulate outage").click();
+  await expect(page.getByText(/Failed attempts 1/)).toBeVisible();
+  await button(page, "Checkout").click();
+  await button(page, "Imports").click();
+  await button(page, "Check latest batch").click();
+  await button(page, "Post next ticket").click();
+  await expect(page.getByText(/Batch reconciled/)).toBeVisible();
+});
