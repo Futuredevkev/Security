@@ -1,3 +1,4 @@
+import type { ReportWindow } from "./StaffChat";
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { QRCodeSVG } from "qrcode.react";
@@ -21,6 +22,7 @@ const Incentives = lazy(() => import("./Incentives"));
 const Team = lazy(() => import("./Team"));
 const Imports = lazy(() => import("./Imports"));
 const Program = lazy(() => import("./Program"));
+const StaffChat = lazy(() => import("./StaffChat"));
 const Reports = lazy(() => import("./SalesReports"));
 
 export default function Sales({ session }: { session: Session }) {
@@ -28,9 +30,14 @@ export default function Sales({ session }: { session: Session }) {
   const [branchName, setBranchName] = useState("");
   const [branch, setBranch] = useState(session.branch_id);
   const [register, setRegister] = useState("");
+  const [chat, showChat] = useState(false);
   if (session.role === "seller" && branch)
     return (
       <Suspense fallback={<p>{t("loading")}</p>}>
+        <Button aria-expanded={chat} onClick={() => showChat(!chat)}>
+          {t("pos.ask")}
+        </Button>
+        {chat && <StaffChat session={session} branch_id={branch} />}
         <Orders session={session} branch_id={branch} />
         {session.team && <Incentives session={session} branch_id={branch} />}
       </Suspense>
@@ -94,6 +101,7 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
   const { t } = useTranslation();
   const { session } = scope;
   const op = useOperation(scope);
+  const [initial, setInitial] = useState<ReportWindow>();
   const [page, setPage] = useState("till");
   const money = useMoney(session);
   const admin = ["owner", "admin"].includes(session.role);
@@ -111,6 +119,7 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
       : []),
     ...(scope.register_id ? ["imports"] : []),
     "history",
+    "ask",
     ...(session.team && session.role !== "admin" ? ["incentives"] : []),
     ...(session.team && scope.register_id && session.role !== "admin"
       ? ["team"]
@@ -164,6 +173,7 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
             aria-pressed={k === page}
             disabled={op.busy}
             onClick={() => {
+              setInitial(undefined);
               setPage(k);
               q.refresh();
               op.fail("");
@@ -215,6 +225,11 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
       >
         <Suspense fallback={<p role="status">{t("loading")}</p>}>
           <Section
+            initial={initial}
+            openReport={(window) => {
+              setInitial(window);
+              setPage("report");
+            }}
             q={q}
             branchName={branchName}
             page={page}
@@ -227,11 +242,15 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
 }
 
 function Section({
+  initial,
+  openReport,
   q,
   page,
   desk,
   branchName,
 }: {
+  initial?: ReportWindow;
+  openReport: (window: ReportWindow) => void;
   q: ReturnType<typeof useSaleRead<Overview>>;
   page: string;
   desk: Desk;
@@ -241,6 +260,15 @@ function Section({
   const { t } = useTranslation();
   const time = useTime(session);
   const money = useMoney(session);
+  if (page === "ask")
+    return (
+      <StaffChat
+        openReport={openReport}
+        session={session}
+        branch_id={branch_id}
+        register_id={register_id}
+      />
+    );
   if (page === "incentives") return <Incentives {...desk} />;
   if (page === "team" && register_id)
     return <Team {...desk} register_id={register_id} />;
@@ -256,7 +284,7 @@ function Section({
       />
     );
   if (page === "check") return <Check {...desk} />;
-  if (page === "report") return <Reports {...desk} />;
+  if (page === "report") return <Reports {...desk} initial={initial} />;
   if (page === "assign")
     return <Assignments {...desk} branchName={branchName} />;
   if (page === "review") return <Decisions {...desk} />;

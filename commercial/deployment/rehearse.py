@@ -7,6 +7,7 @@ import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
@@ -63,6 +64,32 @@ class Rehearsal(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(customer.get("/api/v1/health").status_code, 404)
+                staff.headers.update(
+                    {"Origin": settings.origin, "X-CSRF-Token": response.json()["csrf"]}
+                )
+                company = staff.post(
+                    "/api/v1/businesses",
+                    headers={"Idempotency-Key": str(uuid4())},
+                    json={"name": "Lab"},
+                ).json()
+                branch = staff.post(
+                    "/api/v1/branches",
+                    headers={"Idempotency-Key": str(uuid4())},
+                    json={"business_id": company["id"], "name": "North"},
+                ).json()
+                query = dict(
+                    question="Sales", conversation=uuid4().hex, branch_id=branch["id"]
+                )
+                reply = staff.post("/api/v1/sales/ask", json=query)
+                self.assertEqual(reply.status_code, 200)
+                self.assertEqual(reply.json()["local"], "rules")
+                self.assertIsNone(reply.json()["rows"][0]["average"])
+                denied = customer.post(
+                    "/api/v1/sales/ask",
+                    headers={"Origin": "https://portal.test"},
+                    json=query,
+                )
+                self.assertIn(denied.status_code, (404, 405))
         snapshot = root / "backup.db"
         restored = root / "restore.db"
         start = time.monotonic()
@@ -77,6 +104,15 @@ class Rehearsal(unittest.TestCase):
             "restore seconds",
             time.monotonic() - copied,
         )
+        with TestClient(
+            api.create_app(settings.model_copy(update={"database": restored})),
+            base_url=settings.origin,
+            headers=dict(staff.headers),
+            cookies=staff.cookies,
+        ) as recovered:
+            self.assertEqual(
+                recovered.post("/api/v1/sales/ask", json=query).status_code, 401
+            )
         with self.assertRaises(FileExistsError):
             Database(snapshot).restore(restored)
         with Database(restored).transaction() as db:

@@ -9,6 +9,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from argon2 import PasswordHasher
@@ -19,6 +20,10 @@ from .insights.access import Access, revise
 from .insights.occupancy import Anchor, reconcile
 from .models import EditUser, Input, Integration, Login, NewUser, Settings, Setup
 from .store import Row, Store
+
+read_interrupted: ContextVar[Callable[[], bool] | None] = ContextVar(
+    "read_interrupted", default=None
+)
 
 
 class Refusal(Exception):
@@ -65,6 +70,11 @@ class Service:
     def store(self, write: bool = False) -> Iterator[Store]:
         """Provide a transaction for one administrative operation."""
         with self.db.transaction(write=write) as conn:
+            interrupted = read_interrupted.get()
+            if interrupted:
+                if interrupted():
+                    raise Refusal(503, "unavailable")
+                conn.set_progress_handler(interrupted, 5000)
             yield Store(conn)
 
     def _sign(self, data: bytes) -> str:

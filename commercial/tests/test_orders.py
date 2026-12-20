@@ -37,6 +37,7 @@ class OrderArchitecture(TestCase):
         root = Path(__file__).resolve().parents[1]
         graph: dict[str, set[str]] = {}
         for name in (
+            "staff_chat",
             "incentives",
             "incentive_rules",
             "campaign_rules",

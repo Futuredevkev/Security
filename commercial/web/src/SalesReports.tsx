@@ -44,12 +44,16 @@ type Rank = {
   balance: number;
   distance: number | null;
 };
-export default function Reports(desk: Desk) {
+export default function Reports({
+  initial,
+  ...desk
+}: Desk & { initial?: Period }) {
   const { session } = desk;
   const { t } = useTranslation();
   const [period, update] = useState<Period>({
-    days: 30,
-    currency: session.organization.currency,
+    days: initial?.days ?? 30,
+    end: initial?.end,
+    currency: initial?.currency ?? session.organization.currency,
   });
   return (
     <>
@@ -71,9 +75,15 @@ export default function Reports(desk: Desk) {
           type="number"
           min={1}
           max={366}
-          defaultValue={30}
+          defaultValue={period.days}
         />
-        <Field name="end" title="until" type="date" required={false} />
+        <Field
+          name="end"
+          title="until"
+          defaultValue={period.end}
+          type="date"
+          required={false}
+        />
         <label>
           {t("currency")}
           <select name="currency" defaultValue={period.currency}>

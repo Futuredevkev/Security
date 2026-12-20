@@ -134,6 +134,72 @@ def _reserve(engine: Loyalty, cid: str, r: Rules, plan: Row) -> None:
             )
 
 
+def _pinned(engine: Loyalty, row: Row) -> Rules:
+    # Keep eligibility and expiry pinned while honoring lower live ceilings.
+    pinned = Program.model_validate_json(
+        engine.conn.execute(
+            "SELECT config FROM loyalty_program WHERE organization_id=? AND branch_id=? AND version=?",
+            (*engine.host, row["program"]),
+        ).fetchone()[0]
+    )
+    ceilings = {item.id: item.stock for item in engine.config.rewards}
+    for item in pinned.rewards:
+        item.stock = min(item.stock, ceilings.get(item.id, 0))
+    engine.config = pinned
+    r = Rules.model_validate_json(row["rules"])
+    return r
+
+
+def _review_plan(engine: Loyalty, row: Row, r: Rules, values: dict[str, int]) -> Row:
+    plan = json.loads(row["snapshot"]) if row["snapshot"] else _plan(engine, r, values)
+    inputs = plan.pop("inputs")
+    if row["snapshot"]:
+        require(
+            allocate(
+                r,
+                plan["scores"],
+                inputs["stock"],
+                {key: set(ids) for key, ids in inputs["eligible"].items()},
+            )
+            == plan
+        )
+    return plan
+
+
+def budget(engine: Loyalty, cid: str) -> Row:
+    """Read the same allocation without creating a campaign review event."""
+    row = engine.conn.execute(
+        "SELECT * FROM campaign WHERE org=? AND branch=? AND id=?", (*engine.scope, cid)
+    ).fetchone()
+    require(row, 403)
+    r = _pinned(engine, dict(row))
+    first, stop, _ = r.window(engine.zone)
+    require(
+        not engine.conn.execute(
+            "SELECT 1 FROM sales_entry WHERE organization_id=? AND branch_id=? AND ts>=? AND ts<? LIMIT 1 OFFSET 50000",
+            (*engine.scope, first, stop),
+        ).fetchone(),
+        422,
+    )
+    values = scores(engine, r, row["effective"] or first, cid)
+    plan = _review_plan(engine, dict(row), r, values)
+    left = plan["remaining"]
+    return dict(
+        provisional=row["state"] != "closed" or values != plan["scores"],
+        rows=[
+            dict(
+                version=row["version"],
+                first=first,
+                stop=stop,
+                budget=r.budget,
+                allocated=r.budget - left,
+                left=left,
+                conflicts=len(plan["conflicts"]),
+            )
+        ],
+    )
+
+
 def _apply(engine: Loyalty, cmd: Command) -> Row:
     sql = engine.conn.execute
     scope = engine.scope
@@ -188,18 +254,7 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
         ).fetchone()
         require(row, 403)
         state = row["state"]
-        # Keep eligibility and expiry pinned while honoring lower live ceilings.
-        pinned = Program.model_validate_json(
-            sql(
-                "SELECT config FROM loyalty_program WHERE organization_id=? AND branch_id=? AND version=?",
-                (*engine.host, row["program"]),
-            ).fetchone()[0]
-        )
-        ceilings = {item.id: item.stock for item in engine.config.rewards}
-        for item in pinned.rewards:
-            item.stock = min(item.stock, ceilings.get(item.id, 0))
-        engine.config = pinned
-        r = Rules.model_validate_json(row["rules"])
+        r = _pinned(engine, dict(row))
         first, stop, due = r.window(engine.zone)
         if action == "close" and state == "closed":
             return dict(id=cid, closed=row["closed"])
@@ -222,22 +277,7 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                     (cid,),
                 )
             else:
-                plan = (
-                    json.loads(row["snapshot"])
-                    if row["snapshot"]
-                    else _plan(engine, r, values)
-                )
-                inputs = plan.pop("inputs")
-                if row["snapshot"]:
-                    require(
-                        allocate(
-                            r,
-                            plan["scores"],
-                            inputs["stock"],
-                            {key: set(ids) for key, ids in inputs["eligible"].items()},
-                        )
-                        == plan
-                    )
+                plan = _review_plan(engine, dict(row), r, values)
                 allowed = {
                     x[0]
                     for x in sql(

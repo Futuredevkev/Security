@@ -363,6 +363,12 @@ function App() {
   const [attempt, setAttempt] = useState(0);
   const [channel] = useState(() => new BroadcastChannel("commercial-session"));
   function exit() {
+    try {
+      for (const key of Object.keys(sessionStorage))
+        if (key.startsWith("staff.read.")) sessionStorage.removeItem(key);
+    } catch {
+      // Storage may be disabled. Always clear the active session.
+    }
     setSession(undefined);
     setSetup(false);
   }

@@ -17,6 +17,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
+from local_ai import Planner
+
 from . import (
     assistance,
     campaigns,
@@ -27,6 +29,7 @@ from . import (
     orders,
     sales,
     sales_inputs,
+    staff_chat,
     team,
 )
 from .customer_inputs import Read, Write
@@ -77,7 +80,7 @@ def _error(status: int, code: str) -> JSONResponse:
     )
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, *, staff_planner: Planner | None = None) -> FastAPI:
     """Construct the commercial application without importing Frigate."""
     service = Service(settings)
     runtime = Runtime(service)
@@ -253,6 +256,11 @@ def create_app(settings: Settings) -> FastAPI:
     def change_customer(body: Write, session: _Auth, key: _Key) -> Row:
         """Perform one voluntary customer operation."""
         return customers.execute(service, session, body, str(key))
+
+    @api.post("/sales/ask")
+    async def ask(request: Request, body: staff_chat.Question, session: _Auth) -> Row:
+        """Run a bounded staff read with the current session."""
+        return await staff_chat.ask(request, service, session, body, staff_planner)
 
     @api.post("/sales/campaigns")
     def customer_campaigns(body: campaigns.Command, session: _Auth, key: _Key) -> Row:

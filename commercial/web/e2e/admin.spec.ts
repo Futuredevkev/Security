@@ -9,7 +9,7 @@ const test = base.extend<{ admin: Page }>({
   admin: async ({ page }, run) => {
     const processApi = spawn(
       process.env.COMMERCIAL_PYTHON ?? "python",
-      ["-u", "-m", "commercial.web.e2e.bridge"],
+      ["-X", "utf8", "-u", "-m", "commercial.web.e2e.bridge"],
       { cwd: resolve("../.."), stdio: ["pipe", "pipe", "inherit"] },
     );
     const lines = createInterface({ input: processApi.stdout })[
@@ -1034,6 +1034,11 @@ test("orders: separate seller and register recover a lost confirmation", async (
         .locator("svg")
         .filter({ has: seller.locator("title", { hasText: "Order code" }) })
         .screenshot({ path: process.env.ORDER_QR_FIXTURE });
+    await button(cashier, "Staff assistant").click();
+    await button(cashier, "Which orders are waiting at my register?").click();
+    await expect(cashier.getByRole("article")).toContainText("Reference");
+    await expect(cashier.getByRole("article")).not.toContainText(token);
+    await button(cashier, "Orders").click();
     await cashier.getByLabel("Order code").fill(token);
     await cashier.getByLabel("Order code").press("Enter");
     await cashier.getByLabel("Receipt number").fill("TEST-LOST-ACK");
@@ -1159,6 +1164,23 @@ test("incentives: manager proposes, owner publishes, seller declines privately",
       seller.getByText("No participar", { exact: true }),
     ).toBeVisible();
     await expect(button(seller, "Aprobar período")).toHaveCount(0);
+    await button(seller, "Asistente del personal").click();
+    await expect(button(seller, "¿Cuánto vendimos?")).toHaveCount(0);
+    const goal = seller.waitForResponse(
+      (r) =>
+        r.url().endsWith("/sales/ask") &&
+        r.request().postDataJSON().question.length > 0,
+    );
+    await button(seller, "¿Qué me falta para mi objetivo?").click();
+    expect(await (await goal).json()).toMatchObject({
+      tool: "goal",
+      choices: [expect.any(String)],
+    });
+    await seller
+      .getByRole("button", { name: /^[0-9a-f]{32}$/ })
+      .first()
+      .click();
+    await expect(seller.getByRole("article")).toContainText("Neto atribuido");
     for (const p of [page, lead, seller])
       expect(
         await p.evaluate(
@@ -1168,4 +1190,60 @@ test("incentives: manager proposes, owner publishes, seller declines privately",
   } finally {
     for (const p of sessions) await p.close();
   }
+});
+
+test("staff questions: verified sales, evidence, keyboard, history and abstention", async ({
+  admin: page,
+}) => {
+  await salesSetup(page);
+  await selectTill(page);
+  await openTill(page);
+  await page.getByLabel("Amount", { exact: true }).first().fill("100.51");
+  await button(page, "Review purchase").click();
+  await button(page, "Confirm purchase").click();
+  await expect(page.getByText("Expected cash", { exact: false })).toContainText(
+    "150.51",
+  );
+  await button(page, "Staff assistant").click();
+  const field = page.getByLabel("Staff question", { exact: true });
+  await field.fill("Sales");
+  await field.press("Enter");
+  const article = page.getByRole("article");
+  await expect(article).toContainText("100.51");
+  await expect(article).toContainText("Open shift");
+  await page.getByRole("button", { name: /Check source/ }).click();
+  await expect(article).toContainText("Source read again");
+  await expect(article).toContainText("100.51");
+  await page.getByLabel("Conversation title").fill("Check");
+
+  await button(page, "Reports").last().click();
+  await expect(page.getByLabel("Reporting days")).toHaveValue("1");
+  await expect(page.getByText("Sales comparison")).toBeVisible();
+  await button(page, "Staff assistant").click();
+  await expect(field).toBeVisible();
+  await button(page, "New conversation").click();
+  await field.fill("How long was the queue?");
+  await field.press("Enter");
+  await expect(article).toContainText("measured arrival");
+  await page
+    .getByLabel("Recent conversations")
+    .selectOption({ label: "Check" });
+  await expect(article).toHaveCount(0);
+  await page.locator("ol").getByRole("button").first().click();
+  await expect(article).toContainText("100.51");
+  await button(page, "High contrast").click();
+  await button(page, "Switch to Spanish").click();
+  await expect(article).toContainText("100,51");
+  await expect(article).toContainText("Turno abierto");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await button(page, "Borrar conversación").click();
+  expect(
+    await page.evaluate(() =>
+      Object.keys(sessionStorage).filter((k) => k.startsWith("staff.read.")),
+    ),
+  ).toEqual([]);
 });
