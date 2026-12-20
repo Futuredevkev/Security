@@ -8,8 +8,10 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from commercial.insights.forecast import evaluate
+from commercial.insights.limits import Limits
 from commercial.insights.service_capacity import QueueSample
 from commercial.models import Forecast
+from commercial.tests.test_api import ROOT
 from commercial.tests.test_sales import SalesFixture
 from commercial.tests.test_staff_chat import ask
 
@@ -55,6 +57,92 @@ class Weekly(SalesFixture):
             "Required stations",
             403,
         )
+
+    def test_hour(self) -> None:
+        """Reconcile sold orders with sales without adding counts or money twice."""
+        branch = self.branch_id
+        installation = self.change("installations", name="Synthetic", branch_id=branch)[
+            "id"
+        ]
+        response = self.owner_session.post(
+            ROOT + "sales/orders",
+            headers={"Idempotency-Key": str(uuid4())},
+            json=dict(action="configure", branch_id=branch, rules=dict(orders=True)),
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        config = self.config.model_copy(
+            update={"insights": Limits(), "forecasts": {branch: Forecast(hour=10)}}
+        )
+        client = self.login(settings=config)
+        zone = ZoneInfo("America/Montevideo")
+        target = datetime.now(zone).replace(
+            hour=10, minute=0, second=0, microsecond=0
+        ) + timedelta(days=1)
+        with self.db.transaction(write=True) as db:
+            org, user = db.execute(
+                "SELECT organization_id,actor_id FROM sales_shift WHERE branch_id=?",
+                (branch,),
+            ).fetchone()
+            db.execute(
+                "INSERT INTO access_revision VALUES(?,?,'door',1,'source','camera','out','in','Door',1,0,0,1)",
+                (org, installation),
+            )
+            for week in range(1, 7):
+                day = target - timedelta(weeks=week)
+                stamp = int(day.timestamp())
+                shift, sale = uuid4().hex, uuid4().hex
+                db.execute(
+                    "INSERT INTO sales_shift VALUES(?,?,?,?,?,?,?,?,0,0,?,0)",
+                    (
+                        org,
+                        branch,
+                        self.register,
+                        shift,
+                        user,
+                        stamp,
+                        "UYU",
+                        str(zone),
+                        stamp + 3600,
+                    ),
+                )
+                db.execute(
+                    "INSERT INTO sales_day(organization_id,branch_id,currency,day,gross,refunds) VALUES(?,?,?,?,?,?)",
+                    (org, branch, "UYU", day.date().isoformat(), 100, 0),
+                )
+                db.execute(
+                    """INSERT INTO sales_entry(seq,organization_id,branch_id,id,actor_id,register_id,shift_id,action,ts,day,timezone,currency,amount,cash,payments,items)
+                  VALUES(?,?,?,?,?,?,?,'purchase',?,?,?,'UYU',100,100,'{}','[]')""",
+                    (
+                        week + 100,
+                        org,
+                        branch,
+                        sale,
+                        user,
+                        self.register,
+                        shift,
+                        stamp,
+                        day.date().isoformat(),
+                        str(zone),
+                    ),
+                )
+                db.execute(
+                    """INSERT INTO mobile_order(id,org,branch,creator,version,state,expires,details,sale) VALUES(?,?,?,?,1,'sold',?,'{}',?)""",
+                    (uuid4().hex, org, branch, user, stamp, sale),
+                )
+                db.executemany(
+                    "INSERT INTO flow_bucket(organization_id,installation_id,access_id,version,ts,entries) VALUES(?,?,'door',1,?,2)",
+                    ((org, installation, stamp + 300 * i) for i in range(12)),
+                )
+        for q, key, expected in (
+            ("Entry forecast", "count_estimate", 24),
+            ("Sold order forecast", "count_estimate", 1),
+            ("Net sales forecast", "estimate", 100),
+        ):
+            reply = ask(client, branch, q)
+            self.assertEqual(reply["rows"][0][key], expected)
+        with self.db.transaction(write=True) as db:
+            db.execute("UPDATE flow_bucket SET gaps=1")
+        self.assertFalse(ask(client, branch, "Pronóstico de entradas")["rows"])
 
     def test_read(self) -> None:
         """Check replay, currency, exclusions, refunds and disabled access."""

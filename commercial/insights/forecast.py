@@ -49,6 +49,8 @@ def project(
     minimum: int,
     excluded: set[str],
     out: Row,
+    hour: int | None,
+    tool: str,
 ) -> None:
     """Read complete comparable dates only, including reconciled zero days."""
     keys = (scope["org"], scope["branch"])
@@ -65,6 +67,21 @@ def project(
         out["warnings"].append("insufficientWeeks")
         return
     evidence: list[Row] = []
+    revision = None
+    column = {
+        "forecast": "net",
+        "entryForecast": "entries",
+        "orderForecast": "soldOrders",
+    }[tool]
+    target_info: Row = dict(day=target.isoformat())
+    if hour is not None:
+        target_slot = datetime.combine(target, datetime.min.time(), zone).replace(
+            hour=hour
+        )
+        if target_slot.replace(fold=1).utcoffset() != target_slot.utcoffset():
+            out["warnings"].append("insufficientWeeks")
+            return
+        target_info["hour"] = int(target_slot.timestamp())
     for week in range(1, 13):
         day = target - timedelta(weeks=week)
         if day.isoformat() in excluded:
@@ -73,8 +90,29 @@ def project(
             int(datetime.combine(d, datetime.min.time(), zone).timestamp())
             for d in (day, day + timedelta(days=1))
         ]
+        if hour is not None:
+            if stop - start != 86400:
+                continue
+            left = start + hour * 3600
+            right = left + 3600
+            if tool == "entryForecast":
+                slots = sql(
+                    """SELECT f.ts,f.entries,a.rowid,f.ambiguous+f.incomplete+f.gaps+f.late
+                    FROM installations i JOIN flow_bucket f ON f.organization_id=i.organization_id AND f.installation_id=i.id
+                    JOIN access_revision a USING(organization_id,installation_id,access_id,version)
+                    WHERE i.organization_id=? AND i.branch_id=? AND f.ts>=? AND f.ts<?
+                    AND a.calibration=0 AND a.enabled=1 AND a.current=1 ORDER BY f.ts LIMIT 13""",
+                    (*keys, left, right),
+                ).fetchall()
+                if [s[0] for s in slots] != list(range(left, right, 300)):
+                    break
+                revision = revision or slots[0][2]
+                if any(s[2] != revision or s[3] for s in slots):
+                    break
+                evidence.append(dict(hour=left, entries=sum(s[1] for s in slots)))
+                continue
         shifts = sql(
-            """SELECT closed,declared,expected,timezone,opened FROM sales_shift
+            """SELECT closed,declared,expected,timezone,opened,id FROM sales_shift
             WHERE organization_id=? AND branch_id=? AND currency=? AND opened<? AND (closed IS NULL OR closed>=?) LIMIT 101""",
             (*keys, currency, stop, start),
         ).fetchall()
@@ -96,13 +134,52 @@ def project(
                   AND currency=? AND day=?""",
             (*keys, currency, day.isoformat()),
         ).fetchone()
-        evidence.append(dict(day=day.isoformat(), net=row[0] if row else 0))
+        daily = row[0] if row else 0
+        if hour is None:
+            evidence.append(dict(day=day.isoformat(), net=daily))
+            continue
+        if not any(s[4] <= left and s[0] >= right for s in shifts):
+            break
+        marks = ",".join("?" for _ in shifts)
+        postings = sql(
+            f"""SELECT e.ts,e.amount,o.id FROM sales_entry e INDEXED BY sales_till
+            LEFT JOIN mobile_order o ON o.sale=e.id AND o.org=e.organization_id AND o.branch=e.branch_id AND o.state='sold'
+            WHERE e.shift_id IN ({marks}) AND e.organization_id=? AND e.branch_id=? AND e.currency=?
+            AND e.day=? AND e.action IN ('purchase','refund','void') LIMIT 2001""",
+            (*(s[5] for s in shifts), *keys, currency, day.isoformat()),
+        ).fetchall()
+        if len(postings) > 2000 or sum(r[1] for r in postings) != daily:
+            break
+        value = sum(
+            (r[1] if tool == "forecast" else int(r[2] is not None))
+            for r in postings
+            if left <= r[0] < right
+        )
+        evidence.append({"hour": left, column: value})
     if len(evidence) < minimum + 2:
         out["warnings"].append("insufficientWeeks")
         return
     evidence.reverse()
-    score = evaluate([r["net"] for r in evidence], minimum)
+    score = evaluate([r[column] for r in evidence], minimum)
     if not score.pop("selected"):
         out["warnings"].append("keepBaseline")
-    out["rows"] = [dict(day=target.isoformat(), **score)]
+    if column != "net":
+        score = {
+            (
+                "count_" + k
+                if k
+                in (
+                    "estimate",
+                    "lowNet",
+                    "highNet",
+                    "lastNet",
+                    "mae",
+                    "baselineMae",
+                    "bias",
+                )
+                else k
+            ): v
+            for k, v in score.items()
+        }
+    out["rows"] = [{**target_info, **score}]
     out["evidence"] = evidence

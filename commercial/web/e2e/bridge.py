@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 
 from commercial.api import create_app
 from commercial.db import Database
-from commercial.models import Settings
+from commercial.insights.service_capacity import QueueSample
+from commercial.models import Forecast, Settings
 from commercial.mqtt import MqttSettings
 
 
@@ -42,6 +43,25 @@ def main() -> None:
                     content=request["body"],
                     headers=request["headers"],
                 )
+                if (
+                    request["path"] == "/api/v1/branches"
+                    and request["method"] == "POST"
+                    and response.status_code == 200
+                    and response.json()["name"] == "Centro"
+                ):
+                    branch = response.json()["id"]
+                    settings.forecasts[branch] = Forecast(hour=10)
+                    settings.queues[branch] = QueueSample(
+                        end=int(time.time()),
+                        stations=1,
+                        waiting=10,
+                        arrivals=[7] * 3,
+                        served=[5] * 3,
+                        abandoned=[1] * 3,
+                        capacity=60,
+                        complete=True,
+                    )
+                    settings.campaign_outcomes.append(branch)
                 if (
                     request["path"] == "/api/v1/installations"
                     and request["method"] == "POST"

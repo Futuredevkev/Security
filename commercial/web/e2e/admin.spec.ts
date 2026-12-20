@@ -1247,3 +1247,35 @@ test("staff questions: verified sales, evidence, keyboard, history and abstentio
     ),
   ).toEqual([]);
 });
+
+test("adaptive staff questions use measured queues and abstain on missing weeks", async ({
+  admin: page,
+}) => {
+  await salesSetup(page);
+  await selectTill(page);
+  await button(page, "Staff assistant").click();
+  const article = page.getByRole("article");
+  await button(page, "Net sales forecast").click();
+  await expect(article).toContainText("comparable shifts");
+  await button(page, "Simulate another register").focus();
+  await page.keyboard.press("Enter");
+  await expect(article).toContainText("Projected queue");
+  for (const name of ["Projected queue", "Projected wait (min)"]) {
+    await expect(
+      article
+        .getByRole("row")
+        .filter({ has: page.getByRole("rowheader", { name, exact: true }) })
+        .getByRole("cell"),
+    ).toHaveText(["13", "0"]);
+  }
+  await button(page, "High contrast").click();
+  await button(page, "Switch to Spanish").click();
+  await expect(article).toContainText("Fila estimada");
+  await button(page, "Pronóstico de entradas").click();
+  await expect(article).toContainText("turnos comparables");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+});

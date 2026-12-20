@@ -49,6 +49,7 @@ class Input(BaseModel):
 class Forecast(Input):
     """Branch calendar for the optional weekly comparison."""
 
+    hour: int | None = Field(default=None, ge=0, le=23)
     minimum: int = Field(default=4, ge=4, le=10)
     horizon: int = Field(default=1, ge=1, le=6)
     excluded: list[str] = Field(default_factory=list, max_length=90)

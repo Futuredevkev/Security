@@ -28,6 +28,8 @@ from .store import Row, Store
 
 Tool = Literal[
     "capacity",
+    "entryForecast",
+    "orderForecast",
     "forecast",
     "sales",
     "why",
@@ -49,6 +51,8 @@ Tool = Literal[
 REPORTS = {"sales", "why", "trial", "repeat", "flow"}
 PHRASES: dict[Tool, str] = {
     "capacity": "simular otra caja|simulate another register|puestos necesarios|required stations",
+    "entryForecast": "pronostico de entradas|entry forecast",
+    "orderForecast": "pronostico de pedidos vendidos|sold order forecast",
     "forecast": "pronostico de ventas netas|net sales forecast",
     "sales": "sales|ventas|ventas de ayer|cuanto vendimos|cuanto vendimos ayer y como se compara con el martes pasado|how much did we sell yesterday compared with last tuesday|how much did we sell|ticket promedio|average ticket|refunds|devoluciones|y ayer|and yesterday|y hoy|and today",
     "why": "por que vendimos menos|why did sales fall|why|por que",
@@ -141,6 +145,14 @@ def _access(service: Service, store: Store, session: Session, q: Question) -> Ro
             tools.append("capacity")
         if branch in service.settings.forecasts:
             tools.append("forecast")
+            if service.settings.forecasts[branch].hour is not None:
+                if (
+                    service.settings.insights
+                    and service.settings.insights.business_hour == 0
+                ):
+                    tools.append("entryForecast")
+                if rules["orders"] and role != "admin":
+                    tools.append("orderForecast")
         if service.settings.customers:
             tools.extend(["repeat", "expiry"])
             if role != "admin":
@@ -459,7 +471,7 @@ def _project(
         out.update(source="capacity", rows=sample.scenarios(now))
         if not out["rows"] or sample.capacity is None:
             out["warnings"].append("needService")
-    elif tool == "forecast":
+    elif tool in ("forecast", "entryForecast", "orderForecast"):
         config = service.settings.forecasts[branch]
         target = datetime.fromtimestamp(
             now, ZoneInfo(scope["zone"])
@@ -472,6 +484,8 @@ def _project(
             config.minimum,
             set(config.excluded),
             out,
+            config.hour,
+            tool,
         )
         if not q.evidence:
             out.pop("evidence", None)

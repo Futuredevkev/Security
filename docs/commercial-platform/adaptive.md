@@ -185,3 +185,25 @@ is 1.09 for video or contact alone versus 2.18 combined. Precision fell
 from 0.80 to 0.714 while sensitivity rose from 0.667 to 0.833. Both
 arrival orders agreed. Reject promotion under the false-positive gate.
 No dispatch or inference policy changed.
+
+## A01 hourly extension
+
+Set forecasts[branch_id].hour from 0 through 23 to switch net sales
+to the local hour and offer Entry forecast with midnight Insights or
+Sold order forecast with order permissions. One current revision and
+12 clean buckets per hour are required for entries. A reconciled shift
+must span the entire hour for economic data. Up to 100 shifts and
+2,000 postings per sampled date. The sales_till index bounds posting
+lookups by shift. A reconciliation mismatch stops the sample. Skip
+DST transition dates. The same six synthetic weeks yielded 24 crossings,
+one sold order and 100 minor units, with abstention after a gap.
+The scope is sold mobile orders only, without unsold demand.
+
+Run python -m unittest commercial.tests.test_forecast (four passes).
+The real staff ASGI bridge now configures the disposable Centro branch.
+The first E2E check incorrectly expected one occurrence of 13 across
+both wait and queue columns. Match by row header and verify 13 and 0
+in both scenarios. Six Playwright passes across desktop, tablet and
+mobile with keyboard, high contrast and locale switching. Rerun from
+commercial/web with npm run build and npm run e2e -- --workers=1
+-g "adaptive staff|staff questions:".

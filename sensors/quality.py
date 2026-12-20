@@ -50,8 +50,8 @@ def score(mode: str, *, video_first: bool = False) -> dict[str, float]:
         precision=hits / len(observed),
         sensitivity=hits / len(REFERENCE),
         false_per_hour=len(observed - REFERENCE),
-        false_per_covered_hour=len(observed - REFERENCE)*12/(12-len(OUTAGE)),
-        coverage=(12-len(OUTAGE))/12,
+        false_per_covered_hour=len(observed - REFERENCE) * 12 / (12 - len(OUTAGE)),
+        coverage=(12 - len(OUTAGE)) / 12,
         misses=len(REFERENCE - observed),
         missing_seconds=300 * len(OUTAGE),
     )
