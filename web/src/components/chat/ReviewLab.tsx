@@ -71,6 +71,15 @@ type Snapshot = {
   active: string | null;
   history: { ts: number; action: string; revision: number | null }[];
   cases: { id: string; created: number; state: string }[];
+  trials?: {
+    label: string;
+    model: string;
+    baseline: number;
+    retained: number;
+    lost: number;
+    rejected: number;
+    positives: number;
+  }[];
   reviews: Review[];
   models: Candidate[];
 };
@@ -225,6 +234,16 @@ export default function ReviewLab({
         </div>
         {state && (
           <>
+            {state.trials?.map((trial) => (
+              <div key={JSON.stringify([trial.model, trial.label])}>
+                <p>{t("lab.trial", { ...trial })}</p>
+                <p>
+                  {label(
+                    trial.lost || !trial.rejected ? "keepGate" : "studyGate",
+                  )}
+                </p>
+              </div>
+            ))}
             {state.habit && (
               <fieldset className="space-y-2">
                 <legend className="font-semibold">{label("habit")}</legend>

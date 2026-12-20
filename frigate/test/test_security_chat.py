@@ -415,6 +415,72 @@ class SecurityChat(unittest.TestCase):
         run("purge", 5)
         self.assertFalse(self.lab.svc.review_references)
 
+    def test_trial(self):
+        """Replay a fixed gate, then remove doubtful reviews and foreign events."""
+        import json
+
+        from frigate.api import security_alerts
+
+        self.app.include_router(security_alerts.router)
+        policy = self.lab.root / "trial.json"
+        policy.write_text(json.dumps(dict(generation="trial", views={"front": "gate"})))
+        os.environ["FRIGATE_REVIEW_POLICY"] = str(policy)
+        self.db.execute_sql("ALTER TABLE event ADD COLUMN model_hash TEXT")
+        self.db.execute_sql("ALTER TABLE event ADD COLUMN data TEXT")
+        repo = self.lab.svc.repo
+        command = dict(camera="front", session=self.ask("")["revision"], revision=0)
+
+        def run(action, **kwargs):
+            response = self.client.post(
+                "/security-alerts/learning", json=dict(command, action=action, **kwargs)
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            command["revision"] = response.json()["revision"]
+            return response.json()["trials"]
+
+        keys = []
+        for index, score in enumerate([0.8, 0.79, 0.7, 0.95, 0.85, 0.1, 0.2]):
+            event = f"sample-{index}"
+            key = repo.detect("front", "gate", "intrusion", "high", event)
+            keys.append(key)
+            repo.transition(key, "notified")
+            repo.transition(key, "confirmed_threat", "admin/alex")
+            repo.transition(key, "resolved", "admin/alex")
+            self.db.execute_sql(
+                "INSERT INTO event VALUES(?,?,?,?,?,0,?,?)",
+                [
+                    event,
+                    "other" if index == 5 else "front",
+                    "car",
+                    self.lab.now,
+                    '["gate"]',
+                    "changed" if index == 6 else "hash",
+                    json.dumps({"top_score": score}),
+                ],
+            )
+            run(
+                "review",
+                sequence=key,
+                decision="false_positive" if index == 2 else "correct",
+                reason="manual observation",
+            )
+        self.assertEqual(
+            run("read"),
+            [
+                dict(
+                    label="car",
+                    model="hash",
+                    baseline=5,
+                    retained=3,
+                    lost=1,
+                    rejected=1,
+                    positives=4,
+                )
+            ],
+        )
+        run("review", sequence=keys[1], decision="uncertain", reason="occluded")
+        self.assertEqual(run("read"), [])
+
     def test_review_operations(self):
         """Exercise the real review route independently of read-only chat tools."""
         import json

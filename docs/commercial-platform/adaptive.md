@@ -581,3 +581,18 @@ Trailing absence may include segments awaiting finalization.
 Reversed timestamps or truncation invalidate the aggregate. All 66
 focused tests, mypy on the changed API, Ruff, ESLint on the changed
 component and extraction of 2669 translation keys passed.
+
+### B score replay
+
+Read the review laboratory again after a correction to replay an 80%
+peak score threshold on explicitly reviewed, resolved dry-run intrusions.
+The query uses at most 256 reviews. It matches camera and zone, excludes
+duplicate event IDs and separates labels and model hashes. The report
+shows up to eight groups with five or more scores and both decisions.
+It cannot recover events that never triggered an incident. It measures
+selection on reviewed alerts, with no estimate of field sensitivity.
+The fixture retained three of five, rejecting one false positive and
+losing one correct alert. Keep the existing settings. A doubtful
+correction removed the result. No command applies this gate.
+The 67-test Linux suite, focused type and style checks, extraction
+and production E2E build passed with the existing large chunk warning.

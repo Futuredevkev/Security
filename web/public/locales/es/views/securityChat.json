@@ -191,6 +191,9 @@
   "matrixNote": "Última hora de grabaciones principales finalizadas por cámara. Las zonas de una cámara comparten grabación. Verificá máscaras, visión útil y detección en el local. La señal o un contacto no prueban grabación.",
   "lab": {
     "title": "Revisión y laboratorio de modelos",
+    "trial": "Simulación de intrusiones para {{label}}, modelo {{model}}. Con un puntaje máximo de al menos 80%, quedarían {{retained}} de {{baseline}} avisos revisados. Falsos positivos excluidos: {{rejected}}. Aciertos perdidos: {{lost}} de {{positives}}.",
+    "keepGate": "Mantené la configuración actual. Se perdieron aciertos o no se redujeron los falsos positivos.",
+    "studyGate": "Evaluá este umbral con datos independientes. La muestra revisada puede tener sesgos. No se modificó la configuración.",
     "scope": "Solo simulación. Las revisiones no cambian alarmas. Solo los ejemplos sintéticos contienen datos visuales. Se necesitan 18 ejemplos con los tres estados en cada período.",
     "confirm": "¿Confirmás {{action}} para {{camera}} {{version}}?",
     "denied": "Cambió el acceso. Volvé a iniciar sesión.",

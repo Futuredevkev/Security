@@ -13,8 +13,10 @@ from typing import Literal
 import cv2
 import numpy as np
 from fastapi import HTTPException, Request
+from peewee import DatabaseError
 from pydantic import BaseModel, ConfigDict, Field
 
+from frigate.models import Event
 from frigate.security_alerts.config import Name
 from frigate.security_alerts.coverage import ImageCheck, View, placement
 from frigate.security_alerts.habits import WeeklyReference
@@ -152,6 +154,89 @@ def _review(lab: StateLab, body: ReviewCommand, days: int) -> None:
         model=state["active"] or "",
         retained=prior.get("x") if prior else None,
     )
+
+
+def _trial(
+    svc: SecurityService, camera: str, zone: str, reviews: Record
+) -> list[Record]:
+    """Replay one fixed score gate over resolved, explicitly reviewed dry runs."""
+    selected = {
+        key: item
+        for key, item in reviews.items()
+        if item["origin"] == "incident"
+        and item["decision"] in ("correct", "false_positive")
+        and item["rule"] == "intrusion"
+    }
+    if not selected:
+        return []
+    # Only review IDs from the 256-entry quota enter the parameter list.
+    slots = ",".join("?" for _ in selected)
+    cases = svc.repo.rows(
+        f"""SELECT id,created,json_extract(data,'$.event') AS event FROM incidents
+        WHERE id IN ({slots}) AND state='resolved'
+        AND json_extract(data,'$.camera')=? AND json_extract(data,'$.zone')=?
+        AND json_extract(data,'$.category')='intrusion'
+        AND json_extract(data,'$.dry_run')=1""",
+        *selected,
+        camera,
+        zone,
+    )
+    decisions: dict[str, str | None] = {}
+    for case in cases:
+        item = selected[case["id"]]
+        event = case["event"]
+        if event and int(case["created"]) == item["stamp"]:
+            decisions[event] = item["decision"] if event not in decisions else None
+    if not decisions:
+        return []
+    groups: dict[tuple[str, str], Record] = {}
+    try:
+        events = list(
+            Event.select(
+                Event.id, Event.label, Event.model_hash, Event.zones, Event.data
+            )
+            .where(Event.camera == camera, Event.id.in_(list(decisions)))
+            .limit(256)
+        )
+    except (DatabaseError, ValueError):
+        return []
+    for event in events:
+        if (
+            not decisions[event.id]
+            or not event.model_hash
+            or not isinstance(event.zones, list)
+            or zone not in event.zones
+        ):
+            continue
+        score = event.data.get("top_score") if isinstance(event.data, dict) else None
+        if type(score) not in (float, int) or not 0 <= score <= 1:
+            continue
+        group = groups.setdefault(
+            (event.label, event.model_hash),
+            dict(
+                label=event.label,
+                model=event.model_hash,
+                baseline=0,
+                retained=0,
+                lost=0,
+                rejected=0,
+                positives=0,
+            ),
+        )
+        group["baseline"] += 1
+        positive = decisions[event.id] == "correct"
+        group["positives"] += int(positive)
+        if score >= 0.8:
+            group["retained"] += 1
+        elif positive:
+            group["lost"] += 1
+        else:
+            group["rejected"] += 1
+    return [
+        g
+        for _, g in sorted(groups.items())
+        if g["baseline"] >= 5 and 0 < g["positives"] < g["baseline"]
+    ][:8]
 
 
 def _projection(camera: object, settings: ReviewPolicy, name: str) -> Record:
@@ -458,8 +543,14 @@ def _operate(
                WHERE json_extract(detail,'$.view')=? LIMIT 12""",
             lab.key,
         )
+        trials = (
+            _trial(svc, body.camera, settings.views[body.camera], state["reviews"])
+            if action == "read" and not state.get("paused")
+            else []
+        )
         check()
         return dict(
+            trials=trials,
             history=history,
             camera=body.camera,
             view=settings.views[body.camera],
