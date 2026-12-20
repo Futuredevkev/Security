@@ -993,7 +993,7 @@ def _area_status(
 def _review_summary(
     request: Request, result: Row, check: Callable[[], None]
 ) -> dict[tuple[str, str], Row]:
-    from frigate.api.learning import _projection
+    from frigate.api.learning import _projection, current_reference
     from frigate.security_alerts.review_policy import policy
 
     settings = policy()
@@ -1022,14 +1022,8 @@ def _review_summary(
         if name not in settings.samples:
             continue
         key = f"learning/1/{name}/{settings.views[name]}"
-        ref = svc.review_references.get(key)
-        now = svc.clock()
-        if (
-            not ref
-            or ref["policy"] != settings
-            or ref["expires"] <= now
-            or not 0 <= now - ref["at"] < 120
-        ):
+        ref = current_reference(request, svc, settings, name, key)
+        if not ref:
             continue
         image = svc.repo.load(key, {}).get("image")
         if image and image["at"] == ref["at"]:

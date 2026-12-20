@@ -391,6 +391,11 @@ class SecurityChat(unittest.TestCase):
         processor.get_current_frame.return_value = frame
         self.assertTrue(run("inspect", 2)["image"]["frozen"])
         self.assertFalse(run("calibrate", 3)["image"]["frozen"])
+        mask[50, 50] = 0
+        self.assertFalse(self.ask("Image health")["rows"])
+        self.assertIsNone(run("read", 4)["image"])
+        mask[50, 50] = 255
+        self.assertIsNone(run("read", 4)["image"])
         now = int(self.lab.now)
         config = json.loads(settings.read_text())
         config.update(

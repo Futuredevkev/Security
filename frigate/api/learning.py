@@ -279,6 +279,51 @@ def _projection(camera: object, settings: ReviewPolicy, name: str) -> Record:
     )
 
 
+def _geometry(request: Request, settings: ReviewPolicy, name: str) -> str | None:
+    """Invalidate a reference when the sample or a privacy exclusion changes."""
+    camera = request.app.frigate_config.cameras.get(name)
+    if not camera or name not in settings.samples:
+        return None
+    zone = camera.zones.get(settings.samples[name])
+    if not zone or not zone.enabled:
+        return None
+    mask = camera.motion.rasterized_mask
+    if mask is None or mask.size > 16000000 or not mask.flags.c_contiguous:
+        return None
+    digest = hashlib.sha256(str(mask.shape).encode())
+    digest.update(mask)
+    private = settings.plans[name].private if name in settings.plans else []
+    for key in [settings.samples[name], *private]:
+        item = camera.zones.get(key)
+        if item is None or len(item.contour) < 3:
+            return None
+        digest.update(str(item.contour.shape).encode())
+        digest.update(item.contour.tobytes())
+    return digest.hexdigest()
+
+
+def current_reference(
+    request: Request, svc: SecurityService, settings: ReviewPolicy, name: str, key: str
+) -> Record | None:
+    """Share freshness and geometry checks across training and read-only reports."""
+    ref = svc.review_references.get(key)
+    now = svc.clock()
+    if (
+        not ref
+        or ref["policy"] != settings
+        or ref["expires"] <= now
+        or not 0 <= now - ref["at"] < 120
+    ):
+        return None
+    if not ref.get("geometry") or ref["geometry"] != _geometry(request, settings, name):
+        # Invalidate this reference even if the old mask is restored later.
+        # Avoid deleting a concurrent replacement calibration.
+        ref["expires"] = 0
+        ref["guard"].frozen = True
+        return None
+    return ref
+
+
 def _inspect(
     request: Request,
     svc: SecurityService,
@@ -286,6 +331,15 @@ def _inspect(
     body: ReviewCommand,
     settings: ReviewPolicy,
 ) -> None:
+    geometry = _geometry(request, settings, body.camera)
+    if body.action == "inspect":
+        prior = svc.review_references.get(lab.key)
+        if prior and prior.get("geometry") != geometry:
+            prior["expires"] = 0
+            prior["guard"].frozen = True
+            raise ValueError("Calibrate changed geometry")
+    if not geometry:
+        raise ValueError("Invalid sample configuration")
     camera = request.app.frigate_config.cameras[body.camera]
     zone = camera.zones[settings.samples[body.camera]]
     if not zone.enabled:
@@ -324,9 +378,14 @@ def _inspect(
         guard = ImageCheck(view, frame)
         if guard.inspect(view, frame, stamp) != "stable":
             raise ValueError("Insufficient texture")
-        ref = dict(guard=guard, expires=now + 3600)
+        ref = dict(guard=guard, expires=now + 3600, geometry=geometry)
         status = "stable"
-    elif not ref or ref["expires"] <= now or ref.get("policy") != settings:
+    elif (
+        not ref
+        or ref["expires"] <= now
+        or ref.get("policy") != settings
+        or ref.get("geometry") != geometry
+    ):
         raise ValueError("Calibrate first")
     else:
         guard = ref["guard"]
@@ -503,14 +562,8 @@ def _operate(
 
     def health() -> Health:
         if body.camera in settings.samples:
-            ref = svc.review_references.get(lab.key)
-            if (
-                not ref
-                or ref["expires"] <= svc.clock()
-                or ref["policy"] != settings
-                or not 0 <= svc.clock() - ref["at"] < 120
-                or ref["guard"].frozen
-            ):
+            ref = current_reference(request, svc, settings, body.camera, lab.key)
+            if not ref or ref["guard"].frozen:
                 return Health(False, False, False, False, False)
         return _health(svc)
 
@@ -613,7 +666,9 @@ def _operate(
             samples=body.camera in settings.samples,
             plans=body.camera in settings.plans,
             habit=habit,
-            image=state.get("image"),
+            image=state.get("image")
+            if current_reference(request, svc, settings, body.camera, lab.key)
+            else None,
             projection=projection,
             bytes=len(json.dumps(state)),
             limit=settings.kib * 1024,

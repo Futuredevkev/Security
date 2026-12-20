@@ -33,6 +33,28 @@ class TestCoverage(TestCase):
         self.assertEqual(guard.inspect(view, image, 9), "stable")
         self.assertTrue(guard.frozen)
 
+    def test_weather_and_maintenance(self) -> None:
+        """Keep light rain distinct from a changed position or an IR transition."""
+        rng = np.random.default_rng(151)
+        image = rng.integers(30, 210, (128, 128), dtype=np.uint8)
+        view = View("gate", "fixed", "day", 1)
+        guard = ImageCheck(view, image)
+        for stamp in range(1, 21):
+            wet = image.copy()
+            for x, y in rng.integers(0, 120, (30, 2)):
+                cv2.line(wet, (int(x), int(y)), (int(x) + 2, int(y) + 7), 215)
+            self.assertEqual(guard.inspect(view, wet, stamp), "stable")
+        self.assertFalse(guard.frozen)
+        for changed in (
+            View("gate", "fixed", "infrared", 1),
+            View("gate", "pan", "day", 1),
+        ):
+            self.assertEqual(guard.inspect(changed, image, 21), "uncalibrated")
+        self.assertEqual(
+            guard.inspect(view, image, 22, maintenance=True), "uncalibrated"
+        )
+        self.assertTrue(guard.frozen)
+
     def test_frame_budget(self) -> None:
         """Replay stationary texture, highlights and simulated partial obstruction."""
         from time import perf_counter

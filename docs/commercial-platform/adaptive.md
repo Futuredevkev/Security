@@ -710,3 +710,17 @@ python -m commercial.deployment.package from 6c218565a passed
 python -m zipfile -t. SHA-256 was
 3afdd36812caa636f8f3e86f18aecdd4abbddd352348254762794a1972ed620c.
 The archive is a disposable verification artifact.
+
+### A03 calibration invalidation
+
+The training health check, image report and review form now validate
+the current mask and all included and excluded contours against the
+in-memory reference. An observed change invalidates that reference
+even after restoring the previous mask. Recalibrate explicitly.
+No new frame storage is required. The test suite includes 20 light
+rain samples with zero false alerts, maintenance, an infrared switch
+and a changed position. The latter three require verification.
+The final focused Linux run with test_local_detector passed 73 tests
+and measured 3792 bytes and 0.031/0.137/0.204 ms for CPU marker
+inference. The generated API authorization specification passed
+the read-only check. No public route changed in this follow-up.
