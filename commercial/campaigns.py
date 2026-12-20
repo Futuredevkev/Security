@@ -2,6 +2,8 @@
 
 import json
 import time
+from fractions import Fraction
+from statistics import median
 from typing import Literal
 from uuid import uuid4
 
@@ -10,7 +12,7 @@ from pydantic import Field
 from .campaign_rules import Rules, allocate, scores
 from .loyalty import Loyalty
 from .loyalty_rules import Program
-from .models import Identifier, Input
+from .models import CampaignComparison, Identifier, Input
 from .order_rules import policy, require
 from .service import Service, Session
 from .store import Row
@@ -196,7 +198,48 @@ def _overlap(
     return False
 
 
-def budget(engine: Loyalty, cid: str, *, outcomes: bool = False) -> Row:
+def _compare(study: CampaignComparison, result: Row) -> Row:
+    """Estimate a matched difference with the historical range as a sensitivity check."""
+    scale = Fraction(study.eligible, study.control_eligible)
+    offsets = [
+        a - b * scale
+        for a, b in zip(study.prior_net, study.prior_control_net, strict=True)
+    ]
+    gap = result["net"] - study.control_net * scale
+    delta = gap - median(offsets)
+    metrics: Row = dict(
+        eligibleCount=study.eligible,
+        exposureCount=study.exposed,
+        controlCount=study.control_eligible,
+        controlBuyers=study.control_buyers,
+        controlNet=study.control_net,
+        matchedPeriods=len(offsets),
+        netDifference=round(delta),
+        differenceLow=round(gap - max(offsets)),
+        differenceHigh=round(gap - min(offsets)),
+    )
+    if (
+        study.contribution_bps is not None
+        and study.reward_cost is not None
+        and study.other_cost is not None
+    ):
+        cost = study.reward_cost + study.other_cost
+        margin = delta * study.contribution_bps / 10000 - cost
+        metrics.update(
+            rewardCost=study.reward_cost, studyCost=cost, marginDifference=round(margin)
+        )
+        if cost:
+            metrics["returnPct"] = round(100 * margin / cost)
+    return metrics
+
+
+def budget(
+    engine: Loyalty,
+    cid: str,
+    *,
+    outcomes: bool = False,
+    study: CampaignComparison | None = None,
+) -> Row:
     """Read the same allocation without creating a campaign review event."""
     row = engine.conn.execute(
         "SELECT * FROM campaign WHERE org=? AND branch=? AND id=?", (*engine.scope, cid)
@@ -252,9 +295,34 @@ def budget(engine: Loyalty, cid: str, *, outcomes: bool = False) -> Row:
         redeemed = sum(item[2] for item in by_slot)
         overlap = _overlap(engine, cid, first, stop, ledger)
         redemption_budget = sum(r.prizes[slot].cost * n for slot, _, n in by_slot)
+        comparison: Row = {}
+        warnings = ["campaignOverlap"] if overlap else []
+        provisional = row["state"] != "closed" or values != plan["scores"]
+        if study and (study.organization, study.branch) == engine.scope and not overlap:
+            if (
+                not provisional
+                and study.matched
+                and row["effective"]
+                and row["closed"]
+                and row["closed"] <= study.cutoff <= engine.now
+                and study.first == max(first, row["effective"])
+                and study.stop == stop
+                and study.currency == engine.currency
+                and study.version == row["version"]
+                and study.tickets == observed["tickets"]
+                and study.buyers == len(values)
+                and study.net == observed["net"]
+                and study.redeemed == redeemed
+                and r.metric == "spend"
+                and r.audience == "all"
+            ):
+                comparison = _compare(study, observed)
+                warnings.append("pairedComparison")
+            else:
+                warnings.append("comparisonUnavailable")
         return dict(
-            provisional=row["state"] != "closed" or values != plan["scores"],
-            warnings=["campaignOverlap"] if overlap else [],
+            provisional=provisional,
+            warnings=warnings,
             rows=[
                 dict(
                     version=row["version"],
@@ -268,6 +336,7 @@ def budget(engine: Loyalty, cid: str, *, outcomes: bool = False) -> Row:
                     redeemed=redeemed,
                     allocated=r.budget - plan["remaining"],
                     **({} if overlap else observed),
+                    **comparison,
                 )
             ],
         )

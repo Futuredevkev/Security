@@ -46,6 +46,51 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
 
+class CampaignComparison(Input):
+    """Reviewed totals for a matched, concurrent and independently selected group."""
+
+    organization: Identifier
+    branch: Identifier
+    version: int = Field(ge=1, le=10**9)
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    first: int = Field(gt=0, lt=2**40)
+    stop: int = Field(gt=0, lt=2**40)
+    cutoff: int = Field(gt=0, lt=2**40)
+    eligible: int = Field(ge=5, le=10**7)
+    exposed: int = Field(ge=5, le=10**7)
+    buyers: int = Field(ge=5, le=10**7)
+    tickets: int = Field(ge=5, le=10**9)
+    net: int = Field(ge=0, le=10**12)
+    redeemed: int = Field(ge=0, le=10**7)
+    control_eligible: int = Field(ge=5, le=10**7)
+    control_buyers: int = Field(ge=5, le=10**7)
+    control_net: int = Field(ge=0, le=10**12)
+    # Same weekday mix, equal duration, oldest first. Denominators stay fixed.
+    prior_net: list[int] = Field(min_length=4, max_length=12)
+    prior_control_net: list[int] = Field(min_length=4, max_length=12)
+    contribution_bps: int | None = Field(default=None, ge=0, le=10000)
+    reward_cost: int | None = Field(default=None, ge=0, le=10**12)
+    other_cost: int | None = Field(default=None, ge=0, le=10**12)
+    matched: bool = False
+
+    @model_validator(mode="after")
+    def validate_totals(self) -> "CampaignComparison":
+        """Reject inconsistent denominators, extrapolation and calendar windows."""
+        if (
+            not self.first < self.stop <= self.cutoff
+            or self.exposed > self.eligible
+            or self.buyers > min(self.eligible, self.tickets)
+            or self.control_buyers > self.control_eligible
+            or not self.eligible <= 2 * self.control_eligible <= 4 * self.eligible
+            or len(self.prior_net) != len(self.prior_control_net)
+            or any(
+                not 0 <= n <= 10**12 for n in self.prior_net + self.prior_control_net
+            )
+        ):
+            raise ValueError("Invalid comparison")
+        return self
+
+
 class Forecast(Input):
     """Branch calendar for the optional weekly comparison."""
 
@@ -79,6 +124,9 @@ class Settings(Input):
     min_free_mb: int = Field(default=256, ge=1, le=1048576)
     customers: bool = False
     sales: bool = False
+    campaign_comparisons: dict[Identifier, CampaignComparison] = Field(
+        default_factory=dict, max_length=128
+    )
     campaign_outcomes: list[Identifier] = Field(default_factory=list, max_length=128)
     queues: dict[Identifier, QueueSample] = Field(default_factory=dict, max_length=128)
     forecasts: dict[Identifier, Forecast] = Field(default_factory=dict, max_length=128)

@@ -669,9 +669,102 @@ class Projections(TestCase):
         self.assertIsNone(outcome["redemptionPct"])
         self.assertEqual(outcome["redemptionBudget"], 0)
         other = campaigns.launch(lab, manual=True)
+        from commercial.campaign_rules import Rules
+        from commercial.models import CampaignComparison
+
+        stop = Rules.model_validate(campaigns.edition()).window("America/Montevideo")[1]
+        with patch("commercial.campaigns.time") as clock:
+            clock.time.return_value = stop + 1
+            campaigns.command(lab, "close", id=cid, version=3)
+        with lab.db.transaction() as db:
+            first, version = db.execute(
+                "SELECT effective,version FROM campaign WHERE id=?", (cid,)
+            ).fetchone()
+        study = CampaignComparison(
+            organization=lab.org,
+            branch=lab.branch_id,
+            version=version,
+            currency="UYU",
+            first=first,
+            stop=stop,
+            cutoff=stop + 2,
+            eligible=10,
+            exposed=7,
+            buyers=5,
+            tickets=5,
+            net=300010,
+            redeemed=0,
+            control_eligible=10,
+            control_buyers=5,
+            control_net=250000,
+            prior_net=[220000, 210000, 210000, 200000],
+            prior_control_net=[200000] * 4,
+            contribution_bps=5000,
+            reward_cost=0,
+            other_cost=5000,
+            matched=True,
+        )
+
+        def compare(**changes: Any) -> Row:
+            client = lab.login(
+                settings=lab.config.model_copy(
+                    update={
+                        "campaign_outcomes": [lab.branch_id],
+                        "campaign_comparisons": {cid: study.model_copy(update=changes)},
+                    }
+                )
+            )
+            with patch("commercial.staff_chat.time") as clock:
+                clock.time.return_value = stop + 3
+                clock.monotonic.side_effect = time.monotonic
+                return ask(client, lab.branch_id, "Campaign outcomes", subject=cid)
+
+        matched = compare()
+        self.assertIn("pairedComparison", matched["warnings"])
+        metrics = matched["rows"][0]
+        self.assertEqual(
+            (
+                metrics["netDifference"],
+                metrics["differenceLow"],
+                metrics["differenceHigh"],
+            ),
+            (40010, 30010, 50010),
+        )
+        self.assertEqual(
+            (metrics["marginDifference"], metrics["returnPct"]), (15005, 300)
+        )
+        self.assertNotIn("returnPct", compare(other_cost=0)["rows"][0])
+        self.assertNotIn("marginDifference", compare(reward_cost=None)["rows"][0])
+        for changes in (
+            dict(net=300009),
+            dict(version=1),
+            dict(matched=False),
+            dict(cutoff=stop + 4),
+            dict(branch=south),
+        ):
+            self.assertNotIn("netDifference", compare(**changes)["rows"][0])
+        analyst = lab.login(
+            settings=lab.config.model_copy(
+                update={"campaign_outcomes": [lab.branch_id, south]}
+            )
+        )
         # Approval after all purchases leaves no shared ledger rows.
         clean = ask(analyst, lab.branch_id, "Campaign outcomes", subject=cid)
         self.assertEqual(clean["rows"][0]["net"], 300010)
+        with lab.db.transaction(write=True) as conn:
+            conn.execute(
+                "UPDATE sales_entry SET refunded=10 WHERE organization_id=? AND branch_id=? AND amount=60000 AND action='purchase'",
+                (lab.org, lab.branch_id),
+            )
+        adjusted = compare()
+        self.assertEqual(adjusted["rows"][0]["net"], 300000)
+        self.assertTrue(adjusted["provisional"])
+        self.assertNotIn("netDifference", adjusted["rows"][0])
+        analyst = lab.login(
+            settings=lab.config.model_copy(
+                update={"campaign_outcomes": [lab.branch_id, south]}
+            )
+        )
         with lab.db.transaction(write=True) as conn:
             conn.execute(
                 "UPDATE campaign SET effective=(SELECT effective FROM campaign WHERE id=?) WHERE id=?",

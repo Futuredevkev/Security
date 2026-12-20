@@ -613,7 +613,12 @@ def _project(
             source="campaigns",
             currency=engine.currency,
             zone=engine.zone,
-            **campaigns.budget(engine, q.subject, outcomes=tool == "outcomes"),
+            **campaigns.budget(
+                engine,
+                q.subject,
+                outcomes=tool == "outcomes",
+                study=service.settings.campaign_comparisons.get(q.subject),
+            ),
         )
         if engine.held or campaigns._limits(engine)["blocked"]:
             out["warnings"].append("restricted")
