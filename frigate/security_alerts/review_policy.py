@@ -101,7 +101,7 @@ def maintain(repo: IncidentRepository, config: ReviewPolicy) -> None:
                 generation=config.generation,
             )
         for row in repo.rows(
-            "SELECT key FROM settings WHERE key GLOB 'learning/1/*' LIMIT 33"
+            "SELECT key,length(value) AS bytes FROM settings WHERE key GLOB 'learning/1/*' LIMIT 33"
         ):
             key = row["key"]
             if key not in allowed:
@@ -112,13 +112,25 @@ def maintain(repo: IncidentRepository, config: ReviewPolicy) -> None:
             expired = {
                 k
                 for k, r in state["reviews"].items()
-                if r["stamp"] < cutoff
+                if r["stamp"] <= cutoff
                 or r["stamp"] > repo.clock()
                 or (
                     not config.synthetic and r.get("origin", "synthetic") == "synthetic"
                 )
             }
-            if not expired and not changed:
+            # Reducing a quota cannot authorize deleting unexpired evidence.
+            oversized = row["bytes"] > config.kib * 1024
+            quarantine = changed or (
+                oversized
+                and (
+                    not state.get("paused")
+                    or any(
+                        model["status"] in ("approved", "active", "retired")
+                        for model in state["models"].values()
+                    )
+                )
+            )
+            if not expired and not quarantine:
                 continue
             for k in expired:
                 del state["reviews"][k]
@@ -128,10 +140,10 @@ def maintain(repo: IncidentRepository, config: ReviewPolicy) -> None:
                     for pointer in ("active", "previous"):
                         if state[pointer] == version:
                             state[pointer] = None
-                elif changed and item["status"] in ("approved", "active", "retired"):
+                elif quarantine and item["status"] in ("approved", "active", "retired"):
                     item["status"] = "shadow"
                     item["parent"] = None
-            if changed:
+            if quarantine:
                 state.update(active=None, previous=None, paused=True)
             state["revision"] += 1
             repo.save(key, state)
@@ -141,6 +153,7 @@ def maintain(repo: IncidentRepository, config: ReviewPolicy) -> None:
                 view=key,
                 expired=len(expired),
                 recovered=changed,
+                oversized=oversized,
             )
         if changed:
             repo.save("review_generation", config.generation)

@@ -103,6 +103,46 @@ class TestStateLab(TestCase):
         self.assertEqual(self.lab.predict(crop(190)), "unknown")
         self.assertFalse(self.lab.repo.rows("SELECT * FROM jobs"))
 
+    def test_quota_reduction(self) -> None:
+        """Pause an oversized restored view until authorized purge or expiration."""
+        from frigate.security_alerts.review_policy import ReviewPolicy, maintain
+
+        repo = self.lab.repo
+        repo.clock = lambda: 4000
+        policy = ReviewPolicy(
+            generation="lab", views={"gate": "day"}, synthetic=True, days=1
+        )
+        maintain(repo, policy)
+        for base in (1000, 2000, 3000):
+            self.batch(base)
+        version = self.lab.train(1500, 2500)
+        self.lab.change(version, "approve")
+        self.lab.change(version, "activate")
+        state = self.lab.snapshot()
+        for index in range(230):
+            state["reviews"][f"fixture_{index}"] = dict(
+                state["reviews"]["1000"], model="m" * 64, rule="r" * 64
+            )
+        repo.save(self.lab.key, state)
+        reduced = policy.model_copy(update={"kib": 64})
+        self.lab.quota = 64 * 1024
+        maintain(repo, reduced)
+        paused = self.lab.snapshot()
+        self.assertTrue(paused["paused"])
+        self.assertIsNone(paused["active"])
+        self.assertEqual(paused["models"][version]["status"], "shadow")
+        self.assertEqual(len(paused["reviews"]), 248)
+        maintain(repo, reduced)
+        self.assertEqual(paused, self.lab.snapshot())
+        with self.assertRaises(OverflowError):
+            self.lab.control("resume")
+        repo.clock = lambda: 1000 + 86400
+        maintain(repo, reduced)
+        self.assertEqual(len(self.lab.snapshot()["reviews"]), 17)
+        self.assertFalse(self.lab.snapshot()["models"])
+        self.lab.control("purge")
+        self.assertFalse(self.lab.snapshot()["reviews"])
+
     def test_backup_quarantine(self) -> None:
         """A consistent backup restores as shadow on a different generation."""
         import sqlite3

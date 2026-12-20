@@ -194,6 +194,7 @@
     "trial": "Intrusion replay for {{label}}, model {{model}}. At a minimum peak score of 80%, {{retained}} of {{baseline}} reviewed alerts remain. Removed false positives: {{rejected}}. Missed correct alerts: {{lost}} of {{positives}}.",
     "keepGate": "Keep the current settings. The trial lost correct alerts or removed no false positives.",
     "studyGate": "Evaluate this threshold on independent data. The reviewed sample may be biased. No settings changed.",
+    "quotaHold": "Over quota. Review data is paused until it expires, an administrator increases the quota or you confirm a purge. Check the remaining examples before resuming.",
     "scope": "Dry run only. Reviews do not change alarms. Only synthetic examples contain visual features. Training requires 18 examples with all three states represented in each time split.",
     "confirm": "Confirm {{action}} for {{camera}} {{version}}?",
     "denied": "Access changed. Reopen the session.",

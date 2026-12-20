@@ -194,6 +194,7 @@
     "trial": "Simulación de intrusiones para {{label}}, modelo {{model}}. Con un puntaje máximo de al menos 80%, quedarían {{retained}} de {{baseline}} avisos revisados. Falsos positivos excluidos: {{rejected}}. Aciertos perdidos: {{lost}} de {{positives}}.",
     "keepGate": "Mantené la configuración actual. Se perdieron aciertos o no se redujeron los falsos positivos.",
     "studyGate": "Evaluá este umbral con datos independientes. La muestra revisada puede tener sesgos. No se modificó la configuración.",
+    "quotaHold": "Se superó la cuota. La revisión queda en pausa hasta el vencimiento de datos, un aumento de cuota o la purga confirmada. Verificá los ejemplos restantes antes de reanudar.",
     "scope": "Solo simulación. Las revisiones no cambian alarmas. Solo los ejemplos sintéticos contienen datos visuales. Se necesitan 18 ejemplos con los tres estados en cada período.",
     "confirm": "¿Confirmás {{action}} para {{camera}} {{version}}?",
     "denied": "Cambió el acceso. Volvé a iniciar sesión.",

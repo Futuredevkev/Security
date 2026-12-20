@@ -340,6 +340,9 @@ export default function ReviewLab({
                 )}
               </div>
             )}
+            {state.bytes > state.limit && (
+              <p role="alert">{label("quotaHold")}</p>
+            )}
             <p>
               {t("lab.usage", {
                 bytes: state.bytes,

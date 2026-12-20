@@ -596,3 +596,17 @@ losing one correct alert. Keep the existing settings. A doubtful
 correction removed the result. No command applies this gate.
 The 67-test Linux suite, focused type and style checks, extraction
 and production E2E build passed with the existing large chunk warning.
+
+### D smaller quotas after restore
+
+Maintenance now quarantines oversized views on the next review read
+or cleanup pass. It preserves unexpired examples, resets active and
+previous pointers, and sends approved models back to shadow. A larger
+quota or expiry permits explicit resumption. Purge remains available.
+The byte limit covers the serialized view, excluding the shared audit
+log and SQLite overhead. The shrink test retained 248 reviews, denied
+resumption, removed dependent versions exactly at the retention
+boundary and allowed a purge. Linux reran 68 tests successfully.
+The latest bounded segment measurements were 4.12/6.22/14.48 ms
+at 10/1000/5001 segments. Security questions took 4.44/6.57/9.75 ms
+at p50/p95/p99. The updated web production build passed.
