@@ -6,7 +6,7 @@ Parent 087b8671e356650924a895e11892dad20c4a80ef includes the sensor console.
 No change to the security question -> authorized tools -> response or classifier
 example -> evaluation -> rollback paths. No new model, process or dependency.
 
-| Requirement | Existing authority and extension | Evidence to collect | Rollback |
+| Requirement | Existing authority and extension | Local checks | Rollback |
 | --- | --- | --- | --- |
 | Branch seller | Staff session and CSRF, restrict a branch account before dispatch | denied overview and foreign branch | deactivate account |
 | Independent switches | Owner, immutable organization > business > branch > register restrictions | denial and stale prices | publish off |
@@ -19,3 +19,202 @@ Seller edits return to draft and revoke codes. Unsold orders expire after a day.
 Transfer releases the lease to the branch queue. A five minute abandoned lease
 can be reclaimed. Version conflicts require refresh. Restore invalidates open
 orders and freezes sales pending independent reconciliation.
+
+### Installation and authority
+
+Use the released tree of this branch as a unit. Only the final revision of
+011 is intended for installation. Never migrate from an intermediate
+development commit. Follow [foundation](foundation.md) and [sales](sales.md)
+for backup, local origin, secret, currency, timezone and register setup.
+Start the staff service with sales enabled on a private synthetic database.
+Upgrade both bundles together. No new package, license, background process,
+inference, broker or NVR route is required. The existing QR encoder and
+Inter assets ship in the staff bundle. Keep locked wheels and the unsigned
+rehearsal package offline. No live use is authorized.
+
+| Account | Allowed actions | Boundary |
+| --- | --- | --- |
+| Seller | Prepare, change, send, cancel own orders and answer own credit proposals | One assigned branch. No sales reads, drawer, membership lookup, reports, grants or media |
+| Cashier | Review queue, take, release, return and post with own open shift | Membership code optional at checkout. Never enter payment credentials |
+| Manager | Review branch disputes, correct and cancel abandoned work | Existing explicit register grant needed to post |
+| Owner | Configure, approve, pause, close, map POS and review across own branches | An active register shift still belongs to its operator |
+| Independent reviewer | Manager or owner outside the cashier, creator and current and proposed recipients | Supply a reason. Corrections append evidence and restart participant responses |
+| Admin | Manage accounts and existing program rights | No order policy authority. Existing register assignments still apply |
+
+Use Staff access to create a dedicated Presale only identity. For a branch
+change, resolve outstanding work before reassigning. This restriction on the
+legacy branch role is decoded before authorization, including on session
+refresh. Account changes revoke sessions, register grants and POS mappings.
+Deactivation, loss of presale status or reassignment cancels open drafts and
+leases. Never derive authority from the stored legacy role alone.
+
+### Operator rehearsal
+
+1. In Sales and loyalty select a branch and open Orders. Edit the owner
+   settings locally. Inherit leaves a scope unspecified. An explicit off at
+   any parent wins, and the smallest explicit discount cap wins. With no
+   applicable rule, switches and discounts are off. The confirmation previews
+   effective switches, limits and a sample before applying the next version
+   immediately. Cancel discards approval. Publish off to stop new work and
+   keep history. Publish a new version to reopen. This has zero compensation
+   budget. The shared loyalty program remains independent.
+2. For a synthetic clothing store enable both switches. Enter two lines in
+   the price list, A 30000 and B 40000. Use integer minor units per unit
+   here only. The branch list allows up to 100 codes. A blank list explicitly
+   selects manual verification. A discount of 500 permits up to 5 percent
+   off listed gross. Recheck configuration after currency changes.
+3. In another browser sign in as seller. Add two A with line total 600
+   and one B with line total 400. Choose individual, team, pending, none
+   or shared. For a split use two active branch IDs and 6000 plus 4000.
+   Observations are fixed choices. A voluntary identification request leaves
+   the customer credential with the customer until checkout. Save, then send.
+   Local edits expire after 15 minutes or on leaving the editor. On lost
+   connectivity retry the unchanged draft or refresh and compare revisions.
+4. In a separate cashier session open the assigned register. Select the
+   queued order, type its opaque code or scan with a keyboard reader and
+   Enter. The QR expires in five minutes and resend replaces it. Ten code
+   submissions per actor per minute are allowed. A code grants no permissions.
+   Review creator, participants, prices and line totals. Return for correction
+   or release to the queue for transfer. Re-save and send after policy changes.
+   A stale review must never be copied into a direct sale.
+5. Enter the customer code only with consent. Check the award preview or
+   proceed anonymously. Record 300 cash and 700 card, review and confirm.
+   A reported outage requires status lookup on the same register and user.
+   The existing durable key survives reload. Never submit an independent
+   replacement. Refresh on the phone for the receipt ID without tenders.
+6. In Orders review credit by receipt ID or inbox. Accept or dispute.
+   A reviewer checks the original proposal and records a reason for any
+   correction. To reverse a correction, append a new independently reviewed
+   allocation. A claim, duplicate suspicion or declared self-purchase is
+   evidence for review only. Use Operations and Approvals for actual returns.
+   A 250 card refund leaves 750. Gross shares remain historical. Review the
+   remaining sale separately. No automatic debt or award is created.
+
+| Example | Orders | Attribution | Procedure |
+| --- | --- | --- | --- |
+| Kiosk | Off | Off | Direct anonymous or voluntary loyalty |
+| Clothing | On | On | Listed prices, split credit |
+| Furniture | On | On | Assisted order with pickup or delivery |
+| Restaurant | On | On | Branch collective |
+| Self-service | Off | On | Reviewed POS import, unmapped credit pending |
+
+### Integration and recovery
+
+Staff POST /api/v1/sales/orders uses the existing Origin, session, CSRF
+and UUID key. See Command in commercial/orders.py for list, configure, map,
+save, send, claim, release, return, cancel, history, accept, dispute and
+correct. Administrative retry receipts omit the raw code. Reissue after
+a lost handoff reply. Lists show at most 50 recent personal entries or 50
+active queue entries with the current shift first. The credit inbox is a
+bounded projection. Use receipt lookup for older claims. Direct purchases
+still use sales/write. Pre-upgrade purchase fingerprints omit absent new
+fields. The shift, order version, policy digest, line totals, currency and
+participants are checked in the same writer as the receipt. Refresh and
+resubmit after conflicts. Indexes trade additional writes and space for
+scoped queue retrieval, unique token and sale lookups, and recent reviews.
+
+Only use synthetic pos-v1 deliveries. The owner associates an external code
+with an active branch ID. Clear the staff ID to remove it. The optional
+seller and occurred fields are an external code and UTC epoch seconds.
+The import preview and original batch/reference controls remain mandatory.
+Only current mappings effective at the supplied time through posting can
+produce individual proposals. Unmapped, future, undated and other formats
+stay pending. This adapter has no independent external identity attestation.
+
+For stage 02 reuse LINES, PURCHASE and RETURN in commercial/tests/test_orders.py.
+For stage 03 join sales_entry.id to order_event.subject by authorized branch
+and receipt. Version 1 is the proposal. Read later responses and corrections
+in order. Evidence carries policy versions, actor, source, creator when
+applicable, cashier, mapping when available, basis points and gross minor
+units. Largest remainder resolves ties by staff ID. Count the original sale
+once, including collective cases. Derive approved returns from the sales
+journal. Do not infer working time, eligibility or commission from credit.
+Team still excludes imported tickets and requires original manual shift
+ownership. Customer awards, working hours, compensation and assistant
+questions belong to later stages.
+
+Use the existing storage reserve and protected offline backup procedures.
+Expiry limits use, not audit retention. Keep the synthetic database only
+for the authorized rehearsal. Remove the entire disposable copy afterward.
+Do not delete individual journal entries. Restore only to a new path.
+Open orders expire, external mappings clear, sessions and grants are revoked,
+and the sales freeze blocks new writes. Compare the latest independent
+receipts and returns, including all activity after the snapshot. Internal
+checks alone cannot identify missing later sales. Resolve discrepancies
+before owner resume. To withdraw, disable orders and credit, resolve reviews,
+deactivate sellers and retain the upgraded database. Downgrade requires the
+matching old backup and independent reconciliation of all later operations.
+
+### Local evidence
+
+Windows, Python 3.11.18, Node 24.16.0, Ruff 0.17.8, mypy 2.5.0 and
+Vite 8.4.4. No lockfile or dependency change.
+
+| Check | Local result |
+| --- | --- |
+| python -m unittest discover -s commercial/tests | 126 passed in 95.475 s including prior revision upgrades, independent returns, package and restore |
+| commercial.tests.test_orders | Included in discovery. Real ASGI, SQLite and synthetic accounts. Branch and organization isolation, denial, code expiry and throttling, permission loss, competing leases and competing purchases, rollback after journaling, hold, stale rules, mapping, allocation and dispute |
+| ruff check commercial and ruff format --check commercial | Passed |
+| python -m mypy --strict --follow-imports=silent commercial | Passed on 68 files |
+| npm ci --no-audit --no-fund, npm run build, npm run lint, npm run i18n:check in commercial/web | Both production bundles passed. Lazy Orders 10.79 kB, 3.75 kB gzip. Sales 26.50 kB, 7.88 kB gzip |
+| Focused Playwright run below | 15 passed. Chromium desktop, tablet and 375 px. Independent owner, seller and cashier contexts share the isolated ASGI bridge. The portal runs its own isolated customer fixture |
+| python -m commercial.deployment.package . stage01.zip and python -m zipfile -t stage01.zip | Passed on code revision 9ee2492f3. Extract to an empty directory, copy commercial/deployment/rehearse.py there and run python -m rehearse. Staff and portal assets, backup and restore passed. Disposable store 937984 bytes, backup and restore about 47 ms each |
+
+    npm run e2e -- --workers=2 --timeout=90000 --grep "orders:|sales: lost|sales: split|sales: cashier|independent customer"
+
+The seller switched to Spanish and back in dark high contrast. The checkout
+used keyboard Enter, manual input and a production SVG. For a synthetic
+decoder check set ORDER_QR_FIXTURE to a temporary PNG path on a single
+worker, run the orders test, then use OpenCV QRCodeDetector.detectAndDecode
+in the existing isolated Linux lab. It decoded the expected O- prefix and
+16 uppercase hexadecimal characters. Delete the temporary image. The
+browser injected the displayed code and aborted the successful write
+response. Reload and status restored the original receipt. The independent
+API case verifies one 100000 minor unit sale and one proposal. The member
+case verifies exactly ten pending points under a program hold.
+
+Initial test harness failures included using an administrative PATCH helper
+for POST, type annotations, a hidden settings preview and a misencoded test
+selector. Corrected and reran the affected suites. The desktop commercial
+interpreter lacked requests for NVR tests. The first Linux run needed the
+Makefile version module. Cold Keras import also bypassed the existing
+MobileNetV2 test mock for the first crop and tried to fetch weights.
+Network isolation prevented the download. Repeated offline with the
+applications module loaded before the test mocks. No production classifier
+change or model download. For reproduction extract a git archive containing
+frigate, sensors and migrations into a disposable working directory in the
+existing local Linux image, use temporary memory filesystems for the working
+directory and /tmp, disable networking and health checks, and generate
+frigate/version.py using the Makefile version and short commit. Run
+
+    python3 -u -c 'import tensorflow.keras.applications,unittest;unittest.main(module=None)' frigate.test.test_chat_tool_approval frigate.test.test_classification_input_parity frigate.test.test_security_alerts frigate.test.test_sensor_console sensors.test_lab sensors.test_bridge
+
+All 93 directed tests passed after preloading. This is an input parity
+check with mocked fitting. The unmodified NVR tree reproduced the parent
+20 errors in 49 files using node web/e2e/scripts/lint-specs.mjs. No change
+to Frigate endpoints, WebSocket topics or generated contracts. No complete
+NVR suite, real inference, physical scanner, screen reader or field trial.
+
+### Load and operating limits
+
+Run python -m commercial.tests.order_load. To repeat the baseline, extract
+the commercial directory from the parent with git archive, copy only
+commercial/tests/order_load.py into its tests and run from that isolated tree.
+
+    python -c "from commercial.tests.order_load import measure; measure(False)"
+
+Each cell is p50 / p95 / p99 in ms, inclusive quantiles of 100 ASGI calls
+with two open register sessions. The parent posts anonymous payments.
+The new purchase also records collective credit. Overview measures server
+access to the open till, not device rendering. Each queue response includes
+50 two-line pending orders. The parent has no order queue.
+
+| Synthetic profiles | Parent overview | Current overview | Parent purchase | Current purchase | Current queue |
+| --- | --- | --- | --- | --- | --- |
+| 100 | 15.88 / 28.01 / 184.82 | 14.32 / 21.10 / 44.37 | 12.79 / 21.02 / 27.89 | 14.62 / 22.20 / 27.89 | 10.28 / 16.28 / 18.64 |
+| 1000 | 13.40 / 19.54 / 33.45 | 16.47 / 26.89 / 29.82 | 12.80 / 20.75 / 28.85 | 15.88 / 23.06 / 24.81 | 11.78 / 20.57 / 36.20 |
+| 10000 | 13.32 / 19.97 / 22.08 | 13.99 / 21.25 / 22.91 | 14.48 / 22.68 / 184.45 | 14.06 / 21.64 / 23.78 | 10.08 / 15.36 / 17.15 |
+
+Both predeclared budgets passed. Do not infer speedups from outliers or
+extrapolate to sustained saturation, larger queues, networked clients,
+real compensation or ranking workloads. No production capacity claim.
