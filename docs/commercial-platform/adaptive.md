@@ -1044,3 +1044,34 @@ remained in the stable report. All three cases passed in the ten
 Windows learning tests. Debian reran the 17 modules listed above
 with 179 passes in 35.745 seconds. Ruff passed on the three changed
 Python files and focused mypy with skipped imports on the two modules.
+
+## A09 independent zone evidence
+
+Zone coverage previously returned unknown for both vision and detection
+even with a current calibrated sample and an object event. The existing
+administrator read now reports the last sample time and whether the
+calibrated view passed. A frozen view stays failed until recalibration.
+Stale or changed geometry gives unknown. Query the latest 256 events
+starting in the requested interval per camera, plus one overflow row.
+SQLite EXPLAIN QUERY PLAN selected event_camera_start_time for the
+camera equality and both start bounds. Match exact zones, object type
+and false_positive=false. Return only the latest matching start time
+and observed status. A missing match stays unknown. One event does
+not establish detector uptime, current object presence or recording.
+No frames or new records are stored. Withdraw samples to remove vision
+evidence. Removing a binding removes the associated sensor counts.
+
+The zone and geometry tests failed before the change and passed
+afterward. All 23 security chat tests passed including a 256-event
+burst hiding an older match and a case with zero recorded coverage.
+The production bundle checked the coverage labels and model cycle
+against the isolated ASGI process in English and Spanish at 1440,
+768 and 390 pixels. Browser time was 26.5 seconds after replacing an
+unavailable local model catalog with the empty test catalog. Optional
+OpenVINO was absent from this run. No camera or provider was started.
+TypeScript, production build, extraction parity, focused ESLint and
+Ruff passed. Vite reported large chunks. For a prepared offline Linux
+environment, set FRIGATE_REVIEW_TEST_PYTHON to its Python executable
+and optionally FRIGATE_REVIEW_TEST_WSL to the Debian distribution
+name on Windows. Run the desktop review-lab.spec.ts Playwright test
+after e2e:build. The existing offline image option remains available.

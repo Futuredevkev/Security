@@ -8,33 +8,48 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
   frigateApp,
 }) => {
   const image = process.env.FRIGATE_REVIEW_TEST_IMAGE;
-  test.skip(!image, "Requires an explicitly selected offline NVR test image");
-  test.setTimeout(150000);
-  const bridge = spawn(
-    "docker",
-    [
-      "run",
-      "--rm",
-      "--pull=never",
-      "-i",
-      "--network",
-      "none",
-      "-v",
-      resolve("..") + ":/src:ro",
-      "-w",
-      "/tmp",
-      "-e",
-      "PYTHONPATH=/tmp:/src",
-      "-e",
-      "PYTHONDONTWRITEBYTECODE=1",
-      "--entrypoint",
-      "sh",
-      image!,
-      "-c",
-      "mkdir frigate && cp /src/frigate/*.py frigate/ && for x in /src/frigate/*/; do ln -s $x frigate/; done && ln -s /src/sensors . && cp /opt/frigate/frigate/version.py frigate/ && python3 -u -m frigate.test.review_bridge",
-    ],
-    { stdio: ["pipe", "pipe", "inherit"] },
+  const python = process.env.FRIGATE_REVIEW_TEST_PYTHON;
+  const distro = process.env.FRIGATE_REVIEW_TEST_WSL;
+  test.skip(
+    !image && !python,
+    "Select an offline test image or isolated Python",
   );
+  test.setTimeout(150000);
+  const command = python
+    ? [
+        ...(distro ? ["wsl.exe", "-d", distro, "--exec"] : []),
+        python,
+        "-B",
+        "-u",
+        "-m",
+        "frigate.test.review_bridge",
+      ]
+    : [
+        "docker",
+        "run",
+        "--rm",
+        "--pull=never",
+        "-i",
+        "--network",
+        "none",
+        "-v",
+        resolve("..") + ":/src:ro",
+        "-w",
+        "/tmp",
+        "-e",
+        "PYTHONPATH=/tmp:/src",
+        "-e",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "--entrypoint",
+        "sh",
+        image!,
+        "-c",
+        "mkdir frigate && cp /src/frigate/*.py frigate/ && for x in /src/frigate/*/; do ln -s $x frigate/; done && ln -s /src/sensors . && cp /opt/frigate/frigate/version.py frigate/ && python3 -u -m frigate.test.review_bridge",
+      ];
+  const bridge = spawn(command[0], command.slice(1), {
+    cwd: resolve(".."),
+    stdio: ["pipe", "pipe", "inherit"],
+  });
   const lines = createInterface({ input: bridge.stdout })[
     Symbol.asyncIterator
   ]();
@@ -42,6 +57,9 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
   const { page } = frigateApp;
   try {
     expect((await lines.next()).value).toBe("ready");
+    await page.route("**/api/genai/models", (route) =>
+      route.fulfill({ json: {} }),
+    );
     let tail = Promise.resolve();
     await page.route(
       /\/api\/(chat\/security|security-alerts\/learning)$/,
@@ -72,6 +90,15 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
       await frigateApp.goto("/chat");
       const button = (name: RegExp) => page.getByRole("button", { name });
       await button(/Local security|Seguridad local/i).click();
+      await button(/^(Zone coverage|Cobertura por zona)$/).click();
+      await button(/^(Ask|Consultar)$/).click();
+      await expect(
+        page
+          .getByText(
+            /Latest matching event start|Inicio del último evento coincidente/,
+          )
+          .first(),
+      ).toBeVisible();
       await page
         .getByText(/Review and model lab|Revisión y laboratorio/)
         .click();

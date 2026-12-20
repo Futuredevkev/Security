@@ -255,6 +255,36 @@ def _coverage(
     return {**result, **stats}
 
 
+def _zone_events(
+    camera: str, start: float, end: float
+) -> tuple[dict[str, float], bool]:
+    """Find recent object evidence without exposing event or subject identifiers."""
+    events = list(
+        Event.select(
+            Event.start_time,
+            Event.zones,
+            Event.false_positive,
+            Event.data["type"].cast("text").alias("kind"),
+        )
+        .where(
+            Event.camera == camera, Event.start_time >= start, Event.start_time < end
+        )
+        .order_by(Event.start_time.desc())
+        .limit(257)
+        .tuples()
+    )
+    latest: dict[str, float] = {}
+    for stamp, zones, rejected, kind in cast(
+        list[tuple[float, object, bool, str]], events[:256]
+    ):
+        if rejected is not False or kind != "object" or not isinstance(zones, list):
+            continue
+        for zone in zones:
+            if isinstance(zone, str):
+                latest.setdefault(zone, stamp)
+    return latest, len(events) > 256
+
+
 def _area_recordings(
     rows: list[Row], timelines: dict[str, dict[float, int]], start: float, end: float
 ) -> None:
@@ -1094,8 +1124,12 @@ def _read(
                 )
                 missing = summary["missingSeconds"]
                 zones = sorted(camera.zones)
+                recent, truncated = _zone_events(name, result["start"], result["end"])
+                result["limited"] |= truncated
                 result["limited"] |= len(zones) > 8 or summary["limited"]
                 for zone in zones[:8] or [None]:
+                    sample = images.get((name, zone))
+                    detected = recent.get(zone) if zone else None
                     result["coverage"].append(
                         dict(
                             **summary,
@@ -1111,10 +1145,15 @@ def _read(
                             )
                             if missing is not None and result["end"] > result["start"]
                             else None,
-                            imageState=images.get((name, zone), {}).get("status"),
+                            imageState=sample["status"] if sample else None,
+                            sampleTime=sample["at"] if sample else None,
                             detectionEnabled=metrics.get("detection_enabled"),
-                            verifiedVision=None,
-                            verifiedDetection=None,
+                            verifiedVision=sample["status"] == "stable"
+                            and not sample["frozen"]
+                            if sample
+                            else None,
+                            verifiedDetection=True if detected is not None else None,
+                            lastZoneEvent=detected,
                             updated=updated or None,
                         )
                     )

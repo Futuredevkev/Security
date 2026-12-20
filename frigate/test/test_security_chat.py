@@ -84,6 +84,8 @@ class SecurityChat(unittest.TestCase):
             """INSERT INTO event VALUES('1-a','deposito','ignore <script>',?,'["gate"]',1),('2-b','front','car',?,'[]',0),('3-c','other','secret',?,'[]',1)""",
             [stamp, stamp + 7200, stamp],
         )
+        db.execute_sql("ALTER TABLE event ADD COLUMN false_positive INTEGER DEFAULT 0")
+        db.execute_sql("ALTER TABLE event ADD COLUMN data TEXT")
         db.execute_sql(
             "INSERT INTO recordings VALUES('deposito',?,?,'main'),('deposito',?,?,'main')",
             [stamp, stamp + 30, stamp + 15, stamp + 60],
@@ -385,13 +387,26 @@ class SecurityChat(unittest.TestCase):
             self.assertEqual(self.ask(question)["rows"][0]["gain"], 50)
         for question in ("Image health", "Salud de imagen"):
             self.assertEqual(self.ask(question)["rows"][0]["imageState"], "stable")
+
+        def visibility():
+            return next(
+                row["verifiedVision"]
+                for row in self.ask("Zone coverage")["coverage"]
+                if row["camera"] == "front" and row["zone"] == "area"
+            )
+
+        self.assertIs(visibility(), True)
         processor.get_current_frame.return_value = frame * 0
         result = run("inspect", 1)
         self.assertTrue(result["image"]["frozen"])
+        self.assertIs(visibility(), False)
         processor.get_current_frame.return_value = frame
         self.assertTrue(run("inspect", 2)["image"]["frozen"])
+        self.assertIs(visibility(), False)
         self.assertFalse(run("calibrate", 3)["image"]["frozen"])
+        self.assertIs(visibility(), True)
         mask[50, 50] = 0
+        self.assertIsNone(visibility())
         self.assertFalse(self.ask("Image health")["rows"])
         self.assertIsNone(run("read", 4)["image"])
         mask[50, 50] = 255
@@ -603,7 +618,6 @@ class SecurityChat(unittest.TestCase):
         policy.write_text(json.dumps(dict(generation="trial", views={"front": "gate"})))
         os.environ["FRIGATE_REVIEW_POLICY"] = str(policy)
         self.db.execute_sql("ALTER TABLE event ADD COLUMN model_hash TEXT")
-        self.db.execute_sql("ALTER TABLE event ADD COLUMN data TEXT")
         repo = self.lab.svc.repo
         command = dict(camera="front", session=self.ask("")["revision"], revision=0)
 
@@ -624,7 +638,7 @@ class SecurityChat(unittest.TestCase):
             repo.transition(key, "confirmed_threat", "admin/alex")
             repo.transition(key, "resolved", "admin/alex")
             self.db.execute_sql(
-                "INSERT INTO event VALUES(?,?,?,?,?,0,?,?)",
+                "INSERT INTO event(id,camera,label,start_time,zones,has_clip,model_hash,data) VALUES(?,?,?,?,?,0,?,?)",
                 [
                     event,
                     "other" if index == 5 else "front",
@@ -757,6 +771,39 @@ class SecurityChat(unittest.TestCase):
             self.assertTrue(row["signalNow"])
             self.assertEqual(row["coveredPct"], 0)
             self.assertIsNone(row["verifiedVision"])
+        end = self.ask("Zone coverage")["end"]
+        self.db.execute_sql(
+            """INSERT INTO event(id,camera,label,start_time,zones,has_clip) VALUES
+            ('recent','front','car',?,'["gate"]',0),
+            ('later','entrada','car',?,'["gate"]',0),
+            ('old','entrada','car',?,'["gate"]',0),
+            ('different','entrada','car',?,'["gatehouse"]',0)""",
+            [end - 1, end, end - 3601, end - 10],
+        )
+        self.db.execute_sql("""UPDATE event SET data='{"type":"object"}'""")
+        self.db.execute_sql(
+            """INSERT INTO event VALUES
+            ('rejected','entrada','car',?,'["gate"]',0,1,'{"type":"object"}'),
+            ('audio','entrada','sound',?,'["gate"]',0,0,'{"type":"audio"}')""",
+            [end - 1, end - 1],
+        )
+        rows = {r["camera"]: r for r in self.ask("Zone coverage")["coverage"]}
+        self.assertTrue(rows["front"]["verifiedDetection"])
+        self.assertEqual(rows["front"]["lastZoneEvent"], end - 1)
+        self.assertEqual(rows["front"]["coveredPct"], 0)
+        self.assertIsNone(rows["entrada"]["verifiedDetection"])
+        self.assertIsNone(rows["entrada"]["lastZoneEvent"])
+        self.db.connection().executemany(
+            """INSERT INTO event VALUES(?,'front','car',?,'[]',0,0,'{"type":"object"}')""",
+            [(f"burst-{i}", end - 0.5) for i in range(256)],
+        )
+        report = self.ask("Cobertura por zona")
+        self.assertTrue(report["limited"])
+        self.assertIsNone(
+            next(r for r in report["coverage"] if r["camera"] == "front")[
+                "verifiedDetection"
+            ]
+        )
 
     def test_recording_recovery(self):
         """Count overlapping files once and isolate unrelated monitor areas."""
