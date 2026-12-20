@@ -12,7 +12,9 @@ import unicodedata
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from enum import StrEnum
+from math import isfinite
 from pathlib import Path
+from statistics import median
 from threading import BoundedSemaphore
 from typing import Any, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -25,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from frigate.api import security_alerts, sensor_console
 from frigate.api.media_auth import check_camera_access
+from frigate.const import RECORD_DIR
 from frigate.models import Event, Recordings
 from local_ai import Domain, Failure, Health, Plan, Planner, Scope
 
@@ -53,6 +56,8 @@ class Read(StrEnum):
     SENSORS = "sensors"
     SIMILAR = "similar"
     QUALITY = "quality"
+    PATTERNS = "patterns"
+    STORAGE = "storage"
     CLARIFY = "clarify"
 
 
@@ -77,6 +82,10 @@ def interpret(question: str, cameras: Row) -> tuple[Read, list[str], str]:
         q,
     ):
         return unclear
+    if q in ("incidentes recurrentes", "recurring incidents"):
+        return Read.PATTERNS, all_names, ""
+    if q in ("presion de almacenamiento", "storage pressure"):
+        return Read.STORAGE, all_names, ""
     # Unsupported hours must not silently broaden a request.
     hours = re.findall(r"\b[0-9]+\b", q)
     if hours and (
@@ -338,6 +347,58 @@ def _sensors(request: Request, result: Row, check: Callable[[], None]) -> None:
         result["limited"] |= len(status["timeline"]) > 20
 
 
+def _storage(history: list[Row], result: Row, now: float) -> None:
+    points: list[tuple[float, float, float]] = []
+    for item in history[-30:]:
+        service = item.get("service") or {}
+        disk = (service.get("storage") or {}).get(RECORD_DIR) or {}
+        stamp, free, total = (
+            service.get("last_updated"),
+            disk.get("free"),
+            disk.get("total"),
+        )
+        if (
+            not all(
+                type(v) in (float, int) and isfinite(v) for v in (stamp, free, total)
+            )
+            or not 0 <= free <= total
+            or total <= 0
+        ):
+            points.clear()
+            continue
+        if points and (
+            not 0 < stamp - points[-1][0] <= 120
+            or free > points[-1][1]
+            or total != points[-1][2]
+        ):
+            points.clear()
+        points.append((stamp, free, total))
+    if not points or not 0 <= now - points[-1][0] <= 120:
+        result["status"] = "unknown"
+        return
+    stamp, free, total = points[-1]
+    reserve = total / 10
+    slopes = [(a[1] - b[1]) / (b[0] - a[0]) for a, b in zip(points, points[1:])]
+    rate = median(slopes) if len(slopes) >= 4 else 0
+    minutes = (
+        0
+        if free <= reserve
+        else round((free - reserve) / rate / 60, 1)
+        if rate > 0
+        else None
+    )
+    result["rows"].append(
+        dict(
+            start=points[0][0],
+            end=stamp,
+            total=len(points),
+            freeMiB=free,
+            pressureMinutes=minutes,
+            full=free == 0,
+        )
+    )
+
+
 def _alerts(
     request: Request, result: Row, now: datetime, check: Callable[[], None]
 ) -> None:
@@ -349,6 +410,61 @@ def _alerts(
         result["status"] = "unavailable"
         return
     repo = svc.repo
+    if result["kind"] == Read.PATTERNS:
+        start = now - timedelta(days=14)
+        split = now - timedelta(days=7)
+        cases = repo.rows(
+            """SELECT i.id,i.created,i.data FROM incidents i
+            WHERE i.created>=? AND i.created<? AND i.state='resolved'
+            AND (SELECT action FROM journal WHERE incident=i.id AND ts<?
+                AND action IN ('confirmed_threat','false_alarm') ORDER BY seq DESC LIMIT 1)='confirmed_threat'
+            ORDER BY i.created LIMIT 501""",
+            start.timestamp(),
+            now.timestamp(),
+            now.timestamp(),
+        )
+        if len(cases) > 500:
+            result.update(limited=True, status="unknown")
+            return
+        counts: dict[tuple[str, str, str, int, bool], list[int]] = {}
+        for case in cases:
+            check()
+            data = json.loads(case["data"])
+            if data["camera"] not in result["cameras"] or data["category"] == "test":
+                continue
+            hour = datetime.fromtimestamp(case["created"], now.tzinfo).hour
+            key = (
+                data["camera"],
+                data["zone"],
+                data["category"],
+                hour,
+                data["dry_run"],
+            )
+            pair = counts.setdefault(key, [0, 0])
+            pair[int(case["created"] >= split.timestamp())] += 1
+        for (camera, zone, rule, hour, dry), (before, after) in sorted(counts.items()):
+            if max(before, after) < 2:
+                continue
+            if len(result["rows"]) >= 20:
+                result["limited"] = True
+                break
+            result["rows"].append(
+                dict(
+                    camera=camera,
+                    zone=zone,
+                    rule=rule,
+                    localHour=hour,
+                    simulation=dry,
+                    start=start.timestamp(),
+                    split=split.timestamp(),
+                    end=now.timestamp(),
+                    previousCases=before,
+                    currentCases=after,
+                )
+            )
+        if not result["rows"]:
+            result["status"] = "unknown"
+        return
     if result["kind"] == Read.QUALITY:
         monday = (now - timedelta(days=now.weekday())).replace(
             hour=0, minute=0, second=0, microsecond=0
@@ -438,7 +554,9 @@ def _read(
 ) -> Row:
     check()
     kind = result["kind"]
-    if kind in (Read.ALARMS, Read.QUALITY):
+    if kind == Read.STORAGE:
+        _storage(request.app.stats_emitter.get_stats_history(), result, now.timestamp())
+    if kind in (Read.ALARMS, Read.QUALITY, Read.PATTERNS):
         _alerts(request, result, now, check)
     if kind in (Read.ALARMS, Read.SENSORS):
         _sensors(request, result, check)

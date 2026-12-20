@@ -21,7 +21,9 @@
     "health": "Was the camera recording?",
     "sensors": "Sensor status",
     "alarms": "Why did the alarm trigger?",
-    "quality": "False alarms this week"
+    "quality": "False alarms this week",
+    "storage": "Storage pressure",
+    "patterns": "Recurring incidents"
   },
   "kind": {
     "events": "Event starts",
@@ -30,7 +32,9 @@
     "sensors": "Sensor status",
     "alarms": "Recent incidents",
     "similar": "Visual matches across the index",
-    "clarify": "Clarification needed"
+    "clarify": "Clarification needed",
+    "storage": "Storage pressure",
+    "patterns": "Recurring incidents"
   },
   "selector": {
     "off": "Local records",
@@ -97,7 +101,14 @@
     "stalls": "Stalls in the last hour",
     "reviewCoverage": "Review coverage (%)",
     "change": "Percentage point change",
-    "conflict": "Conflicting late signal"
+    "conflict": "Conflicting late signal",
+    "freeMiB": "Free MiB",
+    "pressureMinutes": "Estimated minutes to reserve",
+    "full": "Full",
+    "split": "Period boundary",
+    "localHour": "Local hour",
+    "previousCases": "Previous cases",
+    "currentCases": "Current cases"
   },
   "matches": "Visual similarity is a hypothesis. It cannot establish identity.",
   "code": {
@@ -124,5 +135,7 @@
     "resolved": "Resolved",
     "false_alarm": "False alarm",
     "confirmed_threat": "Confirmed threat"
-  }
+  },
+  "patternNote": "Resolved, confirmed incidents by local hour. At least two in either seven-day period. Check recording gaps and rule changes before comparing counts.",
+  "storageNote": "Recording volume, last 30 samples at most. Median consumption to 10% free space requires five consecutive samples. Cleanup resets the estimate. Check retention and writes."
 }

@@ -76,6 +76,7 @@ class SecurityChat(unittest.TestCase):
             2026, 12, 19, 23, tzinfo=ZoneInfo(config.ui.timezone)
         ).timestamp()
         fixed = self.enterContext(patch.object(security_chat, "datetime"))
+        fixed.fromtimestamp.side_effect = datetime.fromtimestamp
         fixed.now.return_value = datetime(
             2026, 12, 20, 8, tzinfo=ZoneInfo(config.ui.timezone)
         )
@@ -286,6 +287,52 @@ class SecurityChat(unittest.TestCase):
         self.assertTrue(
             any(r.get("motion") is False for r in self.ask("Alarms")["rows"])
         )
+
+    def test_storage(self):
+        """Forecast a known slope and abstain after rotation."""
+        now = datetime(
+            2026, 12, 20, 8, tzinfo=ZoneInfo(self.config.ui.timezone)
+        ).timestamp()
+        history = [
+            {
+                "service": {
+                    "last_updated": now - 60 * i,
+                    "storage": {
+                        security_chat.RECORD_DIR: {"free": 200 + 10 * i, "total": 1000}
+                    },
+                }
+            }
+            for i in reversed(range(5))
+        ]
+        self.app.stats_emitter.get_stats_history.return_value = history
+        self.assertEqual(self.ask("Storage pressure")["rows"][0]["pressureMinutes"], 10)
+        history[-1]["service"]["storage"][security_chat.RECORD_DIR]["free"] = 400
+        self.assertIsNone(
+            self.ask("Presión de almacenamiento")["rows"][0]["pressureMinutes"]
+        )
+        history.clear()
+        self.assertEqual(self.ask("Storage pressure")["status"], "unknown")
+
+    def test_patterns(self):
+        """Keep resolved confirmations apart from false and open cases."""
+        repo = self.lab.svc.repo
+        for minute, decision in enumerate(
+            ("confirmed_threat", "confirmed_threat", "false_alarm", None)
+        ):
+            self.lab.now = datetime(
+                2026, 12, 18, 12, minute, tzinfo=ZoneInfo(self.config.ui.timezone)
+            ).timestamp()
+            key = repo.detect("front", "gate", "intrusion", "high")
+            repo.transition(key, "notified")
+            if decision:
+                repo.transition(key, decision, "admin/alex")
+                repo.transition(key, "resolved", "admin/alex")
+        for q in ("Recurring incidents", "Incidentes recurrentes"):
+            rows = self.ask(q)["rows"]
+            self.assertEqual(
+                [(r["camera"], r["currentCases"], r["previousCases"]) for r in rows],
+                [("front", 2, 0)],
+            )
 
     def test_quality(self):
         """Count historical decisions even after incident resolution."""

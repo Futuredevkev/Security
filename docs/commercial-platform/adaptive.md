@@ -93,3 +93,30 @@ quality flags suppress estimates. Disable by clearing the selection.
 No retained layer. Run python -m unittest commercial.tests.test_insights
 (19 passes, including a 24 entries/hour cell withdrawn on late data).
 Commercial strict typing, build, lint and locale checks passed.
+
+## Security reads and classification regression
+
+A04 and A10 extend admin-only SecurityChat and security_chat._read.
+Ask Storage pressure or Presión de almacenamiento and Recurring incidents
+or Incidentes recurrentes. The former reads up to 30 StatsEmitter points.
+Five clean samples at 10 MiB/min with 200 of 1000 MiB free resulted in
+10 minutes to reserve. Rotation reset the estimate. The latter reads
+resolved confirmations through incident_time and journal history, keeping
+dry runs separate. Two confirmations, one false alarm and an unresolved
+case yielded two cases. Counts have no exposure denominator. Discontinue
+these reads by reverting the chat changes. The additive index can remain.
+
+Linux test setup used the existing security-local-frigate image without
+networking. Copy frigate, sensors and local_ai.py into the temporary
+working directory and supply the image's generated frigate/version.py.
+The initial mount lacked version.py, then the temporary directory lacked
+sensors/example.json. The 54-test run after correcting both had two
+failures. The mocked clock also mocked fromtimestamp, and a cold Keras
+lazy module bypassed the parity test's model replacement and attempted
+a weight download, blocked by network isolation. Delegate timestamp
+conversion to datetime and patch the exact imported applications module.
+Four focused retries passed together, including test_patterns,
+test_storage and test_classification_input_parity. No weights downloaded.
+The security bank reported p50/95/99 of 4.17/6.18/152.5 ms in that run.
+Web e2e:build and i18n:extract:ci passed. Lint still reports 20 inherited
+spec errors across 49 files. No spec changes.

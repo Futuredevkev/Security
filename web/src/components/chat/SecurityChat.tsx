@@ -156,7 +156,14 @@ export default function SecurityChat({ back }: { back: () => void }) {
     if (v === null) return t("unknown");
     if (typeof v === "boolean") return v ? t("yes") : t("no");
     if (typeof v === "number")
-      return ["observed", "received", "updated", "start", "end"].includes(key)
+      return [
+        "observed",
+        "received",
+        "updated",
+        "start",
+        "end",
+        "split",
+      ].includes(key)
         ? stamp(v, report)
         : v.toLocaleString(i18n.language);
     if (
@@ -238,7 +245,15 @@ export default function SecurityChat({ back }: { back: () => void }) {
         ))}
       </fieldset>
       <div className="flex flex-wrap gap-2">
-        {["events", "health", "alarms", "sensors", "quality"]
+        {[
+          "events",
+          "health",
+          "alarms",
+          "sensors",
+          "quality",
+          "storage",
+          "patterns",
+        ]
           .filter((key) => key !== "sensors" || sensors)
           .map((key) => (
             <Button
@@ -330,6 +345,8 @@ export default function SecurityChat({ back }: { back: () => void }) {
             {report.kind === "similar" && <p>{t("matches")}</p>}
             {report.sensorStatus && <p>{t(report.sensorStatus)}</p>}
             {report.limited && <p>{t("limited")}</p>}
+            {report.kind === "patterns" && <p>{t("patternNote")}</p>}
+            {report.kind === "storage" && <p>{t("storageNote")}</p>}
             {report.kind === "quality" && <p>{t("bias")}</p>}
             {["alarms", "sensors"].includes(report.kind) && (
               <p>

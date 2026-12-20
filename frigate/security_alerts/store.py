@@ -56,6 +56,7 @@ class IncidentRepository:
         self.db.executescript("""
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS incidents(id TEXT PRIMARY KEY, scope TEXT, created REAL, state TEXT, data TEXT);
+        CREATE INDEX IF NOT EXISTS incident_time ON incidents(created);
         CREATE INDEX IF NOT EXISTS grouped ON incidents(scope,created);
         CREATE TABLE IF NOT EXISTS journal(seq INTEGER PRIMARY KEY, ts REAL, incident TEXT, action TEXT, actor TEXT, detail TEXT);
         CREATE INDEX IF NOT EXISTS frequency ON journal(action,ts);

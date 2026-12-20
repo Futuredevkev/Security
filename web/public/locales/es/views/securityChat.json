@@ -21,7 +21,9 @@
     "health": "¿Estuvo grabando la cámara?",
     "sensors": "Estado de sensores",
     "alarms": "¿Por qué saltó esta alarma?",
-    "quality": "Falsas alarmas esta semana"
+    "quality": "Falsas alarmas esta semana",
+    "storage": "Presión de almacenamiento",
+    "patterns": "Incidentes recurrentes"
   },
   "kind": {
     "events": "Inicio de eventos",
@@ -30,7 +32,9 @@
     "sensors": "Estado de sensores",
     "alarms": "Incidentes recientes",
     "similar": "Coincidencias visuales del índice",
-    "clarify": "Falta aclarar"
+    "clarify": "Falta aclarar",
+    "storage": "Presión de almacenamiento",
+    "patterns": "Incidentes recurrentes"
   },
   "selector": {
     "off": "Registros locales",
@@ -97,7 +101,14 @@
     "stalls": "Bloqueos en la última hora",
     "reviewCoverage": "Cobertura de revisión (%)",
     "change": "Cambio en puntos porcentuales",
-    "conflict": "Señal tardía diferente"
+    "conflict": "Señal tardía diferente",
+    "freeMiB": "MiB libres",
+    "pressureMinutes": "Minutos estimados hasta la reserva",
+    "full": "Lleno",
+    "split": "Corte entre períodos",
+    "localHour": "Hora local",
+    "previousCases": "Casos anteriores",
+    "currentCases": "Casos actuales"
   },
   "matches": "La similitud visual es una hipótesis. No identifica personas.",
   "code": {
@@ -124,5 +135,7 @@
     "resolved": "Resuelto",
     "false_alarm": "Falsa alarma",
     "confirmed_threat": "Amenaza confirmada"
-  }
+  },
+  "patternNote": "Incidentes cerrados y confirmados por hora local. Al menos dos en alguno de los períodos de siete días. Revisá cortes de grabación y cambios de reglas antes de comparar.",
+  "storageNote": "Volumen de grabaciones, hasta 30 muestras. La mediana de consumo hasta el 10 % libre requiere cinco muestras consecutivas. La limpieza reinicia el cálculo. Revisá retención y escritura."
 }
