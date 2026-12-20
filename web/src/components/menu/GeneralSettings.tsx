@@ -322,6 +322,14 @@ export default function GeneralSettings({
                 </MenuItem>
               </div>
             )}
+            {config?.sensor_console && (
+              <Link to="/sensors">
+                <MenuItem className="flex cursor-pointer items-center p-2 text-sm">
+                  <LuActivity className="mr-2 size-4" />
+                  {t("menu.sensors")}
+                </MenuItem>
+              </Link>
+            )}
             {isAdmin && (
               <>
                 <DropdownMenuLabel>{t("menu.system")}</DropdownMenuLabel>

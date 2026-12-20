@@ -171,6 +171,7 @@
     "reload": "Reload"
   },
   "menu": {
+    "sensors": "Sensors",
     "system": "System",
     "systemMetrics": "Health and Metrics",
     "configuration": "Configuration",

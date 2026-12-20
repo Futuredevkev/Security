@@ -450,6 +450,7 @@ export type DetectionModelConfig = {
 };
 
 export interface FrigateConfig {
+  sensor_console?: boolean;
   version: string;
   safe_mode: boolean;
 

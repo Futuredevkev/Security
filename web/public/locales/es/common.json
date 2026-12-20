@@ -86,6 +86,7 @@
     "custom": "Personalizado..."
   },
   "menu": {
+    "sensors": "Sensores",
     "settings": "Ajustes",
     "export": "Exportar",
     "user": {
