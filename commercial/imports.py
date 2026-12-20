@@ -165,7 +165,19 @@ def _advance(
         return
     body = ticket.purchase(cmd)
     counter = sales.Counter(service, store, session, body)
-    receipt = sales.record(service, store, counter, body, str(uuid4()))
+    receipt = sales.record(
+        service,
+        store,
+        counter,
+        body,
+        str(uuid4()),
+        dict(
+            seller=ticket.seller,
+            occurred=ticket.occurred,
+            batch=state["id"],
+            kind=state["kind"],
+        ),
+    )
     c.sql("INSERT INTO pos_posting VALUES(?,?)", (cmd.token, receipt["id"]))
     state["posted"] += 1
     state["amount"] += ticket.amount

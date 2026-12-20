@@ -72,7 +72,9 @@ class Service:
 
     def customer_fingerprint(self, body: Input) -> str:
         """Bind customer receipts to the submitted fields without storing them."""
-        return self._sign(b"customer:" + body.model_dump_json().encode())
+        # Preserve pre-order purchase fingerprints for retries after upgrade.
+        omit = {k for k in ("order", "credit") if getattr(body, k, None) is None}
+        return self._sign(b"customer:" + body.model_dump_json(exclude=omit).encode())
 
     @contextmanager
     def _password_work(self) -> Iterator[None]:
@@ -92,11 +94,20 @@ class Service:
         finally:
             self._gate.release()
 
-    def actor(self, store: Store, session: Session, *, write: bool = False) -> Row:
+    def actor(
+        self,
+        store: Store,
+        session: Session,
+        *,
+        write: bool = False,
+        allow_seller: bool = False,
+    ) -> Row:
         """Revalidate current session and CSRF proof in the operation transaction."""
         actor = store.session(self._sign(b"session:" + session.token.encode()))
         if not actor:
             raise Refusal(401, "unauthenticated")
+        if actor["role"] == "seller" and not allow_seller:
+            raise Refusal(403, "forbidden")
         if write and not hmac.compare_digest(
             self._csrf(session).encode(), session.csrf.encode()
         ):
@@ -107,7 +118,7 @@ class Service:
         return self._sign(b"csrf:" + session.token.encode())
 
     def _identity(self, store: Store, session: Session) -> Row:
-        actor = self.actor(store, session)
+        actor = self.actor(store, session, allow_seller=True)
         org = actor["organization_id"]
         return {
             **actor,
@@ -120,7 +131,9 @@ class Service:
             "sales": self.settings.sales,
             "team": self.settings.sales and self.settings.team,
             "portal": bool(self.settings.portal_origin),
-            "insights": bool(self.settings.insights and actor["role"] != "cashier"),
+            "insights": bool(
+                self.settings.insights and actor["role"] not in ("cashier", "seller")
+            ),
         }
 
     def me(self, session: Session) -> Row:
@@ -185,7 +198,7 @@ class Service:
     def logout(self, session: Session) -> None:
         """Invalidate the current session and record the logout."""
         with self.store(write=True) as store:
-            actor = self.actor(store, session, write=True)
+            actor = self.actor(store, session, write=True, allow_seller=True)
             store.end_session(self._sign(b"session:" + session.token.encode()))
             store.audit(actor, "logout", actor["id"], actor["branch_id"])
 
@@ -243,6 +256,10 @@ class Service:
     ) -> Row:
         """Commit a scoped change, audit event, and retry receipt together."""
         fields = body.model_dump(exclude={"password", "version"})
+        if table == "users":
+            fields["presale"] = int(fields["role"] == "seller")
+            if fields["presale"]:
+                fields["role"] = "cashier"
         password_hash = None
         password = body.password if isinstance(body, (NewUser, EditUser)) else None
         data = json.dumps(

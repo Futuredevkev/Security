@@ -106,10 +106,10 @@ class TestCommercialStorage(unittest.TestCase):
             "INSERT INTO registers VALUES ('x', 'a', 'b', 'Other', 1)",
             "INSERT INTO integration(organization_id,installation_id,enabled) VALUES ('b', 'a', 1)",
             "INSERT INTO integration(organization_id,installation_id,enabled) VALUES ('a', 'a', 2)",
-            "INSERT INTO users VALUES ('x','a','other','hash','cashier','b',1,1)",
-            "INSERT INTO users VALUES ('x','a','other','hash','manager',NULL,1,1)",
-            "INSERT INTO users VALUES ('x','a','other','hash','admin','a',1,1)",
-            "INSERT INTO users VALUES ('x','a','other','hash','unknown',NULL,1,1)",
+            "INSERT INTO users(id,organization_id,username,password_hash,role,branch_id,active,version) VALUES ('x','a','other','hash','cashier','b',1,1)",
+            "INSERT INTO users(id,organization_id,username,password_hash,role,branch_id,active,version) VALUES ('x','a','other','hash','manager',NULL,1,1)",
+            "INSERT INTO users(id,organization_id,username,password_hash,role,branch_id,active,version) VALUES ('x','a','other','hash','admin','a',1,1)",
+            "INSERT INTO users(id,organization_id,username,password_hash,role,branch_id,active,version) VALUES ('x','a','other','hash','unknown',NULL,1,1)",
             "INSERT INTO sessions VALUES ('hash','a','b',100)",
             "INSERT INTO commands VALUES ('a','b','key','hash','{}',100)",
             "INSERT INTO audit VALUES (1,1,'a','b','a','test','item',100,'request')",
@@ -129,7 +129,7 @@ class TestCommercialStorage(unittest.TestCase):
                 conn.execute("INSERT INTO businesses VALUES ('x', 'a', 'MAIN', 1)")
             with self.assertRaises(sqlite3.IntegrityError):
                 conn.execute(
-                    "INSERT INTO users VALUES ('x','a','local','hash','admin',NULL,1,1)"
+                    "INSERT INTO users(id,organization_id,username,password_hash,role,branch_id,active,version) VALUES ('x','a','local','hash','admin',NULL,1,1)"
                 )
             for org in ("a", "b"):
                 conn.execute(

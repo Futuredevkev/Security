@@ -162,7 +162,7 @@ class Rename(Business):
 class Grant(Input):
     """Branch roles require an explicit single branch."""
 
-    role: Literal["admin", "manager", "cashier"]
+    role: Literal["admin", "manager", "cashier", "seller"]
     branch_id: Identifier | None = None
 
     @model_validator(mode="after")

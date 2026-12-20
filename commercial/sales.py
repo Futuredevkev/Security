@@ -6,7 +6,7 @@ from datetime import datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from . import intelligence, portal_access, sales_reports
+from . import intelligence, orders, portal_access, sales_reports
 from . import sales_inputs as s
 from .loyalty import Loyalty
 from .service import Refusal, Service, Session
@@ -206,7 +206,13 @@ class Counter:
                 shift = dict(self.shift) if self.shift else None
                 if shift and self.role == "cashier" and shift["actor_id"] != self.user:
                     raise Refusal(403, "forbidden")
-                return dict(shift=shift, frozen=self.frozen, can_operate=self.operate)
+                flags = orders.policy(self.conn, self.org, self.branch, self.register)
+                return dict(
+                    shift=shift,
+                    frozen=self.frozen,
+                    can_operate=self.operate,
+                    **{k: True for k in ("orders", "attribution") if flags[k]},
+                )
             if body.action == "program":
                 return self.loyalty.program()
             if body.action == "reconcile":
@@ -504,7 +510,7 @@ class Counter:
         """Apply domain state before appending the durable receipt."""
         if isinstance(body, s.Assign):
             user = self.sql(
-                "SELECT branch_id FROM users WHERE organization_id=? AND id=? AND active=1",
+                "SELECT branch_id FROM users WHERE organization_id=? AND id=? AND active=1 AND presale=0",
                 (self.org, body.target),
             ).fetchone()
             _require(user and user[0] in (None, self.branch), 403, "forbidden")
@@ -714,7 +720,12 @@ def write(service: Service, session: Session, body: s.Write, key: str) -> Row:
 
 
 def record(
-    service: Service, store: Store, counter: Counter, body: s.Write, key: str
+    service: Service,
+    store: Store,
+    counter: Counter,
+    body: s.Write,
+    key: str,
+    pos: Row | None = None,
 ) -> Row:
     """Commit the same register effects within a caller-owned transaction."""
     fingerprint = service.customer_fingerprint(body)
@@ -739,6 +750,10 @@ def record(
     }
     result.update(id=counter.id, action=counter.action)
     counter.journal(body, key, fingerprint, result)
+    if isinstance(body, s.Purchase):
+        orders.convert(
+            store, counter.actor, body, counter.id, counter.shift_id, counter.ts, pos
+        )
     store.audit(counter.actor, "sales." + counter.action, counter.id, body.branch_id)
     if "code" in reply:
         result["code"] = reply["code"]

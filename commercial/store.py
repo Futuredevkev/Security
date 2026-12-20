@@ -11,7 +11,7 @@ _COLUMNS = {
     "branches": "id,organization_id,name,business_id,version",
     "installations": "id,organization_id,name,branch_id,version",
     "registers": "id,organization_id,name,branch_id,version",
-    "users": "id,organization_id,username,role,branch_id,active,version",
+    "users": "id,organization_id,username,role,branch_id,active,version,presale",
     "audit": "seq,actor_id,action,resource_id,ts,request_id,branch_id",
     "organizations": "id,name,timezone,currency,version",
 }
@@ -20,6 +20,8 @@ _TABLES = {name: name for name in _COLUMNS}
 
 def _public(row: sqlite3.Row) -> Row:
     result = dict(row)
+    if result.pop("presale", False):
+        result["role"] = "seller"
     if "active" in result:
         result["active"] = bool(result["active"])
     return result
@@ -61,12 +63,12 @@ class Store:
     def session(self, token_hash: str) -> Row | None:
         """Read effective grants again on every request."""
         row = self.conn.execute(
-            """SELECT u.id,u.organization_id,u.username,u.role,u.branch_id,u.version
+            """SELECT u.id,u.organization_id,u.username,u.role,u.presale,u.branch_id,u.version
             FROM sessions s JOIN users u ON s.organization_id=u.organization_id AND s.user_id=u.id
             WHERE s.id=? AND s.expires>? AND u.active=1""",
             (token_hash, int(time.time())),
         ).fetchone()
-        return dict(row) if row else None
+        return _public(row) if row else None
 
     def start_session(self, user: Row, token_hash: str, seconds: int) -> None:
         """Bound concurrent sessions per user and amortize expiry cleanup."""
@@ -258,6 +260,7 @@ def _columns(fields: Row) -> list[str]:
         "username",
         "password_hash",
         "role",
+        "presale",
         "active",
         "business_id",
         "branch_id",

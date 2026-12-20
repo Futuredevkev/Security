@@ -41,6 +41,8 @@ class Ticket(Input):
     amount: int = Field(gt=0, le=10**11)
     channel: Literal["cash", "card", "transfer", "other"]
     currency: Currency
+    seller: str | None = Field(default=None, pattern="^[A-Za-z0-9_.-]{1,32}$")
+    occurred: int | None = Field(default=None, ge=1, le=253402214400)
 
     def purchase(self, cmd: Command) -> Purchase:
         """Route normalized tickets through the ordinary register controls."""

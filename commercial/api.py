@@ -17,7 +17,16 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
-from . import assistance, customers, import_inputs, imports, sales, sales_inputs, team
+from . import (
+    assistance,
+    customers,
+    import_inputs,
+    imports,
+    orders,
+    sales,
+    sales_inputs,
+    team,
+)
 from .customer_inputs import Read, Write
 from .db import DatabaseBusy, InvalidDatabase
 from .insights.access import Access
@@ -242,6 +251,11 @@ def create_app(settings: Settings) -> FastAPI:
     def change_customer(body: Write, session: _Auth, key: _Key) -> Row:
         """Perform one voluntary customer operation."""
         return customers.execute(service, session, body, str(key))
+
+    @api.post("/sales/orders")
+    def mobile_orders(body: orders.Command, session: _Auth, key: _Key) -> Row:
+        """Review orders or perform one authorized transition."""
+        return orders.execute(service, session, body, str(key))
 
     @api.post("/sales/import")
     def pos_import(body: import_inputs.Command, session: _Auth) -> Row:

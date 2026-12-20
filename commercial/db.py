@@ -25,6 +25,7 @@ _MIGRATIONS = tuple(
         "008_imports.sql",
         "009_team.sql",
         "010_assistance.sql",
+        "011_orders.sql",
     )
 )
 _BUSY_SECONDS = 1.0
@@ -218,6 +219,10 @@ class Database:
                             "INSERT OR IGNORE INTO sales_freeze SELECT id FROM organizations"
                         )
                         snapshot.execute("DELETE FROM sales_assignment")
+                        snapshot.execute(
+                            "UPDATE mobile_order SET state='expired', token=NULL, version=version+1 WHERE state IN ('sent','taken','draft','returned')"
+                        )
+                        snapshot.execute("DELETE FROM pos_seller")
                         snapshot.execute(
                             "UPDATE team_goal SET revoked=1 WHERE shift IN (SELECT id FROM sales_shift WHERE closed IS NULL)"
                         )

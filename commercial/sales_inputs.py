@@ -52,6 +52,40 @@ class Cash(Counter):
     reason: Name
 
 
+class Credit(Input):
+    """Proposed credit in exact basis points."""
+
+    mode: Literal["none", "pending", "individual", "shared", "collective"]
+    shares: dict[Identifier, Annotated[int, Field(gt=0, le=10000)]] = Field(
+        default_factory=dict, max_length=8
+    )
+
+    @model_validator(mode="after")
+    def validate_split(self) -> "Credit":
+        """Reject ambiguous splits and repeated credit."""
+        n = len(self.shares)
+        if (
+            self.mode == "individual"
+            and n != 1
+            or self.mode == "shared"
+            and n < 2
+            or self.mode not in ("individual", "shared")
+            and n
+            or n
+            and sum(self.shares.values()) != 10000
+        ):
+            raise ValueError("Invalid allocation")
+        return self
+
+
+class Conversion(Input):
+    """Bind the review to the exact lease and price rules."""
+
+    id: Identifier
+    version: Version
+    policy: str = Field(pattern="^[0-9a-f]{64}$")
+
+
 class Purchase(Counter):
     action: Literal["purchase"]
     amount: Positive
@@ -63,6 +97,8 @@ class Purchase(Counter):
     program_version: Money | None = None
     expected_points: Money | None = None
     acknowledge: bool = False
+    order: Conversion | None = None
+    credit: Credit | None = None
 
     @model_validator(mode="after")
     def check_totals(self) -> "Purchase":
