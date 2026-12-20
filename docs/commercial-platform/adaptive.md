@@ -931,3 +931,28 @@ bridge passed six cases matching "campaigns: owner|adaptive staff questions"
 in 55.5 seconds across desktop, tablet and mobile. Browser coverage
 includes small-group suppression. The positive matched comparison
 was exercised through the API only. No language model ran.
+
+## A01 and A07 forecast selection
+
+Previously the staffing calculation chose the reference by checking
+for a warning key. The forecast response exposed both estimates but
+omitted the selected value. The rolling evaluator now selects once
+using total absolute errors before rounding. It returns recommended
+and selectedMae in minor units, or with a count_ prefix for entries
+and sold orders. The authorized station simulation displays the same
+entry count and uncertainty and retains the baseline warning on ties
+and losses. Pause forecasts to withdraw this input from staffing.
+Queue scenarios continue to use the independent service sample.
+
+Weekly.test_hour uses twelve buckets per hour. Increasing hourly
+counts from 12 to 72 in steps of 12 retained 72 with MAE 12.
+For 24, 24, 24, 120, 24, 36 the median won with MAE 6. The first
+test expectation used 24 from an earlier cut. The last four counts
+give 30 for the next hour. Both staff tools returned 30. Missing
+coverage still removes the staffing range. No shifts were changed.
+
+The staff and forecast suites passed 22 tests, followed by eight
+forecast tests after extending the two hourly scenarios. The same
+six production browser regressions passed in 50.3 seconds. Populated
+forecast comparisons used ASGI tests. Ruff, strict commercial mypy,
+TypeScript, ESLint, Prettier, locale parity and the admin build passed.

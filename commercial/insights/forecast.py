@@ -25,19 +25,25 @@ def evaluate(values: list[int], minimum: int) -> Row:
     total = sum(map(abs, errors))
     volume = sum(map(abs, values[minimum:]))
     recent = values[-minimum:]
+    candidate = round(median(recent))
+    baseline_total = sum(reference)
+    # Compare before rounding. A tie keeps the last comparable observation.
+    selected = total < baseline_total
     return dict(
-        estimate=round(median(recent)),
+        recommended=candidate if selected else values[-1],
+        selectedMae=round(Fraction(min(total, baseline_total), n)),
+        estimate=candidate,
         lowNet=min(recent),
         highNet=max(recent),
         lastNet=values[-1],
         sampleWeeks=len(values),
         cuts=n,
         mae=round(Fraction(total, n)),
-        baselineMae=round(Fraction(sum(reference), n)),
+        baselineMae=round(Fraction(baseline_total, n)),
         bias=round(Fraction(sum(errors), n)),
         intervalPct=round(100 * covered / n),
         weightedPct=round(Fraction(100 * total, volume)) if volume else None,
-        selected=int(total < sum(reference)),
+        selected=int(selected),
     )
 
 
@@ -181,6 +187,8 @@ def project(
                 "count_" + k
                 if k
                 in (
+                    "recommended",
+                    "selectedMae",
                     "estimate",
                     "lowNet",
                     "highNet",

@@ -496,11 +496,10 @@ def _project(
                 "entryForecast",
             )
             if demand["rows"] and (
-                plan := sample.staffing_range(
-                    now, demand["rows"][0], "keepBaseline" in demand["warnings"]
-                )
+                plan := sample.staffing_range(now, demand["rows"][0])
             ):
                 out["rows"][0].update(plan)
+                out["warnings"].extend(demand["warnings"])
                 out["warnings"].append("stationTrial")
             else:
                 out["warnings"].append("needShift")

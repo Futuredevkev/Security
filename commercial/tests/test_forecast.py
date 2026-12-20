@@ -19,7 +19,15 @@ from commercial.tests.test_staff_chat import ask
 class Weekly(SalesFixture):
     def test_cuts(self) -> None:
         """Do not promote a lagging median on a rising series."""
-        self.assertEqual(evaluate(list(range(8)), 4)["selected"], 0)
+        rising = evaluate(list(range(8)), 4)
+        self.assertEqual(rising["selected"], 0)
+        self.assertEqual((rising["recommended"], rising["selectedMae"]), (7, 1))
+        tied = evaluate([0, 0, 0, 0, 0, 10], 4)
+        self.assertEqual(tied["selected"], 0)
+        self.assertEqual((tied["recommended"], tied["selectedMae"]), (10, 5))
+        spike = evaluate([100, 100, 100, 900, 100, 100], 4)
+        self.assertEqual(spike["selected"], 1)
+        self.assertEqual((spike["recommended"], spike["selectedMae"]), (100, 0))
         self.assertIsNone(evaluate([0] * 8, 4)["weightedPct"])
         with self.assertRaises(ValueError):
             evaluate([0] * 5, 4)
@@ -335,6 +343,8 @@ class Weekly(SalesFixture):
         ):
             reply = ask(client, branch, q)
             self.assertEqual(reply["rows"][0][key], expected)
+            prefix = "count_" if key.startswith("count_") else ""
+            self.assertEqual(reply["rows"][0][prefix + "recommended"], expected)
         sample = QueueSample(
             end=int(time.time()),
             stations=1,
@@ -357,9 +367,29 @@ class Weekly(SalesFixture):
         )
         scenario = ask(planner, branch, "Puestos necesarios")["rows"][0]
         self.assertEqual(
+            (scenario["count_recommended"], scenario["count_selectedMae"]), (24, 0)
+        )
+        self.assertEqual(
             (scenario["lowPosts"], scenario["highPosts"], scenario["missingMinutes"]),
             (2, 2, 90),
         )
+        for history, expected, error, baseline in (
+            ([1, 2, 3, 4, 5, 6], 72, 12, True),
+            ([2, 2, 2, 10, 2, 3], 30, 6, False),
+        ):
+            with self.db.transaction(write=True) as db:
+                for week, entries in enumerate(reversed(history), 1):
+                    start = int((target - timedelta(weeks=week)).timestamp())
+                    db.execute(
+                        "UPDATE flow_bucket SET entries=? WHERE ts>=? AND ts<?",
+                        (entries, start, start + 3600),
+                    )
+            for question in ("Pronóstico de entradas", "Required stations"):
+                result = ask(planner, branch, question)
+                row = result["rows"][0]
+                self.assertEqual(row["count_recommended"], expected)
+                self.assertEqual(row["count_selectedMae"], error)
+                self.assertEqual("keepBaseline" in result["warnings"], baseline)
         with self.db.transaction(write=True) as db:
             db.execute("UPDATE flow_bucket SET gaps=1")
         self.assertIn(

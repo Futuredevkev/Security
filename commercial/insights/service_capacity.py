@@ -160,7 +160,7 @@ class QueueSample(BaseModel):
             naiveWaitMae=round(sum(naive) / len(naive)) if naive else None,
         )
 
-    def staffing_range(self, now: int, demand: Row, baseline: bool) -> Row:
+    def staffing_range(self, now: int, demand: Row) -> Row:
         """Convert verified entry bounds into station hours without assigning people."""
         shift = self.staffing
         capacity = self.capacity
@@ -173,8 +173,8 @@ class QueueSample(BaseModel):
             and demand["hour"] == shift.hour
         ):
             return {}
-        center = demand["count_lastNet"] if baseline else demand["count_estimate"]
-        error = demand["count_baselineMae"] if baseline else demand["count_mae"]
+        center = demand["count_recommended"]
+        error = demand["count_selectedMae"]
         low = min(demand["count_lowNet"], max(0, center - error))
         high = max(demand["count_highNet"], center + error)
 
@@ -189,6 +189,8 @@ class QueueSample(BaseModel):
 
         return dict(
             hour=shift.hour,
+            count_recommended=center,
+            count_selectedMae=error,
             queueSharePct=shift.queue_share_pct,
             startingQueue=shift.opening_backlog,
             availableMinutes=shift.available_minutes,
