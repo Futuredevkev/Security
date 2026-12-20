@@ -1,5 +1,10 @@
 # Adaptive analysis work log
 
+This file records successive checkpoints in chronological order.
+Use the [stage 07 matrix](implementation-sequence.md#07-adaptive-analysis-and-supervised-models)
+for current coverage and the outstanding validation limits. Earlier
+measurements and incomplete runs are preserved for comparison.
+
 ## Design and acceptance plan
 
 Existing staff question -> sales/ask -> staff_chat._access -> Counter
@@ -268,7 +273,7 @@ The package from 3a25640db passed zip validation. The commercial
 restoration rehearsal passed on schema 013 including old session denial
 and a frozen ledger. The disposable backup was 1,028,096 bytes. These
 tests do not establish recovery of an active NVR lab on a new host.
-Stage 07 remains open. The remaining work includes authorized review
+At the initial checkpoint, remaining work included authorized review
 and lifecycle UI, protected source adapters and correction provenance,
 per-installation quotas, background expiration, measured queue feedback,
 full matrix and editor integration, plan calibration, model restore
@@ -774,3 +779,22 @@ formatting on all 36 changed Python sources. Strict commercial
 mypy passed on 86 files. The 20 NVR spec lint errors match the
 parent line for line after removing the fixture directory prefix
 and summary. They are in unchanged settings specs.
+
+### C review before approval and final local package check
+
+Each reference and candidate has a keyboard-accessible table
+with true states in rows, predictions in columns and explicit
+unknown values for undefined ratios. It also displays the training
+and validation boundaries. The isolated Chromium and ASGI retest
+opened the table in English and Spanish on all three viewport sizes
+and passed in 38.8 seconds. ESLint on the component and spec,
+translation extraction and the production E2E build passed.
+
+The commercial application archive at ef87d0c1d passed
+python -m zipfile -t with SHA-256
+9f0d9d6137b168aaa926f890222f0b62766ae71b2d9dd37e4690692c9d49f4b7.
+The schema 014 rehearsal used 1036288 bytes. Backup took 0.0339
+seconds and restore took 0.0324 seconds. No runtime dependency
+or lockfile change. The six-window recording measurements predate
+the later refinements. No repeat on a field installation or real
+language model is implied.

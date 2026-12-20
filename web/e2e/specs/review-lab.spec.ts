@@ -85,6 +85,13 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
       await expect(
         page.getByRole("heading", { name: /^(Active|Activo) ·/ }),
       ).toBeVisible();
+      await page
+        .getByText(/Class metrics|Métricas por clase/)
+        .last()
+        .click();
+      await expect(
+        page.getByRole("table", { name: /Rows show|Las filas/ }),
+      ).toBeVisible();
       const pause = button(/^(Pause|Pausar)$/);
       await pause.focus();
       await page.keyboard.press("Enter");

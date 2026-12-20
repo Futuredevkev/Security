@@ -11,7 +11,14 @@ type Review = {
   stamp: number;
   origin: string;
 };
+const states = ["closed", "open", "unknown"] as const;
+type StateLabel = (typeof states)[number];
 type Score = {
+  matrix?: Record<StateLabel, Record<StateLabel, number>>;
+  by_class?: Record<
+    StateLabel,
+    { precision: number | null; sensitivity: number | null }
+  >;
   correct: number;
   samples: number;
   unsafe: number;
@@ -23,6 +30,8 @@ type Candidate = {
   reference: Score;
   score: Score;
   cutoff: number;
+  train_end: number;
+  validation_end: number;
   monitor?: { status: string; coverage_drop?: number };
 };
 type Snapshot = {
@@ -196,6 +205,14 @@ export default function ReviewLab({
       active.current = null;
       working(false);
     }
+  }
+  function percent(n: number | null | undefined) {
+    return n == null
+      ? t("unknown")
+      : n.toLocaleString(i18n.language, {
+          style: "percent",
+          maximumFractionDigits: 1,
+        });
   }
   const reviewed = new Set(state?.reviews.map((r) => r.sequence));
   return (
@@ -533,13 +550,78 @@ export default function ReviewLab({
                   {t("field.end")} {stamp(m.cutoff)}
                 </p>
                 {(["reference", "score"] as const).map((k) => (
-                  <p key={k}>
-                    {label(k)} ·{" "}
-                    {t("lab.metrics", {
-                      ...m[k],
-                      coverage: Math.round(100 * m[k].coverage),
-                    })}
-                  </p>
+                  <div key={k}>
+                    <p>
+                      {label(k)} ·{" "}
+                      {t("lab.metrics", {
+                        ...m[k],
+                        coverage: Math.round(100 * m[k].coverage),
+                      })}
+                    </p>
+                    {m[k].matrix && m[k].by_class && (
+                      <details className="min-w-0">
+                        <summary className="cursor-pointer">
+                          {label("breakdown")} · {label(k)}
+                        </summary>
+                        <p>
+                          {t("lab.cuts", {
+                            train: stamp(m.train_end),
+                            validate: stamp(m.validation_end),
+                          })}
+                        </p>
+                        <div
+                          className="overflow-x-auto"
+                          tabIndex={0}
+                          role="region"
+                          aria-label={label(k)}
+                        >
+                          <table className="w-full text-left">
+                            <caption>{label("matrix")}</caption>
+                            <thead>
+                              <tr>
+                                <th scope="col">{label("state")}</th>
+                                {states.map((prediction) => (
+                                  <th
+                                    key={prediction}
+                                    scope="col"
+                                    className="p-1"
+                                  >
+                                    {t("code." + prediction)}
+                                  </th>
+                                ))}
+                                <th scope="col" className="p-1">
+                                  {label("precision")}
+                                </th>
+                                <th scope="col" className="p-1">
+                                  {label("sensitivity")}
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {states.map((actual) => (
+                                <tr key={actual}>
+                                  <th scope="row">{t("code." + actual)}</th>
+                                  {states.map((prediction) => (
+                                    <td key={prediction} className="p-1">
+                                      {m[k].matrix?.[actual][prediction]}
+                                    </td>
+                                  ))}
+                                  <td className="p-1">
+                                    {percent(m[k].by_class?.[actual].precision)}
+                                  </td>
+                                  <td className="p-1">
+                                    {percent(
+                                      m[k].by_class?.[actual].sensitivity,
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </details>
+                    )}
+                  </div>
                 ))}
                 {m.monitor && <p>{label(m.monitor.status)}</p>}
                 {m.status === "shadow" && (
