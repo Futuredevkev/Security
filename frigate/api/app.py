@@ -291,7 +291,7 @@ async def genai_probe(request: Request, body: GenAIProbeBody):
 @router.get("/config", dependencies=[Depends(allow_any_authenticated())])
 def config(request: Request):
     config_obj: FrigateConfig = request.app.frigate_config
-    config: dict[str, dict[str, Any]] = config_obj.model_dump(
+    config: dict[str, Any] = config_obj.model_dump(
         mode="json", warnings="none", exclude_none=True
     )
 
@@ -299,6 +299,11 @@ def config(request: Request):
 
     # Keep operator contacts, private endpoints and face allowlists out of the UI.
     config.pop("security_alerts", None)
+    if config_obj.security_alerts.enabled and config_obj.auth.enabled:
+        from frigate.api.sensor_console import visible_sites
+
+        if visible_sites(request):
+            config["sensor_console"] = True
 
     # hide environment_vars, the notification email and ffmpeg args (which
     # can carry auth headers) from non-admin users

@@ -65,6 +65,7 @@ from frigate.api import (
     record,
     review,
     security_alerts,
+    sensor_console,
 )
 from frigate.api import app as main_app
 from frigate.api.auth import require_admin_by_default
@@ -150,6 +151,7 @@ ROUTERS = [
     preview.router,
     notification.router,
     security_alerts.router,
+    sensor_console.router,
     export.router,
     hardware.router,
     notices.router,

@@ -3834,6 +3834,326 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /sensor-console/sites:
+    get:
+      tags:
+        - Notifications
+      summary: Visible Sites
+      description: |-
+        **Access:** Any authenticated user.
+
+        List only installations available to this named human account.
+      operationId: visible_sites
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Visible Sites
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/status:
+    get:
+      tags:
+        - Notifications
+      summary: Sensor Status
+      description: |-
+        **Access:** Any authenticated user.
+
+        Return freshness and recent activity with open cases independent of traffic.
+      operationId: sensor_status
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Sensor Status
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/simulate:
+    post:
+      tags:
+        - Notifications
+      summary: Simulate Reading
+      description: |-
+        **Access:** Any authenticated user.
+
+        Generate one edge only in a dedicated simulation store.
+      operationId: simulate_reading
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Exercise'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: string
+                title: Response Simulate Reading
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/readings:
+    post:
+      tags:
+        - Notifications
+      summary: Sensor Reading
+      description: |-
+        **Access:** Any authenticated user.
+
+        Accept a normalized frame from an explicitly enrolled monitor gateway.
+      operationId: sensor_reading
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+        - name: retained
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+            title: Retained
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Signal'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: string
+                title: Response Sensor Reading
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/incidents/{incident}:
+    post:
+      tags:
+        - Notifications
+      summary: Sensor Decision
+      description: |-
+        **Access:** Any authenticated user.
+
+        Apply a checked decision with a current, installation-local assignee.
+      operationId: sensor_decision
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+        - name: incident
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Incident
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Decision'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+    get:
+      tags:
+        - Notifications
+      summary: Sensor History
+      description: |-
+        **Access:** Any authenticated user.
+
+        Read the journal and preview jobs without media or transport metadata.
+      operationId: sensor_history
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+        - name: incident
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Incident
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Sensor History
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/incidents/{incident}/evidence:
+    post:
+      tags:
+        - Notifications
+      summary: Sensor Evidence
+      description: |-
+        **Access:** Any authenticated user.
+
+        Audit access to authorized motion references only.
+      operationId: sensor_evidence
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+        - name: incident
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Incident
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Sensor Evidence
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/export:
+    post:
+      tags:
+        - Notifications
+      summary: Sensor Export
+      description: |-
+        **Access:** Any authenticated user.
+
+        Audit export of up to 200 installation readings.
+      operationId: sensor_export
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Sensor Export
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
   /exports:
     get:
       tags:
@@ -8528,6 +8848,27 @@ components:
         - success
       title: DebugReplayStopResponse
       description: Response for stopping a debug replay session.
+    Decision:
+      properties:
+        action:
+          type: string
+          enum:
+            - assign
+            - acknowledged
+            - resolved
+            - escalated
+          title: Action
+        detail:
+          anyOf:
+            - type: string
+              pattern: ^[a-zA-Z0-9_-]{1,64}$
+            - type: 'null'
+          title: Detail
+      additionalProperties: false
+      type: object
+      required:
+        - action
+      title: Decision
     DeleteFaceImagesBody:
       properties:
         ids:
@@ -8837,6 +9178,27 @@ components:
       required:
         - subLabel
       title: EventsSubLabelBody
+    Exercise:
+      properties:
+        device:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Device
+        capability:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Capability
+        state:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: State
+      additionalProperties: false
+      type: object
+      required:
+        - device
+        - capability
+        - state
+      title: Exercise
     ExportBulkDeleteBody:
       properties:
         ids:
@@ -9778,6 +10140,75 @@ components:
         - alert
         - detection
       title: SeverityEnum
+    Signal:
+      properties:
+        version:
+          type: integer
+          maximum: 1.0
+          minimum: 1.0
+          title: Version
+        device:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Device
+        event:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Event
+        capability:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Capability
+        epoch:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 0.0
+          title: Epoch
+        sequence:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Sequence
+        utc:
+          type: number
+          maximum: 4102444800.0
+          minimum: 0.0
+          title: Utc
+        quality:
+          type: string
+          enum:
+            - synced
+            - uncertain
+          title: Quality
+        state:
+          anyOf:
+            - type: string
+              pattern: ^[a-zA-Z0-9_-]{1,64}$
+            - type: 'null'
+          title: State
+        value:
+          anyOf:
+            - type: number
+            - type: 'null'
+          title: Value
+        unit:
+          anyOf:
+            - type: string
+              pattern: ^[a-zA-Z0-9_-]{1,64}$
+            - type: 'null'
+          title: Unit
+      additionalProperties: false
+      type: object
+      required:
+        - version
+        - device
+        - event
+        - capability
+        - epoch
+        - sequence
+        - utc
+        - quality
+      title: Signal
     StartExportResponse:
       properties:
         success:

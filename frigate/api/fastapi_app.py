@@ -31,6 +31,7 @@ from frigate.api import (
     record,
     review,
     security_alerts,
+    sensor_console,
 )
 from frigate.api import app as main_app
 from frigate.api.auth import get_jwt_secret, limiter, require_admin_by_default
@@ -155,6 +156,7 @@ def create_fastapi_app(
     app.include_router(preview.router)
     app.include_router(notification.router)
     app.include_router(security_alerts.router)
+    app.include_router(sensor_console.router)
     app.include_router(export.router)
     app.include_router(hardware.router)
     app.include_router(notices.router)
