@@ -258,7 +258,7 @@ def _projection(camera: object, settings: ReviewPolicy, name: str) -> Record:
     mask = getattr(camera, "motion").rasterized_mask
     if mask is None or mask.size > 16000000:
         raise ValueError("Invalid mask")
-    total, before, after = placement(
+    scenario = placement(
         mask.shape,
         polygon(plan.area),
         [polygon(k) for k in plan.private],
@@ -270,10 +270,12 @@ def _projection(camera: object, settings: ReviewPolicy, name: str) -> Record:
     return dict(
         area=plan.area,
         proposed=plan.proposed,
-        eligible=total,
-        before=before,
-        after=after,
-        gain=round(100 * (after - before) / total, 2),
+        eligible=scenario.eligible,
+        before=scenario.before,
+        after=scenario.after,
+        singleLoss=scenario.single_loss,
+        insetCoverage=scenario.inset,
+        gain=round(100 * (scenario.after - scenario.before) / scenario.eligible, 2),
         required=plan.redundancy,
         cost=plan.cost_minor,
     )

@@ -47,6 +47,8 @@ type Snapshot = {
     before: number;
     after: number;
     gain: number;
+    singleLoss: number;
+    insetCoverage: number;
     required: number;
     cost: number | null;
   };

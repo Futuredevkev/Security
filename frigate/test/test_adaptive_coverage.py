@@ -5,7 +5,7 @@ from unittest import TestCase
 import cv2
 import numpy as np
 
-from frigate.security_alerts.coverage import ImageCheck, View, placement
+from frigate.security_alerts.coverage import ImageCheck, Placement, View, placement
 
 
 class TestCoverage(TestCase):
@@ -95,8 +95,14 @@ class TestCoverage(TestCase):
             return np.array([[left, 0], [right, 0], [right, 9], [left, 9]])
 
         args = ((10, 10), rect(0, 9), [rect(8, 9)])
-        self.assertEqual(placement(*args, [rect(0, 4)], rect(3, 9)), (80, 50, 80))
-        self.assertEqual(placement(*args, [rect(0, 4)], rect(3, 9), 2), (80, 0, 20))
-        self.assertEqual(placement(*args, [], rect(3, 9), 2), (80, 0, 0))
+        self.assertEqual(
+            placement(*args, [rect(0, 4)], rect(3, 9)), Placement(80, 50, 80, 50, 56)
+        )
+        self.assertEqual(
+            placement(*args, [rect(0, 4)], rect(3, 9), 2), Placement(80, 0, 20, 0, 0)
+        )
+        self.assertEqual(placement(*args, [], rect(3, 9), 2), Placement(80, 0, 0, 0, 0))
         with self.assertRaises(ValueError):
             placement(*args, [], rect(3, 10))
+        with self.assertRaises(ValueError):
+            placement(*args, [], rect(4, 4))

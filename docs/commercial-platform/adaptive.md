@@ -737,3 +737,17 @@ The fixture measured an increase of 12 entries per hour with a
 both directions and missing samples. Duration in a zone is distinct
 from measured waiting time. Test_access_rates, strict mypy, locale
 checks, lint, builds and six Insights browser tests passed.
+
+### A08 placement sensitivity
+
+A projection now includes the worst covered pixel count after losing
+one footprint and a separate sensitivity check that shrinks every
+footprint by one pixel. These scenarios use the existing calibrated
+plane, private exclusions and required source depth. They give no
+statistical confidence or real installation guarantee. The synthetic
+plan covers 80 eligible pixels, falling to 50 on a single loss and
+56 on inset. Requiring two sources gives 20 and then zero in either
+stress case. Degenerate polygons are invalid. Limit the plan to
+32 Mi pixel-footprint combinations. The Linux suite passed 72 tests
+after this change, plus focused mypy, Ruff, lint, extraction and
+the E2E production build.

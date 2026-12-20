@@ -81,6 +81,17 @@ class ImageCheck:
         return status
 
 
+@dataclass(frozen=True)
+class Placement:
+    """Eligible and covered pixels under independent hypothetical scenarios."""
+
+    eligible: int
+    before: int
+    after: int
+    single_loss: int
+    inset: int
+
+
 def placement(
     shape: tuple[int, int],
     zone: np.ndarray,
@@ -89,7 +100,7 @@ def placement(
     proposal: np.ndarray,
     required: int = 1,
     allowed_mask: np.ndarray | None = None,
-) -> tuple[int, int, int]:
+) -> Placement:
     """Count eligible, currently covered and proposed pixels in one verified plane.
 
     Footprints must already reflect range, obstructions and mounting limits.
@@ -101,6 +112,7 @@ def placement(
         or len(excluded) > 32
         or len(shape) != 2
         or not all(1 <= n <= 2048 for n in shape)
+        or shape[0] * shape[1] * (len(existing) + len(excluded) + 1) > 32 * 1024 * 1024
     ):
         raise ValueError("Invalid projection limits")
 
@@ -114,7 +126,10 @@ def placement(
             or np.any(poly >= shape[::-1])
         ):
             raise ValueError("Invalid calibrated polygon")
-        return cv2.fillPoly(np.zeros(shape, np.uint8), [poly.astype(np.int32)], 1)
+        points = poly.astype(np.int32)
+        if cv2.contourArea(points) <= 0:
+            raise ValueError("Degenerate footprint")
+        return cv2.fillPoly(np.zeros(shape, np.uint8), [points], 1)
 
     allowed = mask(zone)
     if allowed_mask is not None:
@@ -126,12 +141,27 @@ def placement(
     if not allowed.any():
         raise ValueError("No eligible area")
     depth = np.zeros(shape, np.uint8)
-    for footprint in existing:
-        depth += mask(footprint)
+    inset = np.zeros_like(depth)
+    kernel = np.ones((3, 3), np.uint8)
+    before = 0
 
-    def count() -> int:
-        return int(np.count_nonzero((depth >= required) & (allowed == 1)))
+    def count(field: np.ndarray) -> int:
+        return int(np.count_nonzero((field >= required) & (allowed == 1)))
 
-    before = count()
-    depth += mask(proposal)
-    return int(allowed.sum()), before, count()
+    footprints = [*existing, proposal]
+    for i, footprint in enumerate(footprints):
+        if i == len(existing):
+            before = count(depth)
+        source = mask(footprint)
+        depth += source
+        inset += cv2.erode(
+            source, kernel, borderType=cv2.BORDER_CONSTANT, borderValue=0
+        )
+    # Only pixels exactly at the requested depth can lose coverage.
+    critical = ((depth == required) & (allowed == 1)).astype(np.uint8)
+    loss = max(
+        cv2.countNonZero(cv2.bitwise_and(critical, mask(footprint)))
+        for footprint in footprints
+    )
+    after = count(depth)
+    return Placement(int(allowed.sum()), before, after, after - loss, count(inset))
