@@ -1087,6 +1087,13 @@ test("campaigns: owner simulates, approves and pauses", async ({
   await button(page, "Resume").click();
   await button(page, "Review ranking").click();
   await expect(page.getByText(/Private · first/)).toBeVisible();
+  await button(page, "Staff assistant").click();
+  await button(page, "Campaign outcomes").click();
+  const article = page.getByRole("article");
+  await expect(article).toContainText("Choose an authorized edition");
+  await page.getByRole("button", { name: /^[a-f0-9]{32}$/ }).click();
+  await expect(article).toContainText("Group withheld");
+  await expect(article.getByRole("table")).toHaveCount(0);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

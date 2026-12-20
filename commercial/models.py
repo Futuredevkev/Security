@@ -81,6 +81,9 @@ class CampaignComparison(Input):
             or self.exposed > self.eligible
             or self.buyers > min(self.eligible, self.tickets)
             or self.control_buyers > self.control_eligible
+            # scores() retains only purchases with a positive net amount.
+            or self.net < self.tickets
+            or self.control_net < self.control_buyers
             or not self.eligible <= 2 * self.control_eligible <= 4 * self.eligible
             or len(self.prior_net) != len(self.prior_control_net)
             or any(

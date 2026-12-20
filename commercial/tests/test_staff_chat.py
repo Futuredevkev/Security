@@ -705,7 +705,19 @@ class Projections(TestCase):
             matched=True,
         )
 
-        def compare(**changes: Any) -> Row:
+        for invalid in (
+            dict(control_net=4),
+            dict(net=4),
+            dict(exposed=11),
+            dict(control_buyers=11),
+            dict(prior_net=[200000] * 3),
+            dict(prior_control_net=[200000] * 5),
+            dict(cutoff=stop - 1),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                CampaignComparison.model_validate(study.model_dump() | invalid)
+
+        def compare(*, evidence: bool = False, **changes: Any) -> Row:
             client = lab.login(
                 settings=lab.config.model_copy(
                     update={
@@ -717,11 +729,19 @@ class Projections(TestCase):
             with patch("commercial.staff_chat.time") as clock:
                 clock.time.return_value = stop + 3
                 clock.monotonic.side_effect = time.monotonic
-                return ask(client, lab.branch_id, "Campaign outcomes", subject=cid)
+                return ask(
+                    client,
+                    lab.branch_id,
+                    "Resultados de la campaña" if evidence else "Campaign outcomes",
+                    subject=cid,
+                    evidence=evidence,
+                )
 
         matched = compare()
         self.assertIn("pairedComparison", matched["warnings"])
         metrics = matched["rows"][0]
+        self.assertEqual(metrics["studyCutoff"], stop + 2)
+        self.assertEqual(compare(evidence=True)["evidence"], [metrics])
         self.assertEqual(
             (
                 metrics["netDifference"],
@@ -741,6 +761,8 @@ class Projections(TestCase):
             dict(matched=False),
             dict(cutoff=stop + 4),
             dict(branch=south),
+            dict(organization=uuid4().hex),
+            dict(currency="USD"),
         ):
             self.assertNotIn("netDifference", compare(**changes)["rows"][0])
         analyst = lab.login(
@@ -751,6 +773,23 @@ class Projections(TestCase):
         # Approval after all purchases leaves no shared ledger rows.
         clean = ask(analyst, lab.branch_id, "Campaign outcomes", subject=cid)
         self.assertEqual(clean["rows"][0]["net"], 300010)
+        # A pause and resume after the last sale leaves identical totals,
+        # but the study cannot certify the full exposure window.
+        with lab.db.transaction(write=True) as conn:
+            interval = conn.execute(
+                """INSERT INTO campaign_interval
+                SELECT campaign,last_seq,last_seq FROM campaign_interval
+                WHERE campaign=?""",
+                (cid,),
+            ).lastrowid
+        interrupted = compare(evidence=True)
+        self.assertEqual(interrupted["evidence"], interrupted["rows"])
+        self.assertEqual(interrupted["rows"][0]["net"], 300010)
+        self.assertNotIn("netDifference", interrupted["rows"][0])
+        self.assertIn("comparisonUnavailable", interrupted["warnings"])
+        with lab.db.transaction(write=True) as conn:
+            conn.execute("DELETE FROM campaign_interval WHERE rowid=?", (interval,))
+        self.assertEqual(compare()["rows"][0]["netDifference"], 40010)
         with lab.db.transaction(write=True) as conn:
             conn.execute(
                 "UPDATE sales_entry SET refunded=10 WHERE organization_id=? AND branch_id=? AND amount=60000 AND action='purchase'",

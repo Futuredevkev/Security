@@ -514,7 +514,7 @@ const moneyKeys =
   "estimate lowNet highNet lastNet mae baselineMae bias gross refunds fee remaining net average delta volume basket timing credited target gap amount individual group cap fixed threshold previous priorCredit share budget allocated redemptionBudget left controlNet netDifference differenceLow differenceHigh rewardCost studyCost marginDifference".split(
     " ",
   );
-const times = "first stop hour expires".split(" ");
+const times = "first stop hour expires studyCutoff".split(" ");
 function Result({
   scope,
   data: d,

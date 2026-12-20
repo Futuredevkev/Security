@@ -880,3 +880,54 @@ ran 73 tests successfully. Generated the API authorization spec and
 verified it with --check. Focused mypy, Ruff, ESLint, localization,
 production bundle and the browser review lifecycle passed. No real
 camera, private image or production installation was used.
+
+## A06 matched campaign windows
+
+The laptop resumed from bb37ed9c4453cdf34f7ce110497a2c2b68e6fac5,
+including the comparison settings from 088975417. The study follows
+the existing staff outcomes permission, campaign scope and ledger
+read. There is no new customer or security tool. The owner can pause
+outcomes for the branch. To withdraw only the comparison, remove the
+campaign ID from Settings.campaign_comparisons and reload settings.
+
+Use CampaignComparison in commercial/models.py with the closed
+version, organization, branch, currency, effective start, exclusive
+end and review cutoff in Unix seconds. Use the same retained purchase
+definition on both sides. Every ticket has at least one minor unit
+remaining after refunds. Review exposure separately from enrollment.
+Only mark matched after checking independent selection, concurrent
+coverage, equal durations, weekday mix, fixed populations and four
+to twelve paired prior periods. The application cannot verify those
+external observations. The result displays the study cutoff separately
+from the live query time. Recheck the source after any correction.
+
+The synthetic cohort and control each have ten eligible members.
+The observed net of 300010 less 250000 and the median prior gap
+of 10000 gives 40010 minor units. The historical sensitivity range
+is 30010 to 50010. At 5000 basis points and 5000 total costs the
+estimated margin is 15005 and rounded return is 300 percent.
+Missing costs suppress margin and return. Zero cost suppresses return.
+These are conditional estimates, with no causal or field validation.
+
+Projections.test_campaign reproduced an incorrect 40010 difference
+after a pause and resume with no intervening sales. Read at most two
+rows using campaign_period and require one finalized interval.
+The study has no per-interval controls. A split now keeps 300010
+observed but withholds the comparison on a fresh evidence read.
+Removing the synthetic split restores the original estimate. A late
+refund instead shows 300000 provisional and withholds the comparison.
+The validator also previously accepted four minor units across five
+retained tickets or control buyers. Both cases must fail validation.
+
+Windows Python 3.11.9, isolated commercial/requirements-test.txt.
+The initial interval fix passed python -m unittest discover -s
+commercial/tests (173 tests). After adding the input checks, python
+-m unittest commercial.tests.test_staff_chat commercial.tests.test_forecast
+passed 22 tests including the 40-question staff bank. Strict mypy
+with --follow-imports=silent passed on 86 files. Ruff, TypeScript,
+ESLint, Prettier, check-locales.js and both commercial builds passed.
+Playwright with the production admin bundle and temporary ASGI
+bridge passed six cases matching "campaigns: owner|adaptive staff questions"
+in 55.5 seconds across desktop, tablet and mobile. Browser coverage
+includes small-group suppression. The positive matched comparison
+was exercised through the API only. No language model ran.

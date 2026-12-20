@@ -208,6 +208,7 @@ def _compare(study: CampaignComparison, result: Row) -> Row:
     gap = result["net"] - study.control_net * scale
     delta = gap - median(offsets)
     metrics: Row = dict(
+        studyCutoff=study.cutoff,
         eligibleCount=study.eligible,
         exposureCount=study.exposed,
         controlCount=study.control_eligible,
@@ -299,8 +300,16 @@ def budget(
         warnings = ["campaignOverlap"] if overlap else []
         provisional = row["state"] != "closed" or values != plan["scores"]
         if study and (study.organization, study.branch) == engine.scope and not overlap:
+            # A single matched window cannot describe pauses, even if no
+            # purchases were posted between pause and resume.
+            intervals = engine.conn.execute(
+                "SELECT last_seq FROM campaign_interval WHERE campaign=? LIMIT 2",
+                (cid,),
+            ).fetchall()
             if (
                 not provisional
+                and len(intervals) == 1
+                and intervals[0][0] is not None
                 and study.matched
                 and row["effective"]
                 and row["closed"]
