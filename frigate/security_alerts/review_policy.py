@@ -57,6 +57,9 @@ class AreaBinding(Settings):
     partition: Name
     sensor_zone: Name
     verified: bool = False
+    opportunity_device: Name | None = None
+    opportunity_capability: Literal["contact", "pir"] = "contact"
+    opportunity_seconds: int = Field(default=30, ge=1, le=120, strict=True)
 
 
 class ReviewPolicy(Settings):

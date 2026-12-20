@@ -170,7 +170,18 @@
     "previousReviewed": "Previous reviewed cases",
     "currentReviewed": "Current reviewed cases",
     "previousShare": "Previous confirmed share (%)",
-    "currentShare": "Current confirmed share (%)"
+    "currentShare": "Current confirmed share (%)",
+    "opportunitySeconds": "Matching window on either side (s)",
+    "previousOpportunities": "Previous observed sensor episodes",
+    "currentOpportunities": "Current observed sensor episodes",
+    "previousMatchedPct": "Previous episodes with a confirmation (%)",
+    "currentMatchedPct": "Current episodes with a confirmation (%)",
+    "previousSignalFirst": "Previous matches with signal first",
+    "currentSignalFirst": "Current matches with signal first",
+    "previousIncidentFirst": "Previous matches with incident first",
+    "currentIncidentFirst": "Current matches with incident first",
+    "previousSimultaneous": "Previous matches at the same time",
+    "currentSimultaneous": "Current matches at the same time"
   },
   "matches": "Visual similarity is a hypothesis. It cannot establish identity.",
   "code": {
@@ -198,7 +209,7 @@
     "false_alarm": "False alarm",
     "confirmed_threat": "Confirmed threat"
   },
-  "patternNote": "Resolved, confirmed incidents by local hour. At least two in either seven-day period. Check recording gaps and rule changes before comparing counts. Shares use resolved reviews. Rates require seven complete recorded hours and are limited to the first four groups. Small counts are uncertain.",
+  "patternNote": "Resolved confirmations by local hour, at least two in either week. Shares use resolved reviews. Rates require seven complete recorded hours for each of the first four groups. Optional sensor comparisons match one observed opening or motion episode per confirmation, in either order. A match does not establish cause. Small samples are uncertain. Check gaps, clocks and rule changes.",
   "storageNote": "Recording volume, last 30 samples at most. Median consumption to 10% free space requires five consecutive samples. Cleanup resets the estimate. Check retention and writes.",
   "matrixNote": "Zones share the camera's finalized main recordings. A view check applies only to the sampled moment. Object evidence uses the latest 256 events starting in the period per camera. No matching event leaves detection unknown. Check masks and test the zone on site. Neither a signal nor a contact proves recording.",
   "lab": {

@@ -941,6 +941,8 @@ class SecurityChat(unittest.TestCase):
 
     def test_pattern_holdout(self):
         """Use only resolved prior cases and complete hours for replay."""
+        import json
+
         repo = self.lab.svc.repo
 
         def noon(day):
@@ -982,10 +984,107 @@ class SecurityChat(unittest.TestCase):
         self.assertTrue(row["repeatedInHoldout"])
         self.assertEqual(row["leadToFirstMinutes"], 28 * 60)
         self.assertEqual(row["dwellSeconds"], 3)
+        self.assertNotIn("currentOpportunities", row)
+        settings = self.lab.root / "patterns.json"
+        os.environ["FRIGATE_REVIEW_POLICY"] = str(settings)
+        binding = dict(
+            site="west",
+            zone="gate",
+            partition="main",
+            sensor_zone="front",
+            verified=True,
+            opportunity_device="entrance",
+            opportunity_seconds=30,
+        )
+
+        def configure(**changes):
+            settings.write_text(
+                json.dumps(
+                    dict(
+                        generation="lab",
+                        views={"front": "gate"},
+                        bindings={"front": binding | changes},
+                    )
+                )
+            )
+
+        configure()
+        for seq, day in enumerate((7, 8, 9, 14, 15, 15, 16, 17), 1):
+            self.lab.now = noon(day).timestamp() + seq
+            reply = self.client.post(
+                "/sensor-console/west/readings",
+                headers={"remote-user": "panel"},
+                json={
+                    **self.lab.frame,
+                    "sequence": seq,
+                    "event": f"signal{seq}",
+                    "utc": self.lab.now,
+                },
+            )
+            self.assertEqual(reply.json(), "live")
+        for question in ("Recurring incidents", "Incidentes recurrentes"):
+            row = self.ask(question)["rows"][0]
+            self.assertEqual(row["previousOpportunities"], 3)
+            self.assertEqual(row["currentOpportunities"], 4)
+            self.assertEqual(row["previousMatchedPct"], 66.7)
+            self.assertEqual(row["currentMatchedPct"], 50)
+            self.assertEqual(row["currentIncidentFirst"], 2)
+            self.assertEqual(row["currentSignalFirst"], 0)
+        for changes in (
+            dict(opportunity_device="smoke"),
+            dict(site="lab"),
+            dict(verified=False),
+            dict(sensor_zone="stock"),
+        ):
+            configure(**changes)
+            row = self.ask("Recurring incidents")["rows"][0]
+            self.assertNotIn("currentOpportunities", row)
+        configure()
+        station = self.lab.svc.sensors.stations["west"]
+        with patch.dict(station.config.users, alex="installer"):
+            row = self.ask("Recurring incidents")["rows"][0]
+            self.assertNotIn("currentOpportunities", row)
+            self.assertNotIn("site", row)
         self.lab.svc.config.holidays[noon(14).date()] = "armed_home"
         row = self.ask("Recurring incidents")["rows"][0]
+        self.assertNotIn("currentOpportunities", row)
         self.assertNotIn("repeatedInHoldout", row)
         self.assertIsNone(row["currentRate"])
+
+    def test_signal_order(self):
+        """Keep observation order separate from arrival order and reject bad clocks."""
+        split = datetime(2026, 12, 13, 8, tzinfo=ZoneInfo("America/Montevideo"))
+        end = split.replace(day=20)
+        stamps = [split.replace(day=i, hour=12).timestamp() for i in (7, 8, 14, 15)]
+        rows = [
+            dict(
+                observed=t,
+                received=t + 10,
+                signal="active",
+                verdict="live",
+                version="v1",
+            )
+            for t in reversed(stamps)
+        ]
+        cases = [stamps[0], stamps[1] + 5, stamps[2] + 5, stamps[3] - 3]
+
+        def compare(signals):
+            return security_chat._opportunities(signals, cases, 12, split, end, 30)
+
+        score = compare(rows)
+        self.assertEqual(score["previousSimultaneous"], 1)
+        self.assertEqual(score["previousSignalFirst"], 1)
+        self.assertEqual(score["currentSignalFirst"], 1)
+        self.assertEqual(score["currentIncidentFirst"], 1)
+        self.assertEqual(score["currentMatchedPct"], 100)
+        for changes in (
+            dict(verdict="late"),
+            dict(verdict="clock"),
+            dict(verdict="maintenance"),
+            dict(version="v2"),
+            dict(received=stamps[-1] + 31),
+        ):
+            self.assertFalse(compare([rows[0] | changes, *rows[1:]]))
 
     def test_patterns(self):
         """Keep resolved confirmations apart from false and open cases."""

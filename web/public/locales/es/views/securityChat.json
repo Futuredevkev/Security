@@ -170,7 +170,18 @@
     "previousReviewed": "Casos revisados previos",
     "currentReviewed": "Casos revisados actuales",
     "previousShare": "Confirmados previos (%)",
-    "currentShare": "Confirmados actuales (%)"
+    "currentShare": "Confirmados actuales (%)",
+    "opportunitySeconds": "Ventana de coincidencia antes y después (s)",
+    "previousOpportunities": "Episodios del sensor observados antes",
+    "currentOpportunities": "Episodios del sensor observados ahora",
+    "previousMatchedPct": "Episodios anteriores con confirmación (%)",
+    "currentMatchedPct": "Episodios actuales con confirmación (%)",
+    "previousSignalFirst": "Coincidencias anteriores con señal primero",
+    "currentSignalFirst": "Coincidencias actuales con señal primero",
+    "previousIncidentFirst": "Coincidencias anteriores con incidente primero",
+    "currentIncidentFirst": "Coincidencias actuales con incidente primero",
+    "previousSimultaneous": "Coincidencias simultáneas anteriores",
+    "currentSimultaneous": "Coincidencias simultáneas actuales"
   },
   "matches": "La similitud visual es una hipótesis. No identifica personas.",
   "code": {
@@ -198,7 +209,7 @@
     "false_alarm": "Falsa alarma",
     "confirmed_threat": "Amenaza confirmada"
   },
-  "patternNote": "Incidentes cerrados y confirmados por hora local. Al menos dos en alguno de los períodos de siete días. Revisá cortes de grabación y cambios de reglas antes de comparar. Los porcentajes usan revisiones resueltas. Las tasas requieren siete horas grabadas completas y se limitan a los primeros cuatro grupos. Los conteos pequeños son inciertos.",
+  "patternNote": "Confirmaciones cerradas por hora local, al menos dos en alguna semana. Los porcentajes usan revisiones resueltas. Las tasas requieren siete horas grabadas completas por cada uno de los primeros cuatro grupos. La comparación opcional vincula un episodio de apertura o movimiento observado por confirmación, en cualquier orden. Una coincidencia no demuestra la causa. Las muestras pequeñas son inciertas. Revisá cortes, relojes y cambios de reglas.",
   "storageNote": "Volumen de grabaciones, hasta 30 muestras. La mediana de consumo hasta el 10 % libre requiere cinco muestras consecutivas. La limpieza reinicia el cálculo. Revisá retención y escritura.",
   "matrixNote": "Las zonas comparten las grabaciones principales finalizadas de la cámara. La revisión de la vista solo vale para el momento de la muestra. Se consultan los últimos 256 eventos iniciados en el período por cámara. Sin coincidencias, la detección queda sin verificar. Revisá las máscaras y probá la zona en el local. Ni la señal ni un contacto prueban que haya grabación.",
   "lab": {

@@ -711,6 +711,65 @@ def _evidence(case: Row, result: Row) -> str | None:
     return str(event) if valid else None
 
 
+def _opportunities(
+    signals: list[Row],
+    confirmations: list[float],
+    hour: int,
+    split: datetime,
+    end: datetime,
+    seconds: int,
+) -> Row:
+    """Match observed edges to confirmations once, without crossing the holdout."""
+    start = (split - timedelta(days=7)).timestamp()
+    stop = end.timestamp()
+    boundary = split.timestamp()
+    versions: set[str] = set()
+    edges: list[list[float]] = [[], []]
+    for entry in sorted(signals, key=lambda x: x["observed"]):
+        stamp = entry["observed"]
+        if not start <= stamp < stop:
+            continue
+        if datetime.fromtimestamp(stamp, end.tzinfo).hour != hour:
+            continue
+        if (
+            entry["verdict"] != "live"
+            or abs(entry["received"] - stamp) > seconds
+            or entry["received"] >= stop
+            or (entry["received"] < boundary) != (stamp < boundary)
+        ):
+            return {}
+        versions.add(entry["version"])
+        if entry["signal"] not in ("open", "active"):
+            continue
+        bucket = edges[int(stamp >= boundary)]
+        if not bucket or stamp - bucket[-1] > seconds:
+            bucket.append(stamp)
+    if len(versions) != 1 or any(len(group) < 2 for group in edges):
+        return {}
+    result: Row = dict(opportunitySeconds=seconds)
+    for index, prefix in enumerate(("previous", "current")):
+        cases = [t for t in confirmations if int(t >= boundary) == index]
+        # Earliest eligible pair wins. Both lists are chronological.
+        cursor = signal_first = incident_first = simultaneous = 0
+        for edge in edges[index]:
+            while cursor < len(cases) and cases[cursor] < edge - seconds:
+                cursor += 1
+            if cursor == len(cases) or cases[cursor] > edge + seconds:
+                continue
+            signal_first += int(edge < cases[cursor])
+            incident_first += int(edge > cases[cursor])
+            simultaneous += int(edge == cases[cursor])
+            cursor += 1
+        count = len(edges[index])
+        matched = signal_first + incident_first + simultaneous
+        result[prefix + "Opportunities"] = count
+        result[prefix + "MatchedPct"] = round(100 * matched / count, 1)
+        result[prefix + "SignalFirst"] = signal_first
+        result[prefix + "IncidentFirst"] = incident_first
+        result[prefix + "Simultaneous"] = simultaneous
+    return result
+
+
 def _alerts(
     request: Request, result: Row, now: datetime, check: Callable[[], None]
 ) -> None:
@@ -744,11 +803,14 @@ def _alerts(
         Group = tuple[str, str, str, int, bool, str]
         counts: dict[Group, list[int]] = {}
         latest: dict[Group, Row] = {}
-        first_seen: dict[Group, float] = {}
+        confirmed: dict[Group, list[float]] = {}
         revised: set[Group] = set()
         from frigate.security_alerts.review_policy import policy
 
         settings = policy() if svc.config.dry_run else None
+        signals: dict[tuple[str, str], list[Row]] = {}
+        if settings and any(b.opportunity_device for b in settings.bindings.values()):
+            _area_status(request, result["cameras"][:12], check, signals)
         excluded: set[str] = set()
         if settings:
             for scope in settings.keys():
@@ -763,7 +825,12 @@ def _alerts(
                         excluded.add(sequence)
         for case in cases:
             check()
-            if case["decision"] is None:
+            if (
+                case["decision"] is None
+                or case["resolved"] is None
+                or case["resolved"] >= now.timestamp()
+                or case["resolved"] < case["created"]
+            ):
                 continue
             data = json.loads(case["data"])
             if data["camera"] not in result["cameras"] or data["category"] == "test":
@@ -792,8 +859,7 @@ def _alerts(
             pair[index + 2] += 1
             if case["decision"] == "confirmed_threat":
                 pair[index] += 1
-                if index:
-                    first_seen.setdefault(key, case["created"])
+                confirmed.setdefault(key, []).append(case["created"])
                 latest[key] = data
         for key, (before, after, prior, current) in sorted(counts.items()):
             camera, zone, rule, hour, dry, revision = key
@@ -843,12 +909,29 @@ def _alerts(
                 and row["previousRate"] is not None
                 and row["currentRate"] is not None
             ):
+                times = confirmed[key]
                 row.update(
                     repeatedInHoldout=after >= 2,
-                    leadToFirstMinutes=int((first_seen[key] - split.timestamp()) // 60)
+                    leadToFirstMinutes=int((times[before] - split.timestamp()) // 60)
                     if after >= 2
                     else None,
                 )
+                if settings and dry and (camera, zone) in signals:
+                    binding = settings.bindings[camera]
+                    comparison = _opportunities(
+                        signals[camera, zone],
+                        times,
+                        hour,
+                        split,
+                        now,
+                        binding.opportunity_seconds,
+                    )
+                    if comparison:
+                        row.update(
+                            comparison,
+                            capability=binding.opportunity_capability,
+                            site=binding.site,
+                        )
         if not result["rows"]:
             result["status"] = "unknown"
         return
@@ -960,7 +1043,10 @@ def _camera_trend(history: list[Row], name: str, now: float) -> Row:
 
 
 def _area_status(
-    request: Request, cameras: list[str], check: Callable[[], None]
+    request: Request,
+    cameras: list[str],
+    check: Callable[[], None],
+    signals: dict[tuple[str, str], list[Row]] | None = None,
 ) -> dict[tuple[str, str], Row]:
     from frigate.security_alerts.review_policy import policy
 
@@ -977,6 +1063,7 @@ def _area_status(
         binding = settings.bindings.get(name)
         if (
             not binding
+            or (signals is not None and not binding.opportunity_device)
             or not binding.verified
             or settings.views.get(name) != binding.zone
             or binding.site not in visible
@@ -1003,6 +1090,21 @@ def _area_status(
             for d in devices
             if d["area"] == area and d["capability"] not in ("video", "battery")
         ]
+        if signals is not None:
+            timeline = snapshots[site]["timeline"]
+            if len(timeline) < 200 and any(
+                d["device"] == binding.opportunity_device
+                and d["capability"] == binding.opportunity_capability
+                for d in points
+            ):
+                signals[name, binding.zone] = [
+                    entry
+                    for entry in timeline
+                    if entry["area"] == area
+                    and entry["device"] == binding.opportunity_device
+                    and entry["capability"] == binding.opportunity_capability
+                ]
+            continue
         rows[name, binding.zone] = dict(
             site=site,
             area=area,

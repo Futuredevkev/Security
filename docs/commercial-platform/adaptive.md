@@ -1075,3 +1075,36 @@ environment, set FRIGATE_REVIEW_TEST_PYTHON to its Python executable
 and optionally FRIGATE_REVIEW_TEST_WSL to the Debian distribution
 name on Windows. Run the desktop review-lab.spec.ts Playwright test
 after e2e:build. The existing offline image option remains available.
+
+## A10 observed sensor episodes
+
+Existing security administrator read -> verified monitor binding ->
+authorized console timeline -> bounded comparison of resolved
+confirmations. No second incident store, personal identifiers or
+automatic alarm changes. In a verified bindings entry set
+opportunity_device to the device in the same partition and zone,
+opportunity_capability to contact or pir and opportunity_seconds
+to 1 through 120 (default 30). Remove opportunity_device to keep
+only the camera report. The actor also needs monitor timeline
+access. The first twelve cameras and first four comparable groups
+bound the calculation. The settings digest invalidates old sessions.
+
+The denominator counts observed openings or PIR activations in the
+same local hour. Combine bursts from the first edge for the configured
+window. Match confirmations once in time order within that distance
+on either side. Never cross the weekly split. Report signal first,
+incident first and simultaneous pairs separately. Require two observed
+episodes in each period and one sensor rule version. Suppress on a
+full 200-row timeline, late or uncertain readings, excessive lag,
+holiday, missing recorded hours, withdrawn binding or insufficient
+access. No assumption of complete sensor supervision. A low percentage
+does not authorize reducing protection.
+
+The prior API lacked the denominator. In test_pattern_holdout the
+two weekly matches yielded 66.7 and 50 percent over three and four
+observed episodes. A duplicate burst added no episode. Installer,
+simulation and wrong-area reads retained the independent camera
+result without the sensor comparison. test_signal_order covered
+reversed arrival, both orders, equal timestamps, changed version,
+late data, maintenance and clock uncertainty. All 24 security chat
+tests passed on Debian, including the 40-question bank.
