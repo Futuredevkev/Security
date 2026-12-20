@@ -23,7 +23,8 @@
     "alarms": "¿Por qué saltó esta alarma?",
     "quality": "Falsas alarmas esta semana",
     "storage": "Presión de almacenamiento",
-    "patterns": "Incidentes recurrentes"
+    "patterns": "Incidentes recurrentes",
+    "coverageMatrix": "Cobertura por zona"
   },
   "kind": {
     "events": "Inicio de eventos",
@@ -34,7 +35,8 @@
     "similar": "Coincidencias visuales del índice",
     "clarify": "Falta aclarar",
     "storage": "Presión de almacenamiento",
-    "patterns": "Incidentes recurrentes"
+    "patterns": "Incidentes recurrentes",
+    "coverageMatrix": "Cobertura por zona"
   },
   "selector": {
     "off": "Registros locales",
@@ -108,7 +110,11 @@
     "split": "Corte entre períodos",
     "localHour": "Hora local",
     "previousCases": "Casos anteriores",
-    "currentCases": "Casos actuales"
+    "currentCases": "Casos actuales",
+    "signalNow": "Cuadros actuales",
+    "coveredPct": "Grabado (%)",
+    "verifiedVision": "Visión útil verificada",
+    "verifiedDetection": "Detección verificada"
   },
   "matches": "La similitud visual es una hipótesis. No identifica personas.",
   "code": {
@@ -137,5 +143,6 @@
     "confirmed_threat": "Amenaza confirmada"
   },
   "patternNote": "Incidentes cerrados y confirmados por hora local. Al menos dos en alguno de los períodos de siete días. Revisá cortes de grabación y cambios de reglas antes de comparar.",
-  "storageNote": "Volumen de grabaciones, hasta 30 muestras. La mediana de consumo hasta el 10 % libre requiere cinco muestras consecutivas. La limpieza reinicia el cálculo. Revisá retención y escritura."
+  "storageNote": "Volumen de grabaciones, hasta 30 muestras. La mediana de consumo hasta el 10 % libre requiere cinco muestras consecutivas. La limpieza reinicia el cálculo. Revisá retención y escritura.",
+  "matrixNote": "Última hora de grabaciones principales finalizadas por cámara. Las zonas de una cámara comparten grabación. Verificá máscaras, visión útil y detección en el local. La señal o un contacto no prueban grabación."
 }

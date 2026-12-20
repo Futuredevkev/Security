@@ -151,3 +151,37 @@ commercial.tests.test_staff_chat.Projections.test_campaign. Staff bank
 p50/95/99 was 14.63/18.68/128.02 ms. The production staff bundle and
 ASGI bridge passed the existing staff questions on desktop, tablet and
 mobile. Those browser cases do not exercise the new controls.
+
+## A03, A08 and A09
+
+frigate/security_alerts/coverage.py and frigate/test/test_adaptive_coverage.py
+exercise explicit grayscale references in memory and polygons in one
+calibrated plane. Replacing ImageCheck is a recalibration decision.
+Stalled source timestamps, loss, blur, occlusion and shifted synthetic
+crops latch the guard. No inference of cause. This guard is not wired
+to production capture or a model dispatcher. Drop the instance to release
+the reference. The synthetic plan excluded 20 of 100 pixels, increased
+single coverage from 50 to 80 and had 20 double-covered pixels. Removing
+one footprint reduced double coverage to zero. No physical placement,
+automatic registration, verified obstacles or editor integration.
+
+The admin question Zone coverage or Cobertura por zona compares current
+FPS with actual recording gaps over the previous hour. A synthetic live
+camera had 0% stored video. Useful vision and detection remain unknown.
+No inference of sensor redundancy. Withdraw by reverting the read.
+Final Linux replay of test_security_chat, test_adaptive_coverage,
+test_learning and test_classification_input_parity passed 20 tests.
+Security bank p50/95/99 was 4.49/5.93/70.04 ms. Rebuilt NVR bundle,
+checked the component with ESLint and reran locale extraction in CI mode.
+
+## B signal comparison
+
+Run python3 -m sensors.quality and python3 -m unittest sensors.test_quality
+sensors.test_bridge sensors.test_lab in the NVR image. Windows Python
+lacked Pydantic and the commercial environment lacked ruamel.yaml. No
+additional dependency installed. All 21 Linux cases passed. The original
+one-hour rate includes a five-minute outage. The new covered-hour rate
+is 1.09 for video or contact alone versus 2.18 combined. Precision fell
+from 0.80 to 0.714 while sensitivity rose from 0.667 to 0.833. Both
+arrival orders agreed. Reject promotion under the false-positive gate.
+No dispatch or inference policy changed.

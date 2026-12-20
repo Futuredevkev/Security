@@ -251,6 +251,7 @@ export default function SecurityChat({ back }: { back: () => void }) {
           "alarms",
           "sensors",
           "quality",
+          "coverageMatrix",
           "storage",
           "patterns",
         ]
@@ -345,6 +346,7 @@ export default function SecurityChat({ back }: { back: () => void }) {
             {report.kind === "similar" && <p>{t("matches")}</p>}
             {report.sensorStatus && <p>{t(report.sensorStatus)}</p>}
             {report.limited && <p>{t("limited")}</p>}
+            {report.kind === "coverageMatrix" && <p>{t("matrixNote")}</p>}
             {report.kind === "patterns" && <p>{t("patternNote")}</p>}
             {report.kind === "storage" && <p>{t("storageNote")}</p>}
             {report.kind === "quality" && <p>{t("bias")}</p>}

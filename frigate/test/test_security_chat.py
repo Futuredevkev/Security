@@ -288,6 +288,16 @@ class SecurityChat(unittest.TestCase):
             any(r.get("motion") is False for r in self.ask("Alarms")["rows"])
         )
 
+    def test_zone_matrix(self):
+        """Keep duplicate names separate and never treat signal as footage."""
+        for question in ("Zone coverage", "Cobertura por zona"):
+            rows = self.ask(question)["coverage"]
+            self.assertEqual(len(rows), 3)
+            row = next(r for r in rows if r["camera"] == "entrada")
+            self.assertTrue(row["signalNow"])
+            self.assertEqual(row["coveredPct"], 0)
+            self.assertIsNone(row["verifiedVision"])
+
     def test_storage(self):
         """Forecast a known slope and abstain after rotation."""
         now = datetime(

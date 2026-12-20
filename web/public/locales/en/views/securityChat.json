@@ -23,7 +23,8 @@
     "alarms": "Why did the alarm trigger?",
     "quality": "False alarms this week",
     "storage": "Storage pressure",
-    "patterns": "Recurring incidents"
+    "patterns": "Recurring incidents",
+    "coverageMatrix": "Zone coverage"
   },
   "kind": {
     "events": "Event starts",
@@ -34,7 +35,8 @@
     "similar": "Visual matches across the index",
     "clarify": "Clarification needed",
     "storage": "Storage pressure",
-    "patterns": "Recurring incidents"
+    "patterns": "Recurring incidents",
+    "coverageMatrix": "Zone coverage"
   },
   "selector": {
     "off": "Local records",
@@ -108,7 +110,11 @@
     "split": "Period boundary",
     "localHour": "Local hour",
     "previousCases": "Previous cases",
-    "currentCases": "Current cases"
+    "currentCases": "Current cases",
+    "signalNow": "Current frames",
+    "coveredPct": "Recorded (%)",
+    "verifiedVision": "Useful view verified",
+    "verifiedDetection": "Detection verified"
   },
   "matches": "Visual similarity is a hypothesis. It cannot establish identity.",
   "code": {
@@ -137,5 +143,6 @@
     "confirmed_threat": "Confirmed threat"
   },
   "patternNote": "Resolved, confirmed incidents by local hour. At least two in either seven-day period. Check recording gaps and rule changes before comparing counts.",
-  "storageNote": "Recording volume, last 30 samples at most. Median consumption to 10% free space requires five consecutive samples. Cleanup resets the estimate. Check retention and writes."
+  "storageNote": "Recording volume, last 30 samples at most. Median consumption to 10% free space requires five consecutive samples. Cleanup resets the estimate. Check retention and writes.",
+  "matrixNote": "Last hour of finalized main recordings per camera. Zones on the same camera share the same recording. Verify masks, useful view and detection on site. A live signal or a contact cannot prove recording."
 }

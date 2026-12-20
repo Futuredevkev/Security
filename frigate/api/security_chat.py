@@ -58,6 +58,7 @@ class Read(StrEnum):
     QUALITY = "quality"
     PATTERNS = "patterns"
     STORAGE = "storage"
+    COVERAGE = "coverageMatrix"
     CLARIFY = "clarify"
 
 
@@ -82,6 +83,8 @@ def interpret(question: str, cameras: Row) -> tuple[Read, list[str], str]:
         q,
     ):
         return unclear
+    if q in ("cobertura por zona", "zone coverage"):
+        return Read.COVERAGE, all_names, ""
     if q in ("incidentes recurrentes", "recurring incidents"):
         return Read.PATTERNS, all_names, ""
     if q in ("presion de almacenamiento", "storage pressure"):
@@ -560,7 +563,7 @@ def _read(
         _alerts(request, result, now, check)
     if kind in (Read.ALARMS, Read.SENSORS):
         _sensors(request, result, check)
-    if kind in (Read.EVENTS, Read.HEALTH):
+    if kind in (Read.EVENTS, Read.HEALTH, Read.COVERAGE):
         stats = request.app.stats_emitter.get_latest_stats() or {}
         updated = stats.get("service", {}).get("last_updated", 0)
         result["limited"] |= len(result["cameras"]) > 12
@@ -573,6 +576,32 @@ def _read(
                 if 0 <= now.timestamp() - updated <= 120
                 else {}
             )
+            if kind == Read.COVERAGE:
+                summary = _coverage(name, result["start"], result["end"])
+                missing = summary["missingSeconds"]
+                zones = sorted(camera.zones)
+                result["limited"] |= len(zones) > 8 or summary["limited"]
+                for zone in zones[:8] or [None]:
+                    result["coverage"].append(
+                        dict(
+                            **summary,
+                            zone=zone,
+                            recording=camera.record.enabled,
+                            signalNow=metrics["camera_fps"] > 0
+                            if metrics.get("camera_fps") is not None
+                            else None,
+                            coveredPct=round(
+                                100 * (1 - missing / (result["end"] - result["start"])),
+                                2,
+                            )
+                            if missing is not None and result["end"] > result["start"]
+                            else None,
+                            verifiedVision=None,
+                            verifiedDetection=None,
+                            updated=updated or None,
+                        )
+                    )
+                continue
             result["coverage"].append(
                 dict(
                     **_coverage(name, result["start"], result["end"]),
@@ -625,7 +654,7 @@ async def answer(request: Request, body: Question) -> Row:
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     start = midnight - timedelta(hours=2) if night else now - timedelta(hours=1)
     end = min(now, midnight + timedelta(hours=6)) if night else now
-    timed = kind in (Read.HEALTH, Read.EVENTS)
+    timed = kind in (Read.HEALTH, Read.EVENTS, Read.COVERAGE)
     result: Row = dict(
         revision=revision,
         kind=kind,
