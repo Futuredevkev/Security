@@ -213,6 +213,15 @@ class Counter:
                     frozen=self.frozen,
                     can_operate=self.operate,
                     **{k: True for k in ("orders", "attribution") if flags[k]},
+                    **(
+                        {"campaigns": True}
+                        if self.role == "manager"
+                        and self.sql(
+                            "SELECT 1 FROM campaign WHERE org=? AND branch=? LIMIT 1",
+                            self.scope,
+                        ).fetchone()
+                        else {}
+                    ),
                 )
             if body.action == "program":
                 return self.loyalty.program()

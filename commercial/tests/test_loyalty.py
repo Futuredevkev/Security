@@ -245,7 +245,23 @@ class LoyaltyTests(unittest.TestCase):
             self.assertEqual(guest.visit("c", 2)["points"], 3)
             self.assertEqual(self.engine(conn).visit("a", 1)["points"], 0)
             self.assertFalse(self.engine(conn).account("a")["segmentation"])
+            from commercial.campaign_rules import Rules, scores
+            from commercial.tests.test_campaigns import edition
+
+            policy = Rules.model_validate(
+                {**edition(), "start": "2024-04-01", "end": "2024-04-30"}
+            )
+            member = guest.account("c")["member_id"]
+            for branch in ("shop", "second"):
+                conn.execute(
+                    """INSERT INTO sales_entry(seq,organization_id,branch_id,id,actor_id,action,ts,day,timezone,currency,member_id,amount,cash,payments,items)
+                 VALUES(1,'o',?,?,'user','purchase',?,'2024-04-05','America/Montevideo',?,?,10000,10000,'{}','[]')""",
+                    (branch, uuid4().hex, self.ts, guest.currency, member),
+                )
+            self.assertEqual(scores(guest, policy, 0, "test"), {member: 10000})
+            self.assertFalse(scores(self.engine(conn), policy, 0, "test"))
             guest.segment("c", False)
+            self.assertFalse(scores(guest, policy, 0, "test"))
             guest.close("c")
             self.assertFalse(guest.account("c"))
             self.assertEqual(self.engine(conn).account("a")["available"], 3)

@@ -19,6 +19,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from . import (
     assistance,
+    campaigns,
     customers,
     import_inputs,
     imports,
@@ -251,6 +252,11 @@ def create_app(settings: Settings) -> FastAPI:
     def change_customer(body: Write, session: _Auth, key: _Key) -> Row:
         """Perform one voluntary customer operation."""
         return customers.execute(service, session, body, str(key))
+
+    @api.post("/sales/campaigns")
+    def customer_campaigns(body: campaigns.Command, session: _Auth, key: _Key) -> Row:
+        """Manage branch campaigns and review customer awards."""
+        return campaigns.execute(service, session, body, str(key))
 
     @api.post("/sales/orders")
     def mobile_orders(body: orders.Command, session: _Auth, key: _Key) -> Row:

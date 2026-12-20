@@ -1,0 +1,140 @@
+"""Customer projection without seller, register or private ranking fields."""
+
+import json
+from typing import Literal
+from uuid import uuid4
+
+from .campaign_rules import Rules, scores
+from .loyalty import Loyalty
+from .models import Identifier, Input
+from .order_rules import require
+from .store import Row
+
+
+class Participation(Input):
+    """Session-bound decisions about one published campaign."""
+
+    action: Literal["participate", "withdraw", "claim"]
+    campaign: Identifier
+
+
+def decide(engine: Loyalty, customer: str, body: Participation) -> Row:
+    """Record voluntary participation, withdrawal or review request."""
+    sql = engine.conn.execute
+    cid = body.campaign
+    row = sql(
+        "SELECT rules,state FROM campaign WHERE org=? AND branch=? AND id=? AND state IN ('active','paused','closed')",
+        (*engine.scope, cid),
+    ).fetchone()
+    member = engine._required(customer)
+    require(row, 403)
+    if body.action == "participate":
+        rules = Rules.model_validate_json(row["rules"])
+        require(
+            member["segmentation"]
+            and rules.visible
+            and row["state"] == "active"
+            and engine.now < rules.window(engine.zone)[1]
+        )
+        sql(
+            "INSERT INTO campaign_alias VALUES(?,?,?) ON CONFLICT(campaign,customer) DO NOTHING",
+            (cid, customer, uuid4().hex[:16]),
+        )
+    elif body.action == "withdraw":
+        sql(
+            "DELETE FROM campaign_alias WHERE campaign=? AND customer=?",
+            (cid, customer),
+        )
+    sql(
+        "INSERT INTO campaign_event(campaign,ts,action,subject) VALUES(?,?,?,?)",
+        (cid, engine.now, body.action, member["id"]),
+    )
+    return {}
+
+
+def wallet(engine: Loyalty, customer: str, account: Row) -> list[Row]:
+    """Re-rank only current participants, suppress groups smaller than five."""
+    sql = engine.conn.execute
+    member = account["member_id"]
+    items = []
+    for row in sql(
+        "SELECT * FROM campaign WHERE org=? AND branch=? AND state IN ('active','paused','closed') ORDER BY rowid DESC",
+        engine.scope,
+    ):
+        cid = row["id"]
+        r = Rules.model_validate_json(row["rules"])
+        values: dict[str, int] = {}
+        alias = None
+        board = []
+        if account["segmentation"]:
+            values = (
+                json.loads(row["snapshot"])["scores"]
+                if row["snapshot"]
+                else scores(engine, r, row["effective"], cid)
+            )
+            if r.visible:
+                peers = {}
+                for link in sql(
+                    """SELECT a.alias,l.member_id,l.customer_id FROM campaign_alias a JOIN loyalty_link l ON a.customer=l.customer_id
+                    WHERE a.campaign=? AND l.segmentation=1 AND l.organization_id=? AND l.branch_id=?""",
+                    (cid, *engine.scope),
+                ):
+                    if link[2] == customer:
+                        alias = link[0]
+                    peers[link[0]] = values.get(link[1], 0)
+                if alias and len(peers) >= 5:
+                    rank = 0
+                    previous = -1
+                    for index, key in enumerate(
+                        sorted(peers, key=lambda x: (-peers[x], x))
+                    ):
+                        if peers[key] != previous:
+                            rank = index + 1
+                            previous = peers[key]
+                        board.append(dict(alias=key, rank=rank))
+        awards = []
+        for award in sql(
+            "SELECT * FROM campaign_award WHERE campaign=? AND member=?", (cid, member)
+        ):
+            state = award["state"]
+            if state in ("earned", "available") and award["expires"] <= engine.now:
+                state = "expired"
+            awards.append(
+                dict(
+                    id=award["id"],
+                    reward=award["reward_id"],
+                    expires=award["expires"],
+                    state=state,
+                    receipt=award["receipt"],
+                    proof=award["proof"]
+                    if state == "available" and not engine.held
+                    else None,
+                )
+            )
+        items.append(
+            dict(
+                id=cid,
+                name=r.name,
+                start=r.start,
+                end=r.end,
+                state=row["state"],
+                effective=row["effective"],
+                metric=r.metric,
+                audience=r.audience,
+                grace=r.grace,
+                cap=r.cap,
+                sample=r.sample,
+                prizes=[p.model_dump(exclude={"cost"}) for p in r.prizes],
+                score=values.get(member, 0) if account["segmentation"] else None,
+                alias=alias,
+                board=board,
+                joinable=bool(
+                    r.visible
+                    and account["segmentation"]
+                    and row["state"] == "active"
+                    and engine.now < r.window(engine.zone)[1]
+                ),
+                awards=awards,
+            )
+        )
+    return items

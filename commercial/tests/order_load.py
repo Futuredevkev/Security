@@ -76,9 +76,49 @@ def measure(enabled: bool) -> None:
                     ),
                 ).raise_for_status()
         start = 0
+
+        active = fixture.db
+        with active.transaction() as conn:
+            campaigns = (
+                enabled and conn.execute("PRAGMA user_version").fetchone()[0] >= 12
+            )
+        cid = ""
+        if campaigns:
+            from commercial.tests.test_campaigns import edition
+
+            for version, step in enumerate(("draft", "simulate", "approve")):
+                payload: Row = (
+                    dict(rules=edition("gift"))
+                    if not version
+                    else dict(id=cid, version=version)
+                )
+                reply = fixture.owner_session.post(
+                    ROOT + "sales/campaigns",
+                    json=dict(branch_id=branch, action=step, **payload),
+                    headers={"Idempotency-Key": str(uuid4())},
+                )
+                reply.raise_for_status()
+                cid = reply.json()["id"]
+        reviewers = [fixture.owner_session, fixture.operator("owner")]
         for size in [100, 1000, 10000]:
             for i in range(start, size, 500):
                 _seed(fixture, i, min(size, i + 500))
+            with active.transaction(write=True) as conn:
+                conn.executemany(
+                    """INSERT INTO sales_entry(seq,organization_id,branch_id,id,actor_id,action,ts,day,timezone,currency,member_id,amount,cash,payments,items)
+                 VALUES(?,?,?,?,?,'purchase',unixepoch(),date('now','-3 hours'),'America/Montevideo','UYU',?,10000,10000,'{"cash":10000}','[]')""",
+                    (
+                        (
+                            size * 1000 + i,
+                            fixture.org,
+                            branch,
+                            uuid4().hex,
+                            fixture.identity["id"],
+                            f"{i:032x}",
+                        )
+                        for i in range(start, size)
+                    ),
+                )
             start = size
 
             def sample(index: int) -> list[float]:
@@ -86,7 +126,19 @@ def measure(enabled: bool) -> None:
                 result = []
                 for _ in range(50):
                     before = time.perf_counter()
-                    if action == "list":
+                    if action == "ranking":
+                        fixture.call("ranking", client=reviewers[index])
+                    elif action == "review":
+                        review = reviewers[index].post(
+                            ROOT + "sales/campaigns",
+                            json=dict(
+                                branch_id=branch, action="review", id=cid, version=3
+                            ),
+                            headers={"Idempotency-Key": str(uuid4())},
+                        )
+                        review.raise_for_status()
+                        fixture.assertEqual(len(review.json()["plan"]["scores"]), size)
+                    elif action == "list":
                         queue = client.post(
                             ROOT + "sales/orders",
                             json=dict(
@@ -116,7 +168,8 @@ def measure(enabled: bool) -> None:
 
             with ThreadPoolExecutor(2) as pool:
                 for action in (
-                    ["overview", "purchase", "list"]
+                    ["overview", "purchase", "list", "ranking"]
+                    + (["review"] if campaigns else [])
                     if enabled
                     else ["overview", "purchase"]
                 ):

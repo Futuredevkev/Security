@@ -1,0 +1,443 @@
+"""Owner-approved customer awards and independent branch review."""
+
+import json
+import time
+from typing import Literal
+from uuid import uuid4
+
+from pydantic import Field
+
+from .campaign_rules import Rules, allocate, scores
+from .loyalty import Loyalty
+from .loyalty_rules import Program
+from .models import Identifier, Input
+from .order_rules import policy, require
+from .service import Service, Session
+from .store import Row
+
+
+class Restrictions(Input):
+    """Owner prohibitions on future approvals, independent of sales policies."""
+
+    rankings: bool | None = None
+    challenges: bool | None = None
+    rewards: bool | None = None
+
+
+def _limits(engine: Loyalty) -> Row:
+    layers = policy(engine.conn, *engine.scope, None)["layers"]
+    blocked: dict[str, str] = {}
+    for level, layer in layers.items():
+        row = engine.conn.execute(
+            "SELECT version,rules FROM campaign_policy WHERE org=? AND scope=? ORDER BY version DESC LIMIT 1",
+            (engine.scope[0], layer["scope"]),
+        ).fetchone()
+        layer.update(
+            version=row[0] if row else 0, rules=json.loads(row[1]) if row else {}
+        )
+        for key, value in layer["rules"].items():
+            if value is False:
+                blocked.setdefault(key, level)
+    return dict(layers=layers, blocked=blocked)
+
+
+class Command(Input):
+    """A new edition requires a new draft."""
+
+    branch_id: Identifier
+    action: Literal[
+        "list",
+        "restrict",
+        "draft",
+        "simulate",
+        "approve",
+        "pause",
+        "resume",
+        "review",
+        "close",
+        "issue",
+        "deliver",
+        "correct",
+        "resolve",
+    ]
+    id: Identifier | None = None
+    rules: Rules | None = None
+    level: Literal["organization", "business", "branch"] = "branch"
+    restrictions: Restrictions | None = None
+    version: int = Field(default=0, ge=0)
+    award: Identifier | None = None
+    proof: Identifier | None = None
+    fixture: list[int] = Field(default_factory=list, max_length=100)
+    reason: (
+        Literal["return", "duplicate", "split", "conflict", "claim", "verified"] | None
+    ) = None
+
+
+def _plan(
+    engine: Loyalty, r: Rules, values: dict[str, int], fixture: bool = False
+) -> Row:
+    inventory = engine._claimed(engine.config)
+    catalog = {item.id: item for item in engine.config.rewards}
+    stock = {}
+    eligible = {}
+    tiers: dict[str, str | None] = {}
+    for prize in r.prizes:
+        item = catalog.get(prize.reward)
+        require(item)
+        assert item
+        stock[item.id] = max(0, item.stock - inventory.get(item.id, 0))
+        if item.tier and not fixture:
+            if not tiers and values:
+                tiers = {
+                    row["id"]: engine.evaluate_tier(dict(row))
+                    for row in engine.conn.execute(
+                        "SELECT id,spend,tier FROM loyalty_member WHERE organization_id=? AND branch_id=?",
+                        engine.host,
+                    )
+                    if row["id"] in values
+                }
+            eligible[item.id] = {m for m in values if tiers.get(m) == item.tier}
+    return allocate(r, values, stock, eligible)
+
+
+def _reserve(engine: Loyalty, cid: str, r: Rules, plan: Row) -> None:
+    sql = engine.conn.execute
+    catalog = {item.id: item for item in engine.config.rewards}
+    for member, slots in plan["awards"].items():
+        for slot in slots:
+            item = catalog[r.prizes[slot].reward]
+            require(
+                item.stock
+                and sql(
+                    """INSERT INTO loyalty_inventory VALUES(?,?,?,1)
+              ON CONFLICT(organization_id,branch_id,reward_id) DO UPDATE SET claimed=claimed+1 WHERE claimed<?""",
+                    (*engine.host, item.id, item.stock),
+                ).rowcount
+            )
+            sql(
+                "INSERT INTO campaign_award VALUES(?,?,?,?,?,?,?,?,NULL)",
+                (
+                    uuid4().hex,
+                    cid,
+                    member,
+                    slot,
+                    item.id,
+                    engine.now + item.days * 86400,
+                    "earned" if r.manual else "available",
+                    uuid4().hex,
+                ),
+            )
+
+
+def _apply(engine: Loyalty, cmd: Command) -> Row:
+    sql = engine.conn.execute
+    scope = engine.scope
+    action = cmd.action
+    now = engine.now
+    if action == "restrict":
+        layer = _limits(engine)["layers"][cmd.level]
+        require(cmd.version == layer["version"] and cmd.restrictions)
+        assert cmd.restrictions
+        sql(
+            "INSERT INTO campaign_policy VALUES(?,?,?,?,?,?)",
+            (
+                scope[0],
+                layer["scope"],
+                cmd.version + 1,
+                cmd.restrictions.model_dump_json(),
+                engine.actor,
+                now,
+            ),
+        )
+        return dict(id=layer["scope"])
+    if action == "list":
+        return dict(
+            items=[
+                dict(row, rules=json.loads(row["rules"]))
+                for row in sql(
+                    "SELECT id,state,version,rules,program,closed FROM campaign WHERE org=? AND branch=? ORDER BY rowid DESC",
+                    scope,
+                )
+            ],
+            limits=_limits(engine),
+            host=engine.host[1],
+            currency=engine.currency,
+            zone=engine.zone,
+            rewards=[item.model_dump() for item in engine.config.rewards],
+            held=engine.held,
+        )
+    cid = cmd.id or uuid4().hex
+    result: Row = dict(id=cid)
+    if action == "draft":
+        require(cmd.rules and engine.version and not cmd.id)
+        assert cmd.rules
+        require(cmd.rules.window(engine.zone)[1] > now)
+        _plan(engine, cmd.rules, {})
+        sql(
+            "INSERT INTO campaign VALUES(?,?,?,?,?,?,'draft',1,NULL,NULL,NULL)",
+            (cid, *scope, engine.host[1], engine.version, cmd.rules.model_dump_json()),
+        )
+    else:
+        row = sql(
+            "SELECT * FROM campaign WHERE org=? AND branch=? AND id=?", (*scope, cid)
+        ).fetchone()
+        require(row, 403)
+        state = row["state"]
+        # Keep eligibility and expiry pinned while honoring lower live ceilings.
+        pinned = Program.model_validate_json(
+            sql(
+                "SELECT config FROM loyalty_program WHERE organization_id=? AND branch_id=? AND version=?",
+                (*engine.host, row["program"]),
+            ).fetchone()[0]
+        )
+        ceilings = {item.id: item.stock for item in engine.config.rewards}
+        for item in pinned.rewards:
+            item.stock = min(item.stock, ceilings.get(item.id, 0))
+        engine.config = pinned
+        r = Rules.model_validate_json(row["rules"])
+        first, stop, due = r.window(engine.zone)
+        if action == "close" and state == "closed":
+            return dict(id=cid, closed=row["closed"])
+        require(row["version"] == cmd.version)
+        if action in ("simulate", "review"):
+            values = scores(engine, r, row["effective"] or first, cid)
+            if action == "simulate":
+                require(
+                    state in ("draft", "simulated")
+                    and all(0 < x <= 10**12 for x in cmd.fixture)
+                )
+                if cmd.fixture:
+                    result["fixture"] = _plan(
+                        engine, r, {str(i): x for i, x in enumerate(cmd.fixture)}, True
+                    )
+                result["plan"] = _plan(engine, r, values)
+                sql(
+                    "UPDATE campaign SET state='simulated',version=version+1 WHERE id=?",
+                    (cid,),
+                )
+            else:
+                plan = (
+                    json.loads(row["snapshot"])
+                    if row["snapshot"]
+                    else _plan(engine, r, values)
+                )
+                allowed = {
+                    x[0]
+                    for x in sql(
+                        "SELECT member_id FROM loyalty_link WHERE organization_id=? AND branch_id=? AND segmentation=1",
+                        scope,
+                    )
+                }
+                result.update(
+                    signals=[
+                        dict(signal)
+                        for signal in sql(
+                            """SELECT e.id,count(*) AS tickets FROM sales_entry e
+                    JOIN sales_entry d ON d.organization_id=e.organization_id AND d.branch_id=e.branch_id
+                      AND d.member_id=e.member_id AND d.seq>e.seq AND d.ts BETWEEN e.ts AND e.ts+120
+                      AND d.action='purchase' AND d.currency=e.currency
+                    JOIN loyalty_link l ON l.member_id=e.member_id AND l.branch_id=e.branch_id AND l.segmentation=1
+                    WHERE e.organization_id=? AND e.branch_id=? AND e.action='purchase' AND e.currency=?
+                      AND e.ts>=? AND e.ts<? AND d.ts<? GROUP BY e.id LIMIT 50""",
+                            (
+                                *scope,
+                                engine.currency,
+                                row["effective"] or first,
+                                stop,
+                                stop,
+                            ),
+                        )
+                    ],
+                    plan={
+                        **plan,
+                        **{
+                            key: {m: v for m, v in plan[key].items() if m in allowed}
+                            for key in ("scores", "ranks", "awards")
+                        },
+                    },
+                    changed=any(
+                        values.get(m) != plan["scores"].get(m) for m in allowed
+                    ),
+                    awards=[
+                        dict(a)
+                        for a in sql(
+                            """SELECT id,slot,CASE WHEN state IN ('earned','available') AND expires<=? THEN 'expired' ELSE state END AS state,
+                              expires,receipt FROM campaign_award WHERE campaign=?""",
+                            (now, cid),
+                        )
+                    ],
+                    events=[
+                        dict(e, subject=None)
+                        if e["action"] in ("participate", "withdraw")
+                        else dict(e)
+                        for e in sql(
+                            "SELECT ts,action,subject,reason FROM campaign_event WHERE campaign=? ORDER BY seq DESC LIMIT 100",
+                            (cid,),
+                        )
+                    ],
+                )
+        elif action in ("approve", "pause", "resume", "close"):
+            require(
+                state
+                == dict(
+                    approve="simulated", pause="active", resume="paused", close="active"
+                )[action]
+            )
+            if action == "close":
+                require(now >= due and not engine.held)
+                plan = _plan(engine, r, scores(engine, r, row["effective"], cid))
+                _reserve(engine, cid, r, plan)
+                sql(
+                    "UPDATE campaign SET closed=?,snapshot=? WHERE id=?",
+                    (now, json.dumps(plan, sort_keys=True), cid),
+                )
+                result["closed"] = now
+            last = sql(
+                "SELECT coalesce(max(seq),0) FROM sales_entry WHERE organization_id=? AND branch_id=?",
+                scope,
+            ).fetchone()[0]
+            if action in ("approve", "resume"):
+                sql("INSERT INTO campaign_interval VALUES(?,?,NULL)", (cid, last))
+            if action in ("pause", "close"):
+                sql(
+                    "UPDATE campaign_interval SET last_seq=? WHERE campaign=? AND last_seq IS NULL",
+                    (last, cid),
+                )
+            if action == "approve":
+                blocked = _limits(engine)["blocked"]
+                require(
+                    not (
+                        r.visible
+                        and "rankings" in blocked
+                        or r.prizes
+                        and "rewards" in blocked
+                        or any(p.kind in ("top", "place") for p in r.prizes)
+                        and "rankings" in blocked
+                        or (
+                            not r.prizes
+                            or any(p.kind in ("goal", "community") for p in r.prizes)
+                        )
+                        and "challenges" in blocked
+                    )
+                )
+                require(
+                    now < stop
+                    and engine.version == row["program"]
+                    and engine.current == engine.currency
+                    and not engine.held
+                )
+                sql(
+                    "UPDATE campaign SET effective=? WHERE id=?", (max(now, first), cid)
+                )
+            sql(
+                "UPDATE campaign SET state=?,version=version+1 WHERE id=?",
+                (
+                    dict(
+                        approve="active",
+                        pause="paused",
+                        resume="active",
+                        close="closed",
+                    )[action],
+                    cid,
+                ),
+            )
+        elif action == "resolve":
+            require(cmd.reason)
+        else:
+            require(state == "closed" and cmd.award)
+            award = sql(
+                "SELECT * FROM campaign_award WHERE campaign=? AND id=?",
+                (cid, cmd.award),
+            ).fetchone()
+            require(award, 403)
+            if action == "correct":
+                require(cmd.reason and award["state"] in ("earned", "available"))
+                sql(
+                    "UPDATE loyalty_inventory SET claimed=claimed-1 WHERE organization_id=? AND branch_id=? AND reward_id=?",
+                    (*engine.host, award["reward_id"]),
+                )
+                sql(
+                    "UPDATE campaign_award SET state='corrected' WHERE id=?",
+                    (cmd.award,),
+                )
+            else:
+                require(
+                    not engine.held
+                    and award["expires"] > now
+                    and sql(
+                        "SELECT 1 FROM loyalty_link WHERE organization_id=? AND branch_id=? AND member_id=?",
+                        (*scope, award["member"]),
+                    ).fetchone()
+                )
+                if action == "issue":
+                    require(award["state"] == "earned")
+                    sql(
+                        "UPDATE campaign_award SET state='available' WHERE id=?",
+                        (cmd.award,),
+                    )
+                else:
+                    require(
+                        award["state"] == "available" and cmd.proof == award["proof"]
+                    )
+                    result["receipt"] = uuid4().hex
+                    sql(
+                        "UPDATE campaign_award SET state='redeemed',receipt=? WHERE id=?",
+                        (result["receipt"], cmd.award),
+                    )
+    sql(
+        "INSERT INTO campaign_event(campaign,ts,actor,action,subject,reason) VALUES(?,?,?,?,?,?)",
+        (cid, now, engine.actor, action, cmd.award, cmd.reason),
+    )
+    return result
+
+
+def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
+    """Authorize before replay and serialize stock with ordinary redemptions."""
+    with service.store(write=True) as store:
+        actor = service.actor(store, session, write=True)
+        org = actor["organization_id"]
+        owner = actor["role"] == "owner"
+        require(
+            service.settings.sales
+            and service.settings.customers
+            and actor["branch_id"] in (None, cmd.branch_id)
+            and store.find("branches", org, cmd.branch_id),
+            403,
+        )
+        require(
+            owner
+            or (
+                actor["role"] == "manager"
+                and cmd.action in ("list", "review", "deliver", "resolve")
+            ),
+            403,
+        )
+        require(
+            not store.conn.execute(
+                "SELECT 1 FROM sales_freeze WHERE organization_id=?", (org,)
+            ).fetchone()
+        )
+        write = cmd.action not in ("list", "review")
+        if write and (previous := store.previous(actor, key)):
+            require(previous["fingerprint"] == service.customer_fingerprint(cmd))
+            return dict(json.loads(previous["result"]))
+        engine = Loyalty(
+            store.conn, org, cmd.branch_id, actor["id"], int(time.time()), key
+        )
+        result = _apply(engine, cmd)
+        if cmd.action != "list":
+            store.audit(actor, "campaign." + cmd.action, result["id"], cmd.branch_id)
+        if write:
+            store.remember(
+                actor,
+                key,
+                service.customer_fingerprint(cmd),
+                json.dumps(
+                    {
+                        k: v
+                        for k, v in result.items()
+                        if k in ("id", "receipt", "closed")
+                    }
+                ),
+            )
+        return result

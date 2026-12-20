@@ -26,6 +26,7 @@ _MIGRATIONS = tuple(
         "009_team.sql",
         "010_assistance.sql",
         "011_orders.sql",
+        "012_campaigns.sql",
     )
 )
 _BUSY_SECONDS = 1.0
@@ -221,6 +222,10 @@ class Database:
                         snapshot.execute("DELETE FROM sales_assignment")
                         snapshot.execute(
                             "UPDATE mobile_order SET state='expired', token=NULL, version=version+1 WHERE state IN ('sent','taken','draft','returned')"
+                        )
+                        snapshot.execute("DELETE FROM campaign_alias")
+                        snapshot.execute(
+                            "UPDATE campaign_award SET proof=lower(hex(randomblob(16))) WHERE state='available'"
                         )
                         snapshot.execute("DELETE FROM pos_seller")
                         snapshot.execute(

@@ -6,6 +6,7 @@ import time
 from uuid import uuid4
 
 from commercial.loyalty import Loyalty
+from commercial.tests.test_campaigns import launch
 from commercial.tests.test_portal import PortalFixture
 
 
@@ -67,6 +68,7 @@ def main() -> None:
     try:
         fixture.setUp()
         fixture.prepare()
+        launch(fixture)
         print(json.dumps({"code": fixture.invitation}), flush=True)
         for line in sys.stdin:
             request = json.loads(line)

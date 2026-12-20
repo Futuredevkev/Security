@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator
 
 from . import portal_access as access
+from .campaign_portal import Participation, decide, wallet
 from .loyalty import Loyalty
 from .loyalty_rules import Points, Slug
 from .models import Identifier, Input, Password, Version
@@ -85,7 +86,8 @@ class Approve(Confirm):
 
 
 Command = Annotated[
-    Page | Proof | Join | Preferences | Close | Approve, Field(discriminator="action")
+    Participation | Page | Proof | Join | Preferences | Close | Approve,
+    Field(discriminator="action"),
 ]
 
 
@@ -218,6 +220,7 @@ class Portal:
         result["account"]["purchases"] = self._purchases(
             account["member_id"], page.purchases
         )
+        result["campaigns"] = wallet(self.loyalty, self.customer, account)
         result["account"]["registers"] = self._registers(page.registers)
         return result
 
@@ -341,6 +344,8 @@ class Portal:
             "SELECT 1 FROM sales_freeze WHERE organization_id=?", (self.subject.org,)
         ).fetchone():
             raise Refusal(503, "unavailable")
+        if isinstance(body, Participation):
+            return decide(self.loyalty, self.customer, body)
         if isinstance(body, Page):
             return self._view(body)
         if isinstance(body, Approve):

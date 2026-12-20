@@ -37,6 +37,10 @@ class OrderArchitecture(TestCase):
         root = Path(__file__).resolve().parents[1]
         graph: dict[str, set[str]] = {}
         for name in (
+            "campaign_rules",
+            "campaigns",
+            "campaign_portal",
+            "loyalty",
             "orders",
             "order_rules",
             "sales_inputs",
@@ -171,6 +175,83 @@ class Orders(fixtures.SalesFixture):
         )
         request = self.call("request", target=item["sale"], **RETURN)
         self.manage("approve", target=request["id"])
+
+    def test_campaign_stock(self) -> None:
+        """Two competitions race for a single gift after an assisted sale."""
+        from commercial.campaign_rules import Rules
+        from commercial.tests.test_campaigns import edition
+
+        self.order("configure", self.owner_session, rules=RULES)
+        member = self.member()
+        self.call("purchase", **PURCHASE, reference="Anonymous")
+
+        def post(action: str, **extra: Any) -> Row:
+            response = self.owner_session.post(
+                ROOT + "sales/campaigns",
+                json=dict(action=action, branch_id=self.branch_id, **extra),
+                headers={"Idempotency-Key": str(uuid4())},
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            return dict(response.json())
+
+        for client in (self.seller, self.desk):
+            self.assertEqual(
+                client.post(
+                    ROOT + "sales/campaigns",
+                    json=dict(action="list", branch_id=self.branch_id),
+                    headers={"Idempotency-Key": str(uuid4())},
+                ).status_code,
+                403,
+            )
+        rules = edition("gift")
+        ids = []
+        for _ in range(2):
+            cid = post("draft", rules=rules)["id"]
+            post("simulate", id=cid, version=1)
+            post("approve", id=cid, version=2)
+            ids.append(cid)
+        sent = self.sent()
+        claimed = self.order(
+            "claim", self.desk, register_id=self.register, token=sent["token"]
+        )
+        stamp = self.order("list", self.desk, register_id=self.register)["policy"][
+            "stamp"
+        ]
+        preview = self.call("preview", code=member["code"], amount=100000, items=LINES)
+        receipt = self.call(
+            "purchase",
+            **PURCHASE,
+            order=dict(id=sent["id"], version=claimed["version"], policy=stamp),
+            code=member["code"],
+            version=preview["version"],
+            program_version=preview["program_version"],
+            expected_points=10,
+            reference="ONE",
+        )
+        due = Rules.model_validate(rules).window("America/Montevideo")[2]
+        with patch("commercial.campaigns.time") as clock, ThreadPoolExecutor(2) as pool:
+            clock.time.return_value = due + 1
+            list(pool.map(lambda cid: post("close", id=cid, version=3), ids))
+        reviews = [post("review", id=cid, version=4) for cid in ids]
+        self.assertEqual(sum(len(x["awards"]) for x in reviews), 1)
+        self.assertEqual(sum(x["plan"]["remaining"] for x in reviews), 190)
+        request = self.call("request", target=receipt["id"], **RETURN)
+        self.manage("approve", target=request["id"])
+        for cid in ids:
+            review = post("review", id=cid, version=4)
+            self.assertTrue(review["changed"])
+            self.assertEqual(list(review["plan"]["scores"].values()), [100000])
+            if review["awards"]:
+                post(
+                    "correct",
+                    id=cid,
+                    version=4,
+                    award=review["awards"][0]["id"],
+                    reason="return",
+                )
+        self.assertEqual(
+            self.call("account", code=member["code"])["rewards"][0]["stock"], 1
+        )
 
     def test_contention(self) -> None:
         self.order("configure", self.owner_session, rules=RULES)

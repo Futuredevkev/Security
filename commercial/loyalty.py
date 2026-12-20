@@ -307,7 +307,8 @@ class Loyalty:
             )
         return dict(active=False)
 
-    def _tier(self, m: Row) -> None:
+    def evaluate_tier(self, m: Row) -> str | None:
+        """Evaluate rolling spend without posting a tier change during simulation."""
         tier = None
         m["next_tier"] = None
         for t in sorted(self.config.tiers, key=lambda t: -t.min_spend):
@@ -329,6 +330,10 @@ class Loyalty:
             m["next_tier"] = dict(
                 name=t.name, remaining=t.min_spend - spent, days=t.days
             )
+        return tier
+
+    def _tier(self, m: Row) -> None:
+        tier = self.evaluate_tier(m)
         if tier != m["tier"]:
             self.conn.execute(
                 "INSERT INTO loyalty_tier(member_id,ts,version,tier,operation_id) VALUES(?,?,?,?,?)",
@@ -918,9 +923,11 @@ class Loyalty:
             f"""WITH inventory AS (
             SELECT reward_id,claimed AS n FROM loyalty_inventory WHERE {_SCOPE}
             UNION ALL SELECT reward_id,-count(*) FROM loyalty_redemption
-            WHERE organization_id=? AND host_branch_id=? AND reversed IS NULL GROUP BY reward_id)
+            WHERE organization_id=? AND host_branch_id=? AND reversed IS NULL GROUP BY reward_id
+            UNION ALL SELECT a.reward_id,-count(*) FROM campaign_award a JOIN campaign c ON c.id=a.campaign
+            WHERE c.org=? AND c.host=? AND a.state!='corrected' GROUP BY a.reward_id)
             SELECT count(*) FROM (SELECT reward_id FROM inventory GROUP BY reward_id HAVING sum(n)!=0)""",
-            (*self.host, *self.host),
+            (*self.host, *self.host, *self.host),
         ).fetchone()[0]
         local = self.conn.execute(
             f"""WITH totals AS (
