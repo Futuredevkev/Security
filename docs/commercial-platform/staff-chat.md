@@ -250,3 +250,19 @@ and recovery measurements remain with stages 08 and 09.
   All 198 passed in 12.914 seconds. No image build. The unchanged
   node web/e2e/scripts/lint-specs.mjs reproduced 20 errors in 49 files
   on the parent. No NVR source or spec difference. No full NVR suite.
+* The final three-worker browser run passed all 30 in 1.1 minutes,
+  including the three previously timed-out Spanish seller cases, desktop,
+  tablet and 375 px Chromium, light, dark, high contrast, keyboard,
+  English and Spanish. These checks cover accessible roles and labels,
+  numerical formatting, table output and overflow. No formal accessibility
+  certification or manual screen reader session.
+* Package the committed source 4b3d9ef39e5bd3044bce48b73f38599949ec09eb
+  with python -m commercial.deployment.package . stage06.zip and run
+  python -m zipfile -t stage06.zip. Extract into a fresh empty directory,
+  copy commercial/deployment/rehearse.py there and run python -m rehearse
+  from that directory. Archive validation and standalone rehearsal passed.
+  The staff endpoint returned a missing average for empty sales, the portal
+  denied the route and the restored database refused the old session.
+  Snapshot 1028096 bytes, backup and restore each about 47 ms. The unsigned
+  archive, isolated environments, build outputs and temporary results were
+  removed after validation. No service was installed.

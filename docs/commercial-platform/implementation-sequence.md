@@ -293,3 +293,21 @@ platform skip and a separate desktop ASGI replay. The inherited 20 spec
 lint errors and two Linux sqlitevecq typing errors reproduce on the parent.
 No live model, device or field trial. Repeat combined load and operational
 acceptance in stages 08 and 09.
+
+## 06 Commercial assistant
+
+Parent c8d83797cf550572c2ba0c6c803547edb8b4c70f. See the
+[staff guide, access matrix and joint bank](staff-chat.md).
+The executable bank pairs 40 staff cases with 40 security cases in
+separate test modules. Stage 07 should preserve that separation and
+keep learning outside both histories. Stage 08 should replay both banks
+with its combined workload and stage 09 should repeat operational checks.
+Keep the selector unbound pending qualified local inference.
+
+Commercial discovery passed 162 cases, followed by 14 focused passes
+including two additional tests. All 30 selected commercial browser
+checks and 198 isolated Linux regressions passed. The inherited NVR
+spec lint baseline remains 20 errors in 49 files. Standalone package,
+backup, restore and prior session rejection passed on schema 013.
+No model weights, real commerce, media authorization, deployment or
+field validation. No change to Frigate or the customer portal API.
