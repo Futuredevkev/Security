@@ -2,7 +2,8 @@
 
 Camera-only operation stays available. Run Frigate as usual. No panel,
 sensor module, commercial account, extra broker or configuration change
-is required. This directory has no startup hook. All new inputs here
+is required. The [Frigate console](console.md) is a separate opt-in path.
+The standalone exercises below have no startup hook. Their inputs
 are fictional. No command, live collection, real notification, service
 installation, legal approval or vendor certification is provided.
 
@@ -60,7 +61,7 @@ owner and clock are trusted. Role checks protect operations at the lab
 boundary. They cannot sandbox code in the same interpreter or prevent an
 OS administrator reading SQLite. No network listener, asynchronous loop,
 background timer, MQTT subscription, browser, WebSocket, commercial
-database or media path exists in this module.
+database or media path exists in the standalone lab.
 
 ```mermaid
 sequenceDiagram
