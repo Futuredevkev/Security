@@ -23,6 +23,7 @@ from . import (
     customers,
     import_inputs,
     imports,
+    incentives,
     orders,
     sales,
     sales_inputs,
@@ -282,6 +283,11 @@ def create_app(settings: Settings) -> FastAPI:
     def simulate(body: assistance.Command, session: _Auth, key: _Key) -> Row:
         """Run one voluntary synthetic exercise without issuing a credential."""
         return assistance.execute(service, session, body, str(key))
+
+    @api.post("/team/incentives")
+    def rehearsal(body: incentives.Command, session: _Auth, key: _Key) -> Row:
+        """Read private projections or advance a synthetic team period."""
+        return incentives.execute(service, session, body, str(key))
 
     @api.post("/team/read")
     def team_read(body: team.View, session: _Auth) -> Row:

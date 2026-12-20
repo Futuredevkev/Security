@@ -14,10 +14,10 @@ from zoneinfo import ZoneInfo
 
 from .store import Row
 from .tests.test_api import PASSWORD
-from .tests.test_sales import Sales
+from .tests.test_sales import Sales, SalesFixture
 
 
-def _seed(fixture: Sales, first: int, last: int) -> None:
+def _seed(fixture: SalesFixture, first: int, last: int) -> None:
     """Insert synthetic independent award histories and a day of ranking data."""
     org, branch = fixture.org, fixture.branch_id
     now = int(time.time())
