@@ -17,6 +17,7 @@ import { Field, ShiftForm, Purchase, RequestForm, Decisions } from "./Till";
 import Member from "./Member";
 const Campaigns = lazy(() => import("./Campaigns"));
 const Orders = lazy(() => import("./Orders"));
+const Incentives = lazy(() => import("./Incentives"));
 const Team = lazy(() => import("./Team"));
 const Imports = lazy(() => import("./Imports"));
 const Program = lazy(() => import("./Program"));
@@ -31,6 +32,7 @@ export default function Sales({ session }: { session: Session }) {
     return (
       <Suspense fallback={<p>{t("loading")}</p>}>
         <Orders session={session} branch_id={branch} />
+        {session.team && <Incentives session={session} branch_id={branch} />}
       </Suspense>
     );
   return (
@@ -109,6 +111,7 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
       : []),
     ...(scope.register_id ? ["imports"] : []),
     "history",
+    ...(session.team && session.role !== "admin" ? ["incentives"] : []),
     ...(session.team && scope.register_id && session.role !== "admin"
       ? ["team"]
       : []),
@@ -238,6 +241,7 @@ function Section({
   const { t } = useTranslation();
   const time = useTime(session);
   const money = useMoney(session);
+  if (page === "incentives") return <Incentives {...desk} />;
   if (page === "team" && register_id)
     return <Team {...desk} register_id={register_id} />;
   if (!q.data) return <Loading {...q} />;

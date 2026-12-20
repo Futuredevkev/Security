@@ -1088,3 +1088,84 @@ test("campaigns: owner simulates, approves and pauses", async ({
     ),
   ).toBeTruthy();
 });
+
+test("incentives: manager proposes, owner publishes, seller declines privately", async ({
+  admin: page,
+  browser,
+}) => {
+  await salesSetup(page);
+  await navigate(page, "Staff access");
+  const sessions: Page[] = [];
+  try {
+    let member = "";
+    for (const role of ["manager", "seller"]) {
+      await button(page, "Add user").click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Username").fill(role);
+      await dialog.getByLabel("Password").fill(password);
+      await dialog.locator('[name="role"]').selectOption(role);
+      await dialog.getByLabel("Branch").selectOption({ index: 1 });
+      const saved = page.waitForResponse(
+        (r) => r.url().endsWith("/users") && r.request().method() === "POST",
+      );
+      await button(page, "Save").click();
+      member = (await (await saved).json()).id;
+      await expect(page.getByText(role, { exact: true })).toBeVisible();
+      const staff = await browser.newPage({
+        viewport: page.viewportSize(),
+        locale: "en-US",
+      });
+      sessions.push(staff);
+      await staff.route("**/*", bridges.get(page)!);
+      await staff.goto("https://admin.test");
+      await staff
+        .getByLabel("Organization ID")
+        .fill(
+          await page.evaluate(() => localStorage.getItem("organization_id")!),
+        );
+      await staff.getByLabel("Username").fill(role);
+      await staff.getByLabel("Password").fill(password);
+      await button(staff, "Sign in").click();
+    }
+    const [lead, seller] = sessions;
+    await navigate(lead, "Sales and loyalty");
+    await button(lead, "Incentives").click();
+    await lead
+      .locator("summary")
+      .filter({ hasText: "Preview proposal" })
+      .click();
+    await lead.getByLabel("Period name").fill("Weekend");
+    await lead.getByLabel("Staff IDs").fill(member);
+    await lead
+      .locator('[name="start"]')
+      .fill(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+    await lead.getByLabel("Personal challenge").check();
+    await button(lead, "Preview proposal").click();
+    await expect(button(lead, "Weekend")).toBeVisible();
+    await expect(button(lead, "Approve period")).toHaveCount(0);
+    await selectTill(page);
+    await button(page, "Incentives").click();
+    await button(page, "Weekend").click();
+    await button(page, "Approve period").focus();
+    await page.keyboard.press("Enter");
+    await expect(button(page, "Stop new sales credit")).toBeVisible();
+    await button(seller, "High contrast").click();
+    await button(seller, "Switch to Spanish").click();
+    await button(seller, "Actualizar períodos").click();
+    await button(seller, "Weekend").click();
+    await button(seller, "No participar").click();
+    await expect(button(seller, "Participar voluntariamente")).toHaveCount(0);
+    await expect(
+      seller.getByText("No participar", { exact: true }),
+    ).toBeVisible();
+    await expect(button(seller, "Aprobar período")).toHaveCount(0);
+    for (const p of [page, lead, seller])
+      expect(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBeTruthy();
+  } finally {
+    for (const p of sessions) await p.close();
+  }
+});
