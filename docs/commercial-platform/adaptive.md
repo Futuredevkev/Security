@@ -323,3 +323,21 @@ An opt-in is not exposure. Budget is not realized cost. There is no
 joined impression log or randomized comparison in this installation.
 Never sum qualifying totals across overlapping promotions. Disable
 campaign_outcomes for the branch to remove the projection.
+
+## A07 verified staffing window
+
+Optionally add staffing to the current branch queue sample. Supply
+hour as epoch seconds matching the local entry forecast, complete
+as true, available_minutes as total staffed station minutes in that
+hour, opening_backlog as a scenario input and queue_share_pct from
+a reviewed count. These are assumptions, never inferred attendance.
+The staff capacity reader requires entryForecast access and the current
+service sample. It uses the last comparable count when the median
+loses, and expands the observed range by the selected MAE around its
+center. Convert crossings to arrivals, allow capacity for initial
+backlog within the goal, round stations up and compare station minutes.
+No additional write. In test_forecast.test_hour, 24 crossings at
+50 percent with one already waiting, target five minutes, capacity
+12 per hour and 30 minutes available yielded two posts and a 90 minute
+shortfall. The estimate disappeared after a data gap. All four tests
+passed. Remove staffing to withdraw the future scenario.

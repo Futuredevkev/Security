@@ -7,6 +7,17 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..store import Row
 
 
+class Staffing(BaseModel):
+    """Reviewed aggregate availability for a single future hour."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    hour: int = Field(gt=0, lt=2**53)
+    available_minutes: int = Field(ge=0, le=6000)
+    queue_share_pct: int = Field(ge=1, le=100)
+    opening_backlog: int = Field(ge=0, le=10000)
+    complete: bool = False
+
+
 class QueueSample(BaseModel):
     """Reviewed station count and observed five-minute queue samples."""
 
@@ -24,6 +35,7 @@ class QueueSample(BaseModel):
     complete: bool = False
     cooldown: int = Field(default=10, ge=5, le=60)
     recovery: int = Field(default=1, ge=1, le=10000)
+    staffing: Staffing | None = None
     waits: list[int] | None = Field(default=None, min_length=3, max_length=12)
 
     @model_validator(mode="after")
@@ -95,6 +107,43 @@ class QueueSample(BaseModel):
             falsePerHour=round(false * 12 / (len(net) - 2)),
             waitMae=round(sum(errors) / len(errors)) if errors else None,
             naiveWaitMae=round(sum(naive) / len(naive)) if naive else None,
+        )
+
+    def staffing_range(self, now: int, demand: Row, baseline: bool) -> Row:
+        """Convert verified entry bounds into station hours without assigning people."""
+        shift = self.staffing
+        capacity = self.capacity
+        if not (
+            shift
+            and shift.complete
+            and capacity
+            and self.complete
+            and 0 <= now - self.end <= 300
+            and demand["hour"] == shift.hour
+        ):
+            return {}
+        center = demand["count_lastNet"] if baseline else demand["count_estimate"]
+        error = demand["count_baselineMae"] if baseline else demand["count_mae"]
+        low = min(demand["count_lowNet"], max(0, center - error))
+        high = max(demand["count_highNet"], center + error)
+
+        def needed(entries: int) -> int:
+            return ceil(
+                (
+                    entries * shift.queue_share_pct / 100
+                    + shift.opening_backlog * 60 / self.target
+                )
+                / capacity
+            )
+
+        return dict(
+            hour=shift.hour,
+            queueSharePct=shift.queue_share_pct,
+            startingQueue=shift.opening_backlog,
+            availableMinutes=shift.available_minutes,
+            lowPosts=needed(low),
+            highPosts=needed(high),
+            missingMinutes=max(0, needed(high) * 60 - shift.available_minutes),
         )
 
     def scenarios(self, now: int) -> list[Row]:

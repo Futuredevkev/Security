@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from commercial.insights.forecast import evaluate
 from commercial.insights.limits import Limits
-from commercial.insights.service_capacity import QueueSample
+from commercial.insights.service_capacity import QueueSample, Staffing
 from commercial.models import Forecast
 from commercial.tests.test_api import ROOT
 from commercial.tests.test_sales import SalesFixture
@@ -161,8 +161,36 @@ class Weekly(SalesFixture):
         ):
             reply = ask(client, branch, q)
             self.assertEqual(reply["rows"][0][key], expected)
+        sample = QueueSample(
+            end=int(time.time()),
+            stations=1,
+            waiting=0,
+            arrivals=[1] * 3,
+            served=[1] * 3,
+            abandoned=[0] * 3,
+            capacity=12,
+            complete=True,
+            staffing=Staffing(
+                hour=int(target.timestamp()),
+                available_minutes=30,
+                queue_share_pct=50,
+                opening_backlog=1,
+                complete=True,
+            ),
+        )
+        planner = self.login(
+            settings=config.model_copy(update={"queues": {branch: sample}})
+        )
+        scenario = ask(planner, branch, "Puestos necesarios")["rows"][0]
+        self.assertEqual(
+            (scenario["lowPosts"], scenario["highPosts"], scenario["missingMinutes"]),
+            (2, 2, 90),
+        )
         with self.db.transaction(write=True) as db:
             db.execute("UPDATE flow_bucket SET gaps=1")
+        self.assertIn(
+            "needShift", ask(planner, branch, "Required stations")["warnings"]
+        )
         self.assertFalse(ask(client, branch, "Pronóstico de entradas")["rows"])
 
     def test_read(self) -> None:

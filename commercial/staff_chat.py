@@ -469,6 +469,32 @@ def _project(
     elif tool == "capacity":
         sample = service.settings.queues[branch]
         out.update(source="capacity", rows=sample.scenarios(now))
+        if sample.staffing and out["rows"] and "entryForecast" in scope["tools"]:
+            calendar = service.settings.forecasts[branch]
+            target = datetime.fromtimestamp(
+                now, ZoneInfo(scope["zone"])
+            ).date() + timedelta(days=calendar.horizon)
+            demand: Row = dict(rows=[], warnings=[])
+            forecast.project(
+                store,
+                scope,
+                scope["currency"],
+                target,
+                calendar.minimum,
+                set(calendar.excluded),
+                demand,
+                calendar.hour,
+                "entryForecast",
+            )
+            if demand["rows"] and (
+                plan := sample.staffing_range(
+                    now, demand["rows"][0], "keepBaseline" in demand["warnings"]
+                )
+            ):
+                out["rows"][0].update(plan)
+                out["warnings"].append("stationTrial")
+            else:
+                out["warnings"].append("needShift")
         if not out["rows"] or sample.capacity is None:
             out["warnings"].append("needService")
     elif tool in ("forecast", "entryForecast", "orderForecast"):
