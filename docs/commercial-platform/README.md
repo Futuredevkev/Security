@@ -36,3 +36,5 @@ See the [phase 10 walkthrough and camera checks](phase-10.md).
 
 See [local video integration](phase-11.md), [installation and recovery](phase-12.md)
 and the [fictional store pilot](phase-13.md). Field validation remains open.
+
+See the [desktop CPU and NVIDIA comparison](desktop-rtx4060.md).

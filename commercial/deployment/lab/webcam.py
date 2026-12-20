@@ -6,9 +6,14 @@ import subprocess
 import time
 
 
-def measure(ffmpeg: str, mode: str, seconds: int) -> None:
+def measure(ffmpeg: str, mode: str, seconds: int, device: str = "HD WebCam") -> None:
     """Decode a fixed video-only source to a null sink with a wall time limit."""
+    if not device.strip() or ":" in device:
+        raise ValueError("Expected one DirectShow video device name")
     formats = {
+        "usb10": ["-vcodec", "mjpeg", "-video_size", "1280x720", "-framerate", "10"],
+        "usb15": ["-vcodec", "mjpeg", "-video_size", "1280x720", "-framerate", "15"],
+        "fullhd": ["-vcodec", "mjpeg", "-video_size", "1920x1080", "-framerate", "30"],
         "hd": ["-vcodec", "mjpeg", "-video_size", "1280x720", "-framerate", "30"],
         "sd": ["-vcodec", "mjpeg", "-video_size", "640x360", "-framerate", "30"],
         "raw": [
@@ -41,7 +46,7 @@ def measure(ffmpeg: str, mode: str, seconds: int) -> None:
             "dshow",
             *formats[mode],
             "-i",
-            "video=HD WebCam",
+            f"video={device}",
             "-an",
             "-t",
             str(seconds),
@@ -77,7 +82,10 @@ def measure(ffmpeg: str, mode: str, seconds: int) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ffmpeg")
-    parser.add_argument("mode", choices=["hd", "sd", "raw", "hd10"])
+    parser.add_argument(
+        "mode", choices=["hd", "sd", "raw", "hd10", "usb10", "usb15", "fullhd"]
+    )
+    parser.add_argument("--device", default="HD WebCam")
     parser.add_argument("--seconds", type=int, choices=[10, 30], default=10)
     args = parser.parse_args()
-    measure(args.ffmpeg, args.mode, args.seconds)
+    measure(args.ffmpeg, args.mode, args.seconds, args.device)

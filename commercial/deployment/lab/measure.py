@@ -53,12 +53,32 @@ def check_rates(samples: list[dict[str, list[float]]], target: int) -> list[str]
     return failures
 
 
+def wait_for_recordings(timeout: int, path: Path = Path("/config/frigate.db")) -> None:
+    """Keep cold starts out of the sample window on busy Docker hosts."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.is_file():
+            with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+                if db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='recordings'"
+                ).fetchone():
+                    ready = db.execute(
+                        "SELECT camera FROM recordings WHERE camera IN ('a','b') "
+                        "GROUP BY camera HAVING COUNT(*) >= 6"
+                    ).fetchall()
+                    if len(ready) == 2:
+                        return
+        time.sleep(5)
+    raise TimeoutError("Both cameras need six finalized segments before sampling")
+
+
 def main() -> None:
     """Check completed recordings independently of detection throughput."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seconds", type=int, choices=[30, 60, 120, 300], default=30)
     parser.add_argument("--check-fps", type=int, choices=[2, 5])
     args = parser.parse_args()
+    wait_for_recordings(300)
     start, cpu, first = sample()
     samples = [first]
     end, used = start, cpu

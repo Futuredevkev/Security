@@ -384,3 +384,15 @@ Ruff, strict mypy and the live synthetic observer passed. The lab was
 removed. No host tuning, stable branch or production changes. Recheck
 accuracy, dual physical capture, competing load and a full shift before
 selecting a deployment profile.
+
+## Desktop workstation follow-up
+
+Branch codex/desktop-rtx4060 started at d0bf12281. See the
+[desktop measurements and rollback](desktop-rtx4060.md). The Ryzen
+workstation passed the two-channel software decoding checks. NVIDIA
+decoding is experimental after three recording continuity failures.
+The authorized USB test used a null sink only. The 117 commercial tests
+passed. Chromium passed 53 scenarios initially and the remaining one
+on retry. The disposable lab was removed. No stable, production or
+Frigate source changes. Continue sensor integration in a separate
+branch with simulated inputs, preserving the security boundaries.
