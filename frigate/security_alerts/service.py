@@ -1,5 +1,6 @@
 """Lifecycle adapter for the Frigate dispatcher and persistent workers."""
 
+import hashlib
 import json
 import logging
 import os
@@ -208,6 +209,11 @@ class SecurityService(Communicator):
             rule.severity,
             event.get("id", ""),
             rule.verify,
+            rule_revision=hashlib.sha256(rule.model_dump_json().encode()).hexdigest()[
+                :16
+            ],
+            correlation=rule.correlation_seconds,
+            dwell=rule.min_duration_seconds,
         )
 
     def _image(self, item: Record) -> bytes:

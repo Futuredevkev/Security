@@ -649,6 +649,54 @@ class SecurityChat(unittest.TestCase):
         history.clear()
         self.assertEqual(self.ask("Storage pressure")["status"], "unknown")
 
+    def test_pattern_holdout(self):
+        """Use only resolved prior cases and complete hours for replay."""
+        repo = self.lab.svc.repo
+
+        def noon(day):
+            return datetime(2026, 12, day, 12, tzinfo=ZoneInfo(self.config.ui.timezone))
+
+        for day in range(6, 20):
+            stamp = noon(day).timestamp()
+            self.db.execute_sql(
+                "INSERT INTO recordings VALUES('front',?,?,'main')",
+                [stamp, stamp + 3600],
+            )
+
+        def episode(day, revision):
+            self.lab.now = noon(day).timestamp()
+            key = repo.detect(
+                "front",
+                "gate",
+                "intrusion",
+                "high",
+                f"{revision}-{day}",
+                rule_revision=revision,
+                dwell=3,
+            )
+            self.assertIsNone(
+                repo.detect("front", "gate", "intrusion", "high", f"{revision}-{day}")
+            )
+            repo.transition(key, "notified")
+            repo.transition(key, "confirmed_threat", "admin/alex")
+            repo.transition(key, "resolved", "admin/alex")
+
+        for day in (8, 7, 15):
+            episode(day, "first")
+        episode(16, "changed")
+        row = self.ask("Recurring incidents")["rows"][0]
+        self.assertFalse(row["repeatedInHoldout"])
+        self.assertEqual(row["currentCases"], 1)
+        episode(14, "first")
+        row = self.ask("Recurring incidents")["rows"][0]
+        self.assertTrue(row["repeatedInHoldout"])
+        self.assertEqual(row["leadToFirstMinutes"], 28 * 60)
+        self.assertEqual(row["dwellSeconds"], 3)
+        self.lab.svc.config.holidays[noon(14).date()] = "armed_home"
+        row = self.ask("Recurring incidents")["rows"][0]
+        self.assertNotIn("repeatedInHoldout", row)
+        self.assertIsNone(row["currentRate"])
+
     def test_patterns(self):
         """Keep resolved confirmations apart from false and open cases."""
         repo = self.lab.svc.repo

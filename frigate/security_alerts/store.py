@@ -177,6 +177,10 @@ class IncidentRepository:
         event: str = "",
         verify: bool = True,
         actor: str = "system",
+        *,
+        rule_revision: str = "",
+        correlation: int = 0,
+        dwell: int = 0,
     ) -> str | None:
         """Group repeated signals and persist verification before dispatch."""
         now = self.clock()
@@ -210,6 +214,12 @@ class IncidentRepository:
                 verify=verify,
                 dry_run=self.config.dry_run,
             )
+            if rule_revision:
+                data.update(
+                    ruleRevision=rule_revision,
+                    correlationSeconds=correlation,
+                    dwellSeconds=dwell,
+                )
             self.db.execute(
                 "INSERT INTO incidents VALUES(?,?,?,'detected',?)",
                 (i, scope, now, json.dumps(data)),

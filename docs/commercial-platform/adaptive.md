@@ -642,3 +642,19 @@ in both directions on overlap and removal on a privacy request.
 The commercial suite passed 172 tests during the staffing change.
 After the campaign change 26 campaign, chat and forecast tests
 passed, along with strict mypy, Ruff, localization and lint.
+
+### A10 rule-specific weekly holdout
+
+New incidents created by the rule engine carry the rule fingerprint,
+required dwell and activity-to-audio window. The cooldown and dispatch
+path are unchanged. A rolling seven-day retrospective check compares
+two confirmations in the prior week against two in the next. Both
+windows require complete recorded local hours. Missing fingerprints,
+late prior resolutions, review exclusions and holidays suppress this
+check. The test counted one false recurrence with only one repeat
+and then a recurrence with a first repeat 28 hours after cutoff when
+a second, earlier event arrived. Duplicates and changed rules did
+not inflate the count. This is a retrospective, corrected screen.
+It cannot establish live warning performance or identify a physical
+camera replacement. All 69 focused Linux tests passed. Type checks
+on the three changed runtime modules, Ruff and extraction passed.

@@ -584,6 +584,8 @@ def _alerts(
         split = now - timedelta(days=7)
         cases = repo.rows(
             """SELECT i.id,i.created,i.data,
+                (SELECT ts FROM journal WHERE incident=i.id AND action='resolved'
+                 ORDER BY seq DESC LIMIT 1) AS resolved,
                 (SELECT action FROM journal WHERE incident=i.id AND ts<?
                  AND action IN ('confirmed_threat','false_alarm') ORDER BY seq DESC LIMIT 1) AS decision
             FROM incidents i
@@ -596,8 +598,11 @@ def _alerts(
         if len(cases) > 500:
             result.update(limited=True, status="unknown")
             return
-        counts: dict[tuple[str, str, str, int, bool], list[int]] = {}
-        latest: dict[tuple[str, str, str, int, bool], Row] = {}
+        Group = tuple[str, str, str, int, bool, str]
+        counts: dict[Group, list[int]] = {}
+        latest: dict[Group, Row] = {}
+        first_seen: dict[Group, float] = {}
+        revised: set[Group] = set()
         from frigate.security_alerts.review_policy import policy
 
         settings = policy() if svc.config.dry_run else None
@@ -615,27 +620,40 @@ def _alerts(
                         excluded.add(sequence)
         for case in cases:
             check()
-            if case["id"] in excluded or case["decision"] is None:
+            if case["decision"] is None:
                 continue
             data = json.loads(case["data"])
             if data["camera"] not in result["cameras"] or data["category"] == "test":
                 continue
-            hour = datetime.fromtimestamp(case["created"], now.tzinfo).hour
+            local = datetime.fromtimestamp(case["created"], now.tzinfo)
+            if local.date() in svc.config.holidays:
+                continue
+            hour = local.hour
             key = (
                 data["camera"],
                 data["zone"],
                 data["category"],
                 hour,
                 data["dry_run"],
+                data.get("ruleRevision", ""),
             )
+            if case["id"] in excluded:
+                revised.add(key)
+                continue
             pair = counts.setdefault(key, [0, 0, 0, 0])
+            if case["created"] < split.timestamp() and (
+                case["resolved"] is None or case["resolved"] >= split.timestamp()
+            ):
+                revised.add(key)
             index = int(case["created"] >= split.timestamp())
             pair[index + 2] += 1
             if case["decision"] == "confirmed_threat":
                 pair[index] += 1
+                if index:
+                    first_seen.setdefault(key, case["created"])
                 latest[key] = data
         for key, (before, after, prior, current) in sorted(counts.items()):
-            camera, zone, rule, hour, dry = key
+            camera, zone, rule, hour, dry, revision = key
             if max(before, after) < 2:
                 continue
             if len(result["rows"]) >= 20:
@@ -647,6 +665,9 @@ def _alerts(
                     zone=zone,
                     rule=rule,
                     localHour=hour,
+                    ruleRevision=revision or None,
+                    correlationSeconds=latest[key].get("correlationSeconds"),
+                    dwellSeconds=latest[key].get("dwellSeconds"),
                     simulation=dry,
                     start=window_start.timestamp(),
                     split=split.timestamp(),
@@ -666,6 +687,25 @@ def _alerts(
                     else None,
                 )
             )
+            row = result["rows"][-1]
+            if any(
+                window_start.date() <= day <= now.date() for day in svc.config.holidays
+            ):
+                row.update(previousRate=None, currentRate=None)
+            # A retrospective screen needs a complete, comparable holdout.
+            if (
+                revision
+                and key not in revised
+                and before >= 2
+                and row["previousRate"] is not None
+                and row["currentRate"] is not None
+            ):
+                row.update(
+                    repeatedInHoldout=after >= 2,
+                    leadToFirstMinutes=int((first_seen[key] - split.timestamp()) // 60)
+                    if after >= 2
+                    else None,
+                )
         if not result["rows"]:
             result["status"] = "unknown"
         return
