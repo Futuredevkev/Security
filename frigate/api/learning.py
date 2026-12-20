@@ -346,6 +346,42 @@ def _inspect(
         svc.review_references[key] = ref
 
 
+def _alarm_count(
+    lab: StateLab, zone: str, revision: str, start: int, reviews: Record
+) -> int | None:
+    """Count only individually reviewed intrusions in certified recorded hours."""
+    from frigate.api.security_chat import _coverage
+
+    cases = lab.repo.rows(
+        """SELECT id,state,json_extract(data,'$.ruleRevision') AS revision
+           FROM incidents WHERE scope=? AND created>=? AND created<?
+           AND json_extract(data,'$.dry_run')=1 LIMIT 257""",
+        f"{lab.camera}/{zone}/intrusion",
+        start,
+        start + 3600,
+    )
+    if len(cases) > 256:
+        return None
+    count = 0
+    for case in cases:
+        review = reviews.get(case["id"], {})
+        if (
+            case["revision"] != revision
+            or case["state"] != "resolved"
+            or review.get("origin") != "incident"
+            or review.get("decision") not in ("correct", "false_positive")
+        ):
+            return None
+        count += int(review["decision"] == "correct")
+    try:
+        missing = _coverage(lab.camera, start, start + 3600)["missingSeconds"]
+    except DatabaseError:
+        return None
+    if missing != 0:
+        return None
+    return count
+
+
 def _habit(
     request: Request, lab: StateLab, body: ReviewCommand, settings: ReviewPolicy
 ) -> Record | None:
@@ -367,23 +403,34 @@ def _habit(
     now = lab.repo.clock()
     if local.minute or local.second or not 3600 <= now - series.stamp <= 86400:
         return None
+    state = lab.snapshot()
+    values = list(series.values)
+    if series.rule_revision:
+        if state.get("paused"):
+            return None
+        values = [None] * len(series.reviewed_weeks)
     rows = {}
-    for i, value in enumerate(series.values):
+    for i, value in enumerate(values):
         start = local - timedelta(weeks=i)
         stamp = int(start.timestamp())
         if (
-            now - stamp > settings.days * 86400
+            now - stamp >= settings.days * 86400
             or (start + timedelta(hours=1)).timestamp() - stamp != 3600
             or start.replace(fold=1).timestamp() != start.replace(fold=0).timestamp()
         ):
             if not i:
                 return None
             continue
+        if series.rule_revision and series.reviewed_weeks[i]:
+            value = values[i] = _alarm_count(
+                lab, series.zone, series.rule_revision, stamp, state["reviews"]
+            )
         if value is not None and not 0 <= value <= 10**9:
             raise ValueError("Invalid aggregate")
         rows[start.date().isoformat()] = dict(value=value, stamp=stamp)
-    tag = hashlib.sha256(series.model_dump_json().encode()).hexdigest()
-    state = lab.snapshot()
+    tag = hashlib.sha256(
+        (series.model_dump_json() + json.dumps(values)).encode()
+    ).hexdigest()
     until = (
         state.get("exception", {}).get("until", 0)
         if state.get("exception", {}).get("tag") == tag
@@ -391,7 +438,7 @@ def _habit(
     )
     result = ref.evaluate(
         series.stamp,
-        series.values[0],
+        values[0],
         dict(rows=rows, watermark=series.stamp, until=until),
     )
     if body.action == "exception":
@@ -413,6 +460,8 @@ def _habit(
     result.update(
         until=until or None,
         source=series.source,
+        fromReviews=bool(series.rule_revision),
+        minimum=series.minimum,
         zone=series.zone,
         revision=series.revision,
     )
@@ -548,6 +597,9 @@ def _operate(
             if action == "read" and not state.get("paused")
             else []
         )
+        habit = _habit(
+            request, lab, body.model_copy(update={"action": "read"}), settings
+        )
         check()
         return dict(
             trials=trials,
@@ -560,9 +612,7 @@ def _operate(
             synthetic=settings.synthetic,
             samples=body.camera in settings.samples,
             plans=body.camera in settings.plans,
-            habit=_habit(
-                request, lab, body.model_copy(update={"action": "read"}), settings
-            ),
+            habit=habit,
             image=state.get("image"),
             projection=projection,
             bytes=len(json.dumps(state)),

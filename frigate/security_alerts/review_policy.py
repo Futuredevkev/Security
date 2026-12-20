@@ -3,9 +3,9 @@
 import hashlib
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from .config import Name, Settings
 from .store import IncidentRepository
@@ -31,8 +31,22 @@ class HourSeries(Settings):
     revision: int = Field(ge=1, le=2**31)
     stamp: int = Field(gt=0, le=2**37)
     minimum: int = Field(default=4, ge=4, le=10)
-    values: list[int | None] = Field(min_length=1, max_length=13)
+    values: list[int | None] = Field(default_factory=list, min_length=1, max_length=13)
+    rule_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{16}$")
+    reviewed_weeks: list[bool] = Field(
+        default_factory=list, min_length=1, max_length=13
+    )
     verified: bool = False
+
+    @model_validator(mode="after")
+    def verify_source(self) -> Self:
+        """Accept exactly one source for a reviewed hour."""
+        if self.rule_revision:
+            if self.source != "alarm" or not self.reviewed_weeks or self.values:
+                raise ValueError("Invalid incident reference")
+        elif not self.values or self.reviewed_weeks:
+            raise ValueError("Invalid aggregate reference")
+        return self
 
 
 class AreaBinding(Settings):

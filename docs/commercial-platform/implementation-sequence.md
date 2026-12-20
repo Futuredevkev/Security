@@ -324,7 +324,7 @@ operational review. Local implementation gaps remain with 07.
 
 |ID|Owner and executable evidence|Measured effect, scope and withdrawal|Unverified or absent|
 |---|---|---|---|
-|A|security_alerts/habits.py, test_learning.test_temporal_spikes and test_security_chat.test_review_geometry|Four spikes in 37 covered slots, zero false versus 23 static. Admin removes hours or records a one-hour exception|Automatic reviewed aggregates, independent seasonal validation|
+|A|security_alerts/habits.py, test_learning.test_temporal_spikes and test_security_chat.test_review_geometry|Four spikes in 37 covered slots, zero false versus 23 static. Admin removes hours or records a one-hour exception|test_reviewed_hours derives reviewed alarms. Other source series need reviewed inputs. No independent seasonal validation|
 |B|api/learning.py, test_security_chat.test_review_operations, sensors.test_quality|Named admin review and revocation. Combined sensitivity 0.833 versus 0.667, false rate doubled. Keep baseline|No automatic sensor truth or field calibration. test_trial simulates an 80% gate. One false and one correct alert removed. No independent field validation|
 |C|security_alerts/learning.py, test_local_detector and test_learning|6/6 synthetic states versus 2/6 baseline. Eight marker boxes and four negatives on CPU. Retire lab model|No operational corpus, licensed general detector fine-tuning or field accuracy|
 |D|review_policy.py, ReviewLab.tsx, test_learning.test_backup_quarantine, review-lab.spec.ts|One local slot, explicit approval, rollback and restored shadow. Purge before uninstall|test_quota_reduction covers a smaller quota and exact expiration. Installer must change generation. No automatic clone recognition|

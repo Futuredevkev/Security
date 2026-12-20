@@ -658,3 +658,25 @@ not inflate the count. This is a retrospective, corrected screen.
 It cannot establish live warning performance or identify a physical
 camera replacement. All 69 focused Linux tests passed. Type checks
 on the three changed runtime modules, Ruff and extraction passed.
+
+### A reviewed alarm hours
+
+In a protected hours entry, set source to alarm and supply the
+16-character rule_revision from a rule-specific recurrence report.
+Omit values. Set reviewed_weeks to up to 13 Boolean certifications,
+newest first. True certifies that the rule and camera were monitored
+for that hour, including zeros. False excludes the week. The stamp
+is the start of the latest completed hour. Use a retention period
+long enough for the minimum number of weeks.
+
+Each read matches camera, zone and revision, verifies complete main
+recording and counts individually reviewed dry-run intrusions. Open,
+doubtful, unreviewed or mixed-revision incidents invalidate a slot.
+The 256-case and 5000-segment bounds apply per hour. Removing the
+entry withdraws the comparison. No frame or raw event is duplicated.
+The geometry and reviewed hours tests check baseline, correction,
+expiration, exceptions and abstention. The latest Linux run passed
+70 focused tests. The web build, focused type checks, lint and
+translation extraction passed. The commercial browser run passed
+69 desktop, tablet and mobile tests in 4.9 minutes with synthetic ASGI
+fixtures. The subsequent campaign translation build is separate.

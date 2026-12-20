@@ -51,6 +51,9 @@ type Snapshot = {
     cost: number | null;
   };
   habit?: {
+    fromReviews: boolean;
+    minimum: number;
+    intensity?: number;
     source: string;
     zone: string;
     revision: number;
@@ -260,6 +263,19 @@ export default function ReviewLab({
                     upper: state.habit.upper ?? t("unknown"),
                   })}
                 </p>
+                {state.habit.fromReviews && <p>{label("fromReviews")}</p>}
+                {state.habit.status === "learning" && (
+                  <p>
+                    {t("lab.minimumHistory", { minimum: state.habit.minimum })}
+                  </p>
+                )}
+                {state.habit.intensity !== undefined && (
+                  <p>
+                    {t("lab.intensity", {
+                      ratio: state.habit.intensity.toFixed(2),
+                    })}
+                  </p>
+                )}
                 {state.habit.status === "exception" && state.habit.until && (
                   <p>{stamp(state.habit.until)}</p>
                 )}

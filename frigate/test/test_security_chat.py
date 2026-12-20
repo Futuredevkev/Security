@@ -415,6 +415,86 @@ class SecurityChat(unittest.TestCase):
         run("purge", 5)
         self.assertFalse(self.lab.svc.review_references)
 
+    def test_reviewed_hours(self):
+        """Require certified coverage and explicit decisions for incident counts."""
+        import json
+
+        from frigate.api import security_alerts
+
+        self.app.include_router(security_alerts.router)
+        policy = self.lab.root / "hours.json"
+        os.environ["FRIGATE_REVIEW_POLICY"] = str(policy)
+        self.config.cameras["front"].zones["gate"] = Box(enabled=True)
+        end = 1800000000
+        start = end - 3600
+        revision = "1234567890abcdef"
+        series = dict(
+            zone="gate",
+            source="alarm",
+            stamp=start,
+            revision=1,
+            verified=True,
+            rule_revision=revision,
+            reviewed_weeks=[True] * 5,
+        )
+        policy.write_text(
+            json.dumps(
+                dict(
+                    generation="lab",
+                    days=60,
+                    views={"front": "gate"},
+                    hours={"front": series},
+                )
+            )
+        )
+        for i in range(5):
+            hour = start - i * 604800
+            self.db.execute_sql(
+                "INSERT INTO recordings VALUES('front',?,?,'main')", [hour, hour + 3600]
+            )
+        repo = self.lab.svc.repo
+        keys = []
+        for i in range(2):
+            self.lab.now = start + 100 + i
+            key = repo.detect(
+                "front", "gate", "intrusion", "high", str(i), rule_revision=revision
+            )
+            repo.transition(key, "notified")
+            repo.transition(key, "confirmed_threat", "admin/alex")
+            repo.transition(key, "resolved", "admin/alex")
+            keys.append(key)
+        self.lab.now = end + 10
+        command = dict(camera="front", session=self.ask("")["revision"], revision=0)
+
+        def run(action, **kwargs):
+            response = self.client.post(
+                "/security-alerts/learning", json=dict(command, action=action, **kwargs)
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            command["revision"] = response.json()["revision"]
+            return response.json()["habit"]
+
+        self.assertEqual(run("read")["status"], "unknown")
+        for key in keys:
+            run("review", sequence=key, decision="correct", reason="fixture")
+        result = run("read")
+        self.assertEqual(
+            (result["observed"], result["samples"], result["status"]), (2, 4, "anomaly")
+        )
+        self.db.execute_sql(
+            "DELETE FROM recordings WHERE start_time=?", [start - 604800]
+        )
+        self.assertEqual(run("read")["status"], "learning")
+        self.assertEqual(
+            run(
+                "review",
+                sequence=keys[0],
+                decision="uncertain",
+                reason="poor visibility",
+            )["status"],
+            "unknown",
+        )
+
     def test_trial(self):
         """Replay a fixed gate, then remove doubtful reviews and foreign events."""
         import json
