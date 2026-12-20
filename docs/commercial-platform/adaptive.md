@@ -1017,3 +1017,30 @@ production detector training. Windows and WSL test environments and
 the temporary label map link were removed. The inherited final blank
 line in continuation-pack/mandato-original.txt remains unchanged.
 This run does not repeat the six-window recording workload.
+
+## D restore and withdrawal
+
+The incident repository owns both the manifest and the artifact.
+Review maintenance compares a digest of the SQLite file location,
+device and inode with the last accepted storage identity. A different
+file, missing previous binding or changed generation pauses existing
+views and removes approval and active pointers. A normal restart of
+the same file keeps its binding. A storage lookup failure blocks the
+operation. No hardware serial, path or image is added to the audit.
+On first upgrade review paused models before resuming and explicitly
+approving. Keep changing generation on every restore, especially an
+in-place overwrite, a filesystem snapshot or a clone that preserves
+the file identity. This check cannot detect identical storage metadata.
+
+The laboratory rechecks the recorded dataset, split boundaries and
+artifact against the existing version before use. Withdrawing a later
+review invalidates its derived monitoring report. Recompute only with
+enough independent later reviews. No additional training work runs on
+startup. To withdraw, pause and purge the view before removing policy.
+
+Before the fix the same-generation backup kept its active pointer,
+a changed label did not block activation and a revoked follow-up
+remained in the stable report. All three cases passed in the ten
+Windows learning tests. Debian reran the 17 modules listed above
+with 179 passes in 35.745 seconds. Ruff passed on the three changed
+Python files and focused mypy with skipped imports on the two modules.

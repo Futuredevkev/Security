@@ -121,13 +121,29 @@ def policy() -> ReviewPolicy | None:
     return None
 
 
+def _database_identity(repo: IncidentRepository) -> str | None:
+    """Detect a copied database without retaining its path or host identifiers."""
+    path = repo.rows("PRAGMA database_list")[0]["file"]
+    if not path:
+        return "memory"
+    try:
+        info = Path(path).stat()
+    except OSError:
+        return None
+    return hashlib.sha256(f"{info.st_dev}:{info.st_ino}:{path}".encode()).hexdigest()
+
+
 def maintain(repo: IncidentRepository, config: ReviewPolicy) -> None:
     """Expire reviews and dependent artifacts without replaying approvals."""
     cutoff = repo.clock() - config.days * 86400
     allowed = config.keys()
     with repo.transaction():
         prior = repo.load("review_generation")
-        changed = prior != config.generation
+        identity = _database_identity(repo)
+        if identity is None:
+            raise BlockingIOError("Review storage unavailable")
+        relocated = repo.load("review_database") != identity
+        changed = prior != config.generation or relocated
         digest = config.digest()
         if repo.load("review_policy") != digest:
             repo.save("review_policy", digest)
@@ -177,9 +193,12 @@ def maintain(repo: IncidentRepository, config: ReviewPolicy) -> None:
                 continue
             if expired or changed:
                 state.pop("image", None)
+            expired_stamps = [state["reviews"][k]["stamp"] for k in expired]
             for k in expired:
                 del state["reviews"][k]
             for version, item in list(state["models"].items()):
+                if changed or any(t > item["cutoff"] for t in expired_stamps):
+                    item.pop("monitor", None)
                 if expired.intersection(item["manifest"]):
                     del state["models"][version]
                     for pointer in ("active", "previous"):
@@ -198,7 +217,9 @@ def maintain(repo: IncidentRepository, config: ReviewPolicy) -> None:
                 view=key,
                 expired=len(expired),
                 recovered=changed,
+                relocated=relocated,
                 oversized=oversized,
             )
         if changed:
             repo.save("review_generation", config.generation)
+            repo.save("review_database", identity)

@@ -188,8 +188,11 @@ class StateLab:
                 raise ValueError("Sequence time changed")
             if prior:
                 for version, m in state["models"].items():
+                    if stamp > m["cutoff"]:
+                        m.pop("monitor", None)
                     if sequence in m["manifest"]:
                         m.update(status="revoked", artifact=None)
+                        m.pop("monitor", None)
                         for field in ("active", "previous"):
                             if state[field] == version:
                                 state[field] = None
@@ -385,13 +388,27 @@ class StateLab:
     def _artifact(self, state: Record, version: str) -> Record | None:
         item = state["models"].get(version, {})
         model: Record = item.get("artifact") or {}
-        if (
-            model.get("format") == 1
-            and model.get("view") == self.key
-            and _digest(model) == item.get("checksum")
-        ):
-            return model
-        return None
+        if not isinstance(model, dict) or model.get("format") != 1:
+            return None
+        if model.get("view") != self.key:
+            return None
+        # Rebuild the original training identity, including labels and split
+        # boundaries. Checking the artifact alone cannot detect a stale restore.
+        try:
+            manifest = {k: state["reviews"][k] for k in item["manifest"]}
+            actual = _digest(
+                dict(
+                    manifest=manifest,
+                    train=item["train_end"],
+                    validation=item["validation_end"],
+                    artifact=model,
+                )
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+        if actual != version or _digest(model) != item.get("checksum"):
+            return None
+        return model
 
     def change(self, version: str, action: str) -> None:
         """Require separate approval and activation and preserve one rollback target."""

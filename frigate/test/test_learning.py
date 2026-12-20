@@ -163,8 +163,36 @@ class TestStateLab(TestCase):
         self.lab.control("purge")
         self.assertFalse(self.lab.snapshot()["reviews"])
 
+    def test_dataset_binding(self) -> None:
+        """A changed example cannot silently validate an old approval."""
+        for base in (1000, 2000, 3000):
+            self.batch(base)
+        version = self.lab.train(1500, 2500)
+        self.lab.change(version, "approve")
+        with self.lab.repo.transaction():
+            state = self.lab.snapshot()
+            state["reviews"]["1000"]["label"] = "unknown"
+            self.lab.repo.save(self.lab.key, state)
+        with self.assertRaisesRegex(ValueError, "Incompatible"):
+            self.lab.change(version, "activate")
+        self.assertIsNone(self.lab.snapshot()["active"])
+
+    def test_monitor_withdrawal(self) -> None:
+        """An excluded post-activation review must invalidate its derived score."""
+        for base in (1000, 2000, 3000):
+            self.batch(base)
+        version = self.lab.train(1500, 2500)
+        self.lab.change(version, "approve")
+        self.lab.change(version, "activate")
+        self.batch(4000)
+        self.assertEqual(self.lab.monitor()["status"], "stable")
+        self.lab.review("4000", 4000, "revoked", "unknown", "withdrawn")
+        self.assertNotIn("monitor", self.lab.snapshot()["models"][version])
+        self.assertEqual(self.lab.monitor()["status"], "learning")
+        self.assertEqual(self.lab.snapshot()["active"], version)
+
     def test_backup_quarantine(self) -> None:
-        """A consistent backup restores as shadow on a different generation."""
+        """Detect a restored file even if the operator reused the generation."""
         import sqlite3
         from contextlib import closing
 
@@ -181,12 +209,16 @@ class TestStateLab(TestCase):
         version = self.lab.train(1500, 2500)
         self.lab.change(version, "approve")
         self.lab.change(version, "activate")
+        self.restart()
+        self.lab.repo.clock = lambda: 4000
+        maintain(self.lab.repo, policy)
+        self.assertEqual(self.lab.snapshot()["active"], version)
         self.path = self.path.with_name("restore.db")
         with repo.lock, closing(sqlite3.connect(self.path)) as destination:
             repo.db.backup(destination)
         self.restart()
         self.lab.repo.clock = lambda: 4000
-        restored = policy.model_copy(update={"generation": "restored"})
+        restored = policy
         maintain(self.lab.repo, restored)
         snapshot = self.lab.snapshot()
         self.assertTrue(snapshot["paused"])
@@ -197,6 +229,10 @@ class TestStateLab(TestCase):
         self.assertEqual(snapshot, self.lab.snapshot())
         self.assertFalse(self.lab.repo.rows("SELECT * FROM jobs"))
         self.assertEqual(repo.load(self.lab.key)["active"], version)
+        self.lab.control("resume")
+        restored = policy.model_copy(update={"generation": "restored"})
+        maintain(self.lab.repo, restored)
+        self.assertTrue(self.lab.snapshot()["paused"])
         self.lab.control("resume")
         self.lab.quota = 10
         with self.assertRaises(OverflowError):
