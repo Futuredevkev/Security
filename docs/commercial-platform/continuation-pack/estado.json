@@ -1,0 +1,93 @@
+{
+  "automationId": "a344703e-2323-4705-b171-60bf0cd7f163",
+  "origin": "01a290a5-981f-72b2-86a4-bf070c590328",
+  "sensors": {
+    "thread": "01a290ee-9b2c-77d2-a848-ccb66843fb95",
+    "branch": "codex/security-sensor-frigate-ui",
+    "commit": "087b8671e356650924a895e11892dad20c4a80ef"
+  },
+  "stages": [
+    {
+      "id": "01",
+      "clientThreadId": "client-new-thread:27780779-427e-4684-9739-206fed01c89c",
+      "threadId": "01a291aa-c758-7142-a526-017ba3a3eafe",
+      "parentCommit": "087b8671e356650924a895e11892dad20c4a80ef",
+      "branch": "codex/commercial-mobile-orders",
+      "status": "completed",
+      "finalCommit": "6a3397700d4ace467ddd45447184be3b558233a8",
+      "result": "CIERRE LOCAL VERIFICADO 01/09. 126 comerciales, 93 dirigidas y 15 de navegador aprobadas. Traspaso en docs/commercial-platform/implementation-sequence.md.",
+      "limits": "Solo simulacion. Sin cobros ni equipos reales. 20 errores previos de lint del NVR. Jornadas y comisiones en 03."
+    },
+    {
+      "id": "02",
+      "parentCommit": "6a3397700d4ace467ddd45447184be3b558233a8",
+      "branch": "codex/commercial-customer-incentives",
+      "status": "completed",
+      "clientThreadId": "client-new-thread:367308b9-a114-4771-a374-3dbcf7466198",
+      "threadId": "01a291de-c83c-7802-bb51-9e5cf1965364",
+      "finalCommit": "fff2f4efdaa0aeea7dc1d1712cb249409e10284c",
+      "result": "CIERRE LOCAL VERIFICADO 02/09. 132 comerciales, 93 NVR y 24 navegador aprobadas. Ranking p99 386.82 ms con 10000 perfiles. Traspaso en docs/commercial-platform/implementation-sequence.md.",
+      "limits": "Datos sinteticos y servicios aislados, sin validacion de campo. 20 errores de lint previos del NVR."
+    },
+    {
+      "id": "03",
+      "parentCommit": "fff2f4efdaa0aeea7dc1d1712cb249409e10284c",
+      "branch": "codex/commercial-team-incentives",
+      "status": "completed",
+      "clientThreadId": "client-new-thread:08daf945-0bfe-4bf3-8b01-c6b143c50ab0",
+      "threadId": "01a291f5-a6b7-7871-93fd-0a348592170d",
+      "finalCommit": "7bd058a4298760685a3c656e5d61c1af58a3d359",
+      "result": "CIERRE LOCAL VERIFICADO 03/09. 143 comerciales, 93 NVR y 30 navegador aprobadas. Traspaso en docs/commercial-platform/implementation-sequence.md.",
+      "limits": "Ensayos sinteticos sin pagos ni campo. 20 errores previos de lint NVR. Revision completa de campanas a 10000 perfiles supera objetivo de caja."
+    },
+    {
+      "id": "04",
+      "parentCommit": "7bd058a4298760685a3c656e5d61c1af58a3d359",
+      "branch": "codex/local-ai-infrastructure",
+      "status": "completed",
+      "clientThreadId": "client-new-thread:bd8967c3-004e-4957-a0c9-53e010d533ca",
+      "threadId": "01a2920e-1fc0-7f71-964a-e33330474a0d",
+      "finalCommit": "709d52c174d6b99d0a46bf5576d97af6361f4551",
+      "result": "CIERRE LOCAL VERIFICADO 04/09. 149 comerciales, 177 Linux tras repetir timeout, 29 navegador aprobadas. Cinco escenarios de grabacion sin perdidas. Traspaso en docs/commercial-platform/implementation-sequence.md.",
+      "limits": "Una prueba de navegador omitida. Video sintetico, deteccion real OpenVINO CPU. Lenguaje simulado sin pesos ni runtime aprobados. Sin campo. 20 errores previos de lint NVR."
+    },
+    {
+      "id": "05",
+      "parentCommit": "709d52c174d6b99d0a46bf5576d97af6361f4551",
+      "branch": "codex/security-ai-assistant",
+      "status": "completed",
+      "clientThreadId": "client-new-thread:e8b6f749-3d19-47b0-811e-b843d7813d99",
+      "threadId": "01a2921a-59c2-7880-8b21-c432da44db40",
+      "finalCommit": "c8d83797cf550572c2ba0c6c803547edb8b4c70f",
+      "result": "CIERRE LOCAL VERIFICADO 05/09. 198 Linux, 150 comerciales, 31 Playwright aprobadas. Traspaso en docs/commercial-platform/implementation-sequence.md.",
+      "limits": "Una prueba omitida. Proveedor simulado sin modelo aprobado. Sin campo ni dispositivos. Aprendizaje en 07. 20 errores previos de lint y dos de mypy en sqlitevecq.py."
+    },
+    {
+      "id": "06",
+      "parentCommit": "c8d83797cf550572c2ba0c6c803547edb8b4c70f",
+      "branch": "codex/commercial-ai-assistant",
+      "status": "completed",
+      "clientThreadId": "client-new-thread:8cf5f527-3b2e-466f-8174-0b91844cf4c0",
+      "threadId": "01a2922d-a9df-7e41-a31b-47acac810fed",
+      "finalCommit": "fb344fc8b555b40f5eff822bba220018c2006cc0",
+      "result": "CIERRE LOCAL VERIFICADO 06/09. 40/40 consultas, 162 comerciales, 198 NVR y 30 navegador. Traspaso en docs/commercial-platform/implementation-sequence.md.",
+      "limits": "Inferencia simulada desactivada por defecto. Sin campo. 20 errores previos de lint NVR."
+    },
+    {
+      "id": "07",
+      "parentCommit": "fb344fc8b555b40f5eff822bba220018c2006cc0",
+      "branch": "codex/adaptive-learning",
+      "status": "started",
+      "promptSha256": "533145ce4cf5ffe5b3d2ce138a65ee73b584477051ac8dd108b6eb2f0b48317e",
+      "clientThreadId": "client-new-thread:4ebbb8a4-b7a7-4eb3-bef4-88f47361d73e",
+      "threadId": "01a29405-1b18-7ee0-bdc0-9655f4ed7af1",
+      "lastNotice": {
+        "reason": "usage_limit",
+        "at": "2026-12-20T19:58:19.013Z",
+        "head": "d7f2cc8ea1c3dc9d32106466c78badd5fd42d6ba",
+        "dirty": true,
+        "retryDisplayed": "5:37 PM"
+      }
+    }
+  ]
+}
