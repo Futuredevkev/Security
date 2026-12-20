@@ -218,3 +218,22 @@ access to the open till, not device rendering. Each queue response includes
 Both predeclared budgets passed. Do not infer speedups from outliers or
 extrapolate to sustained saturation, larger queues, networked clients,
 real compensation or ranking workloads. No production capacity claim.
+
+## 02 Customer campaigns
+
+Parent 6a3397700d4ace467ddd45447184be3b558233a8. See the
+[campaign guide and evidence](campaigns.md) for schema 012, permission
+matrix, walkthrough, privacy boundary, load comparison and recovery.
+Final commercial discovery passed 132 tests in 74.492 seconds including
+two organizations, two branches each, permission loss and a reopened
+staff application. The directed NVR run passed 93 tests and the selected
+production browser suite passed 24. The prior NVR spec lint baseline
+remains 20 errors in 49 files. No field deployment or live approval.
+
+Keep stage 01 sales and credit evidence as the staff source. Do not count
+campaign awards as sales or commission, share customer balances, access
+customer aliases or derive staff identity from customers. The next staff
+implementation can reuse the synthetic order fixtures and review the
+period and tie tests independently. Assistant integration and combined
+workload acceptance remain separate. Restore only to a fresh database and
+check post-snapshot activity independently before resuming.

@@ -7,11 +7,13 @@ from unittest.mock import patch
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from fastapi.testclient import TestClient
+
 from commercial.campaign_rules import Rules, allocate
 from commercial.db import Database
 from commercial.loyalty import Loyalty
-from commercial.store import Row
-from commercial.tests.test_api import ROOT
+from commercial.store import Row, Store
+from commercial.tests.test_api import PASSWORD, ROOT
 from commercial.tests.test_portal import PortalFixture
 
 
@@ -30,11 +32,17 @@ def edition(reward: str = "tea") -> Row:
     )
 
 
-def command(lab: PortalFixture, action: str, status: int = 200, **values: Any) -> Row:
+def command(
+    lab: PortalFixture,
+    action: str,
+    status: int = 200,
+    client: TestClient | None = None,
+    **values: Any,
+) -> Row:
     """Post through the independent staff origin."""
-    response = lab.staff.post(
+    response = (client or lab.staff).post(
         ROOT + "sales/campaigns",
-        json=dict(branch_id=lab.branch_id, action=action, **values),
+        json={"branch_id": lab.branch_id, "action": action, **values},
         headers={"Idempotency-Key": str(uuid4())},
     )
     lab.assertEqual(response.status_code, status, response.text)
@@ -77,6 +85,77 @@ class Campaigns(PortalFixture):
         command(self, "approve", 409, id=cid, version=2)
         command(self, "restrict", version=1, level="organization", restrictions={})
         command(self, "approve", id=cid, version=2)
+
+    def test_isolation(self) -> None:
+        """Identical branch names cannot confer access across tenants."""
+        self.prepare()
+        cid = launch(self)
+        with self.db.transaction(write=True) as conn:
+            store = Store(conn)
+            owner = store.credentials(self.org, "owner")
+            assert owner
+            foreign = store.provision("Local", "owner", owner["password_hash"])
+        other = self.login(org=foreign, settings=self.config)
+        company = self.change("businesses", client=other, name="North")
+        for name in ("North", "South"):
+            branch = self.change(
+                "branches", client=other, name=name, business_id=company["id"]
+            )["id"]
+            self.assertFalse(
+                command(self, client=other, action="list", branch_id=branch)["items"]
+            )
+            command(
+                self,
+                status=403,
+                client=other,
+                action="review",
+                id=cid,
+                version=3,
+                branch_id=branch,
+            )
+        command(
+            self,
+            status=403,
+            client=other,
+            action="list",
+            branch_id=self.branch_id,
+        )
+        local = self.branch("South")
+        self.assertFalse(
+            command(self, client=self.staff, action="list", branch_id=local)["items"]
+        )
+        manager = self.change(
+            "users",
+            username="reviewer",
+            role="manager",
+            branch_id=self.branch_id,
+            password=PASSWORD,
+        )
+        session = self.login("reviewer", settings=self.config)
+        command(self, status=403, client=session, action="list", branch_id=local)
+        command(
+            self,
+            status=403,
+            client=session,
+            action="pause",
+            id=cid,
+            version=3,
+            branch_id=self.branch_id,
+        )
+        self.change(
+            "users/" + manager["id"],
+            version=1,
+            active=False,
+            role="manager",
+            branch_id=self.branch_id,
+        )
+        command(
+            self,
+            status=401,
+            client=session,
+            action="list",
+            branch_id=self.branch_id,
+        )
 
     def test_aliases(self) -> None:
         """The fifth alias enables only an independently ranked anonymous board."""
@@ -177,6 +256,7 @@ class Campaigns(PortalFixture):
                 with self.assertRaises(RuntimeError):
                     command(self, "close", id=cid, version=3)
             closed = command(self, "close", id=cid, version=3)
+        self.staff = self.login(settings=self.config)
         self.assertEqual(command(self, "close", id=cid, version=3), closed)
         award = self.call("view")["campaigns"][0]["awards"][0]
         self.assertEqual(award["state"], "earned")
