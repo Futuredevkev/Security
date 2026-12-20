@@ -276,3 +276,20 @@ All five synthetic recording windows passed with real CPU detection.
 Language selection was simulated. The Linux retry passed 177 directed
 tests after a sensor subprocess timeout under load. The existing NVR
 spec lint failure remains 20 errors in 49 files. No field acceptance.
+
+## 05 Security assistant
+
+Parent 709d52c174d6b99d0a46bf5576d97af6361f4551. See the
+[security Chat guide, permissions, tests and withdrawal](security-chat.md).
+Keep local inference off pending qualification. No new commercial
+dependency, learning state, recording command or external delivery.
+Stage 06 should use only the stage 04 leaf and staff authority.
+Stage 07 owns the future learning review link. Preserve unknown results
+where reviews or historical coverage are missing.
+
+Local results include 40 bilingual cases, 198 directed Linux tests,
+150 commercial tests, package restoration, 31 browser passes with one
+platform skip and a separate desktop ASGI replay. The inherited 20 spec
+lint errors and two Linux sqlitevecq typing errors reproduce on the parent.
+No live model, device or field trial. Repeat combined load and operational
+acceptance in stages 08 and 09.

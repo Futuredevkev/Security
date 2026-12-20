@@ -1066,6 +1066,37 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /chat/security:
+    post:
+      tags:
+        - Chat
+      summary: Security Read
+      description: |-
+        **Access:** Admin role required.
+
+        Read verified local evidence as a named Frigate administrator.
+      operationId: security_read_chat_security_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Question'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /faces:
     get:
       tags:
@@ -10033,6 +10064,43 @@ components:
         - end
       title: PreviewModel
       description: Model representing a single preview clip.
+    Question:
+      properties:
+        question:
+          type: string
+          maxLength: 256
+          title: Question
+          default: ''
+        timezone:
+          type: string
+          maxLength: 64
+          pattern: ^[A-Za-z0-9_+/-]+$
+          title: Timezone
+          default: UTC
+        revision:
+          type: string
+          maxLength: 64
+          title: Revision
+          default: ''
+        conversation:
+          type: string
+          pattern: ^[a-zA-Z0-9-]{1,48}$
+          title: Conversation
+          default: new
+        anchor:
+          type: string
+          maxLength: 64
+          pattern: ^[a-zA-Z0-9_.-]*$
+          title: Anchor
+          default: ''
+        night:
+          type: boolean
+          title: Night
+          default: false
+      additionalProperties: false
+      type: object
+      title: Question
+      description: No transcript, free-form tool arguments or client grants.
     RegenerateDescriptionEnum:
       type: string
       enum:

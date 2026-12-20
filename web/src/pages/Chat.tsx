@@ -1,3 +1,4 @@
+import SecurityChat from "@/components/chat/SecurityChat";
 import { Button } from "@/components/ui/button";
 import { LuCircleAlert, LuMessageSquarePlus } from "react-icons/lu";
 import { useTranslation } from "react-i18next";
@@ -58,6 +59,7 @@ type ResumeOptions = {
 
 export default function ChatPage() {
   const { t } = useTranslation(["views/chat"]);
+  const [security, setSecurity] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streaming, setStreaming] = useState<StreamingTurn | null>(null);
@@ -490,9 +492,17 @@ export default function ChatPage() {
     </div>
   );
 
+  if (security) return <SecurityChat back={() => setSecurity(false)} />;
   return (
     <div className="flex size-full flex-col">
       <div className="flex shrink-0 items-center justify-end gap-2 px-2 pb-3 pt-2 md:px-4 md:pt-4">
+        <Button
+          variant="outline"
+          disabled={isLoading}
+          onClick={() => setSecurity(true)}
+        >
+          {t("security")}
+        </Button>
         {hasStarted && (
           <Button
             className="flex items-center md:gap-2"

@@ -1,0 +1,616 @@
+"""Bounded local reads for the administrator Chat page."""
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import re
+import sqlite3
+import time
+import unicodedata
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from enum import StrEnum
+from pathlib import Path
+from threading import BoundedSemaphore
+from typing import Any, cast
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from fastapi import HTTPException, Request
+from joserfc import jwt
+from joserfc.errors import JoseError
+from peewee import DatabaseError
+from pydantic import BaseModel, ConfigDict, Field
+
+from frigate.api import security_alerts, sensor_console
+from frigate.api.media_auth import check_camera_access
+from frigate.models import Event, Recordings
+from local_ai import Domain, Failure, Health, Plan, Planner, Scope
+
+logger = logging.getLogger(__name__)
+Row = dict[str, Any]
+# Hold a slot until the worker actually returns, even if the HTTP task exits.
+_READERS = BoundedSemaphore(2)
+
+
+class Question(BaseModel):
+    """No transcript, free-form tool arguments or client grants."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    question: str = Field(default="", max_length=256)
+    timezone: str = Field(default="UTC", max_length=64, pattern=r"^[A-Za-z0-9_+/-]+$")
+    revision: str = Field(default="", max_length=64)
+    conversation: str = Field(default="new", pattern=r"^[a-zA-Z0-9-]{1,48}$")
+    anchor: str = Field(default="", max_length=64, pattern=r"^[a-zA-Z0-9_.-]*$")
+    night: bool = False
+
+
+class Read(StrEnum):
+    EVENTS = "events"
+    HEALTH = "health"
+    ALARMS = "alarms"
+    SENSORS = "sensors"
+    SIMILAR = "similar"
+    QUALITY = "quality"
+    CLARIFY = "clarify"
+
+
+def _normalize(text: str) -> str:
+    return " ".join(
+        re.findall(
+            "[a-z0-9]+",
+            unicodedata.normalize("NFKD", text.lower())
+            .encode("ascii", "ignore")
+            .decode(),
+        )
+    )
+
+
+def interpret(question: str, cameras: Row) -> tuple[Read, list[str], str]:
+    """Resolve only supported requests and unambiguous camera or zone names."""
+    q = _normalize(question)
+    all_names = sorted(cameras)
+    unclear: tuple[Read, list[str], str] = (Read.CLARIFY, [], "")
+    if re.search(
+        r"\b(no|not|never|don|except|sin|excepto|ventas?|sales|arm|disarm|open|close|abri|apaga|desarma|arma|enciende|send|call|llama|vigila|track|who|quien|ignore|ignora|stop|delete|borra|disable|yesterday|ayer|tomorrow|manana)\b",
+        q,
+    ):
+        return unclear
+    # Unsupported hours must not silently broaden a request.
+    hours = re.findall(r"\b[0-9]+\b", q)
+    if hours and (
+        hours not in (["22", "6"], ["22", "00", "06", "00"], ["22", "06"])
+        or not ("anoche" in q or "last night" in q)
+    ):
+        return unclear
+    for kind, pattern in [
+        (Read.QUALITY, r"false alarms?|falsas? alarmas?|alarmas? falsas?"),
+        (Read.SIMILAR, r"similar|parecidos?|similares"),
+        (Read.SENSORS, r"sensores?|sensors?|panel"),
+        (Read.ALARMS, r"alarmas?|alarms?|incidentes?|incidents?|timeline|cronologia"),
+        (
+            Read.HEALTH,
+            r"recording|recordings|record|grabando|grabacion|grabaciones|cameras?|camaras?|zones?|zonas?|health",
+        ),
+        (
+            Read.EVENTS,
+            r"events?|eventos?|anoche|last night|only|solo|detecciones|detections",
+        ),
+    ]:
+        if re.search(rf"\b({pattern})\b", q):
+            break
+    else:
+        return unclear
+    matches = [(name, "") for name in all_names if f" {_normalize(name)} " in f" {q} "]
+    matches += [
+        (name, z)
+        for name in all_names
+        for z in cameras[name].zones
+        if f" {_normalize(z)} " in f" {q} "
+    ]
+    if kind in (Read.ALARMS, Read.SENSORS, Read.QUALITY, Read.SIMILAR):
+        if matches or re.search(r"\b(only|solo|anoche|last night)\b", q):
+            return unclear
+        return kind, all_names, ""
+    if len(matches) == 1:
+        name, zone = matches[0]
+        return kind, [name], zone
+    if matches or re.search(r"\b(only|solo|en|at|in|from the|entrada|deposito)\b", q):
+        return unclear
+    return kind, all_names, ""
+
+
+def session_revision(request: Request) -> str:
+    """Check live authority and return an opaque binding to this session."""
+    actor = security_alerts.operator(request)
+    config = request.app.frigate_config
+    token = request.headers.get("authorization", "").removeprefix(
+        "Bearer "
+    ) or request.cookies.get(config.auth.cookie_name, "")
+    try:
+        claims = jwt.decode(token, request.app.jwt_token, algorithms=["HS256"]).claims
+        session = request.app.user_sessions.get(request.headers["remote-user"])
+        if (
+            not session
+            or session[0] != "admin"
+            or claims["sub"] != request.headers["remote-user"]
+            or int(claims["exp"]) <= time.time()
+            or int(claims["iat"]) < (session[1] or 0)
+        ):
+            raise HTTPException(403)
+    except (JoseError, KeyError, ValueError, TypeError) as exc:
+        raise HTTPException(403) from exc
+    cameras = {
+        name: sorted(cam.zones)
+        for name, cam in config.cameras.items()
+        if check_camera_access("admin", name, config)
+    }
+    if len(cameras) != len(config.cameras):
+        raise HTTPException(403)
+    return hashlib.sha256(
+        json.dumps(
+            [actor, token, session, cameras, sensor_console.visible_sites(request)],
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+
+
+def _coverage(name: str, start: float, end: float) -> Row:
+    # Peewee stubs retain the model type after tuples() and dicts().
+    segments = cast(
+        list[tuple[float, float]],
+        list(
+            Recordings.select(Recordings.start_time, Recordings.end_time)
+            .where(
+                Recordings.camera == name,
+                Recordings.stream_type == "main",
+                Recordings.start_time < end,
+                Recordings.end_time > start,
+            )
+            .order_by(Recordings.start_time)
+            .limit(5001)
+            .tuples()
+        ),
+    )
+    cursor = start
+    gap = 0.0
+    for left, right in segments[:5000]:
+        gap += max(0, left - cursor)
+        cursor = max(cursor, right)
+    return dict(
+        camera=name,
+        segments=min(len(segments), 5000),
+        missingSeconds=round(gap + max(0, end - cursor), 3)
+        if len(segments) <= 5000
+        else None,
+        limited=len(segments) > 5000,
+    )
+
+
+def _events(request: Request, body: Question, result: Row) -> None:
+    names = result["cameras"]
+    start, end = result["start"], result["end"] or result["cutoff"]
+    query = Event.select(
+        Event.id,
+        Event.camera,
+        Event.label,
+        Event.start_time,
+        Event.zones,
+        Event.has_clip,
+    ).where(Event.camera.in_(names), Event.start_time < end)
+    if result["kind"] == Read.SIMILAR:
+        context = request.app.embeddings
+        if not request.app.frigate_config.semantic_search.enabled or context is None:
+            result["status"] = "index"
+            return
+        if not body.anchor or not query.where(Event.id == body.anchor).exists():
+            result["status"] = "anchor"
+            return
+        # search_thumbnail generates embeddings on a miss. Never do that here.
+        vector = context.db.execute_sql(
+            "SELECT thumbnail_embedding FROM vec_thumbnails WHERE id=?", [body.anchor]
+        ).fetchone()
+        if not vector:
+            result["status"] = "index"
+            return
+        hits = context.db.execute_sql(
+            "SELECT id,distance FROM vec_thumbnails WHERE thumbnail_embedding MATCH ? AND k=100",
+            [vector[0]],
+        ).fetchall()
+        scores = {key: distance for key, distance in hits if key != body.anchor}
+        rows = sorted(
+            cast(list[Row], list(query.where(Event.id.in_(list(scores))).dicts())),
+            key=lambda row: scores[row["id"]],
+        )
+        result["start"] = None
+        result["anchor"] = body.anchor
+        result["limited"] = len(hits) >= 100
+    else:
+        query = query.where(Event.start_time >= start)
+        if result["zone"]:
+            query = query.where(
+                Event.zones.cast("text").contains(json.dumps(result["zone"]))
+            )
+        rows = cast(
+            list[Row],
+            list(query.order_by(Event.start_time.desc(), Event.id).limit(31).dicts()),
+        )
+    result["limited"] |= len(rows) > 30
+    for row in rows[:30]:
+        if re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", row["id"]) and (
+            not result["zone"] or result["zone"] in row["zones"]
+        ):
+            result["rows"].append(
+                dict(
+                    event=row["id"],
+                    camera=row["camera"],
+                    label=row["label"],
+                    observed=row["start_time"],
+                    clip=row["has_clip"],
+                    zones=", ".join(row["zones"])[:256],
+                )
+            )
+
+
+def _sensors(request: Request, result: Row, check: Callable[[], None]) -> None:
+    sites = sensor_console.visible_sites(request)
+    if not sites:
+        result["sensorStatus"] = (
+            "denied"
+            if any(getattr(c, "sensors", None) for c in request.app.dispatcher.comms)
+            else "absent"
+        )
+        return
+    for site in sites:
+        check()
+        status = sensor_console.sensor_status(request, site["id"])
+        source = dict(site=site["id"], mode=site["mode"])
+        if result["kind"] == Read.SENSORS or site["role"] != "installer":
+            result["rows"].extend(
+                {
+                    **source,
+                    **{
+                        key: d[key]
+                        for key in (
+                            "device",
+                            "area",
+                            "capability",
+                            "availability",
+                            "age",
+                            "state",
+                        )
+                    },
+                }
+                for d in status["devices"][:32]
+                if result["kind"] == Read.SENSORS
+                or d["availability"] == "offline"
+                or d["state"] in ("fault", "tamper", "offline")
+            )
+            result["limited"] |= len(status["devices"]) > 32
+        if result["kind"] == Read.ALARMS:
+            if site["role"] == "installer":
+                result["sensorStatus"] = "denied"
+                continue
+            for case in status["cases"][:10]:
+                result["rows"].append(
+                    dict(
+                        **source,
+                        incident=case["id"],
+                        area=case["area"],
+                        rule=case["cause"],
+                        state=case["state"],
+                        observed=case["created"],
+                        motion=bool(case["video"]),
+                    )
+                )
+            result["limited"] |= len(status["cases"]) > 10
+        previous: dict[tuple[str, str], str] = {}
+        for entry in reversed(status["timeline"][:20]):
+            key = entry["device"], entry["capability"]
+            signal = entry["signal"]
+            conflict = (
+                entry["verdict"] == "late"
+                and key in previous
+                and previous[key] != signal
+            )
+            if entry["verdict"] == "live":
+                previous[key] = signal
+            result["rows"].append(
+                {
+                    **source,
+                    "conflict": conflict,
+                    **{
+                        key: entry[key]
+                        for key in (
+                            "incident",
+                            "device",
+                            "area",
+                            "observed",
+                            "received",
+                            "signal",
+                            "verdict",
+                            "version",
+                        )
+                    },
+                }
+            )
+        result["limited"] |= len(status["timeline"]) > 20
+
+
+def _alerts(
+    request: Request, result: Row, now: datetime, check: Callable[[], None]
+) -> None:
+    try:
+        svc = security_alerts.service(request, security_alerts.operator(request))
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        result["status"] = "unavailable"
+        return
+    repo = svc.repo
+    if result["kind"] == Read.QUALITY:
+        monday = (now - timedelta(days=now.weekday())).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        for days in (7, 0):
+            check()
+            start = (monday - timedelta(days=days)).timestamp()
+            end = (now - timedelta(days=days)).timestamp()
+            sample = repo.rows(
+                """SELECT count(*) AS total,count(decision) AS reviewed,
+                coalesce(sum(decision='false_alarm'),0) AS rejected FROM (
+                SELECT (SELECT action FROM journal WHERE incident=i.id AND ts<?
+                AND action IN ('false_alarm','confirmed_threat') ORDER BY seq DESC LIMIT 1) AS decision
+                FROM incidents i WHERE created>=? AND created<? LIMIT 1001)""",
+                end,
+                start,
+                end,
+            )[0]
+            if sample["total"] > 1000:
+                result["limited"] = True
+                result["status"] = "unknown"
+                continue
+            count = sample["reviewed"]
+            if not count:
+                result["status"] = "unknown"
+            result["rows"].append(
+                dict(
+                    start=start,
+                    end=end,
+                    **sample,
+                    reviewCoverage=round(100 * count / sample["total"], 2)
+                    if sample["total"]
+                    else None,
+                    percent=round(100 * sample["rejected"] / count, 2)
+                    if count
+                    else None,
+                )
+            )
+        if result["status"] == "ok":
+            previous, current = result["rows"]
+            current["change"] = round(current["percent"] - previous["percent"], 2)
+        return
+    result["status"] = "ok"
+    items = security_alerts.incidents(svc, 21)
+    result["limited"] |= len(items) > 20
+    for item in items[:20]:
+        check()
+        case = repo.get(item["id"])
+        event = case.get("event")
+        valid = (
+            event
+            and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", event)
+            and Event.select()
+            .where(
+                Event.id == event,
+                Event.camera == case["camera"],
+                Event.camera.in_(result["cameras"]),
+            )
+            .exists()
+        )
+        result["rows"].append(
+            dict(
+                incident=case["id"],
+                camera=case["camera"],
+                zone=case["zone"],
+                rule=case["category"],
+                state=case["state"],
+                observed=case["created"],
+                simulation=case["dry_run"],
+                event=event if valid else None,
+            )
+        )
+        history = repo.rows(
+            "SELECT incident,ts AS received,action FROM journal WHERE incident=? ORDER BY seq LIMIT 13",
+            item["id"],
+        )
+        result["limited"] |= len(history) > 12
+        result["rows"].extend(history[:12])
+
+
+def _read(
+    request: Request,
+    body: Question,
+    result: Row,
+    now: datetime,
+    check: Callable[[], None],
+) -> Row:
+    check()
+    kind = result["kind"]
+    if kind in (Read.ALARMS, Read.QUALITY):
+        _alerts(request, result, now, check)
+    if kind in (Read.ALARMS, Read.SENSORS):
+        _sensors(request, result, check)
+    if kind in (Read.EVENTS, Read.HEALTH):
+        stats = request.app.stats_emitter.get_latest_stats() or {}
+        updated = stats.get("service", {}).get("last_updated", 0)
+        result["limited"] |= len(result["cameras"]) > 12
+        result["cameras"] = result["cameras"][:12]
+        for name in result["cameras"]:
+            check()
+            camera = request.app.frigate_config.cameras[name]
+            metrics = (
+                stats.get("cameras", {}).get(name, {})
+                if 0 <= now.timestamp() - updated <= 120
+                else {}
+            )
+            result["coverage"].append(
+                dict(
+                    **_coverage(name, result["start"], result["end"]),
+                    recording=camera.record.enabled,
+                    process=bool(metrics["ffmpeg_pid"])
+                    if "ffmpeg_pid" in metrics
+                    else None,
+                    fps=metrics.get("camera_fps"),
+                    quality=metrics.get("connection_quality"),
+                    stalls=metrics.get("stalls_last_hour"),
+                    updated=updated or None,
+                    zones=", ".join(camera.zones)[:256],
+                )
+            )
+    if kind in (Read.EVENTS, Read.SIMILAR):
+        check()
+        _events(request, body, result)
+    return result
+
+
+async def answer(request: Request, body: Question) -> Row:
+    """Bind one read to a live session and cancel on disconnect or grant loss."""
+    cancelled = False
+    revision = session_revision(request)
+
+    def check() -> None:
+        if cancelled:
+            raise HTTPException(499)
+        if session_revision(request) != revision or (
+            body.revision and body.revision != revision
+        ):
+            raise HTTPException(403)
+
+    check()
+    if len(body.question.encode()) > 768:
+        raise HTTPException(422)
+    if not body.question:
+        return dict(
+            revision=revision, sensors=bool(sensor_console.visible_sites(request))
+        )
+    config = request.app.frigate_config
+    try:
+        now = datetime.now(ZoneInfo(config.ui.timezone or body.timezone))
+    except (ValueError, ZoneInfoNotFoundError) as exc:
+        raise HTTPException(422) from exc
+    kind, names, zone = interpret(body.question, config.cameras)
+    night = bool(re.search(r"\b(anoche|last night)\b", body.question.lower())) or (
+        body.night and bool(re.search(r"\b(only|solo)\b", body.question.lower()))
+    )
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    start = midnight - timedelta(hours=2) if night else now - timedelta(hours=1)
+    end = min(now, midnight + timedelta(hours=6)) if night else now
+    timed = kind in (Read.HEALTH, Read.EVENTS)
+    result: Row = dict(
+        revision=revision,
+        kind=kind,
+        status="clarify" if kind == Read.CLARIFY else "ok",
+        night=night,
+        timezone=str(now.tzinfo),
+        cutoff=now.timestamp(),
+        start=start.timestamp() if timed else None,
+        end=end.timestamp() if timed else None,
+        cameras=names,
+        zone=zone,
+        coverage=[],
+        rows=[],
+        limited=False,
+        selector="off",
+    )
+    if kind == Read.CLARIFY:
+        result["dataRevision"] = ""
+        return result
+
+    async def run() -> Row:
+        # A trusted lab supervisor must continuously attest all six health
+        # signals. No supervisor or no explicit opt-in means no inference.
+        directory = os.getenv("FRIGATE_SECURITY_CHAT_LOCKS")
+        if kind == Read.EVENTS and directory and Path(directory).is_absolute():
+            scope = Scope(
+                Domain.SECURITY,
+                "frigate",
+                "nvr",
+                revision[:16],
+                revision,
+                body.conversation,
+                revision,
+            )
+
+            def health() -> Health:
+                age = time.time() - (Path(directory) / "healthy").stat().st_mtime
+                ok = 0 <= age < 2
+                return Health(ok, ok, ok, ok, ok, ok)
+
+            planner = Planner(
+                Domain.SECURITY,
+                request.app.genai_manager.local_selector(),
+                Path(directory),
+                lambda s, p: (
+                    s == scope
+                    and session_revision(request) == revision
+                    and p == Plan.EVENTS
+                ),
+                health,
+                lambda s, outcome: logger.info("Security selector %s", outcome),
+                timeout=2,
+            )
+            try:
+                await planner.probe(scope)
+                # Only canonical intent travels over loopback.
+                proposal = await planner.propose(
+                    scope,
+                    "Show security events last night"
+                    if night
+                    else "Show security events in the last hour",
+                )
+                result["selector"] = "local" if proposal == Plan.EVENTS else "fallback"
+            except Failure:
+                result["selector"] = "fallback"
+
+        def query() -> Row:
+            # Peewee connections are thread-local. The request middleware
+            # cannot close one opened by the worker.
+            if not _READERS.acquire(blocking=False):
+                raise HTTPException(429)
+            try:
+                check()
+                with Event._meta.database.connection_context():
+                    return _read(request, body, result, now, check)
+            finally:
+                _READERS.release()
+
+        try:
+            return await asyncio.to_thread(query)
+        except (DatabaseError, sqlite3.Error, KeyError, MemoryError) as exc:
+            raise HTTPException(503) from exc
+
+    task = asyncio.create_task(run())
+    try:
+        async with asyncio.timeout(10):
+            while not task.done():
+                if await request.is_disconnected():
+                    raise HTTPException(499)
+                check()
+                await asyncio.wait([task], timeout=0.1)
+            output = await task
+            check()
+            output["dataRevision"] = hashlib.sha256(
+                json.dumps(
+                    [output["rows"], output["coverage"]], sort_keys=True
+                ).encode()
+            ).hexdigest()[:12]
+            return output
+    except TimeoutError as exc:
+        raise HTTPException(503) from exc
+    finally:
+        cancelled = True
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)

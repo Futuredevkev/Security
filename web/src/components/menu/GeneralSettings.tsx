@@ -541,7 +541,7 @@ export default function GeneralSettings({
                       <span>{t("menu.classification")}</span>
                     </MenuItem>
                   </Link>
-                  {hasChatAgent && (
+                  {(hasChatAgent || config?.auth?.enabled) && (
                     <Link to="/chat">
                       <MenuItem
                         className="flex w-full items-center p-2 text-sm"

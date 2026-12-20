@@ -97,9 +97,16 @@ export default function useNavigation(
           icon: MdChat,
           title: "menu.chat",
           url: "/chat",
-          enabled: isDesktop && isAdmin && hasChatAgent,
+          enabled:
+            isDesktop && isAdmin && (hasChatAgent || config?.auth?.enabled),
         },
       ] as NavData[],
-    [config?.face_recognition?.enabled, hasChatAgent, variant, isAdmin],
+    [
+      config?.auth?.enabled,
+      config?.face_recognition?.enabled,
+      hasChatAgent,
+      variant,
+      isAdmin,
+    ],
   );
 }

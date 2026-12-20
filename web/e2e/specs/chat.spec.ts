@@ -585,3 +585,106 @@ test.describe("Chat — mobile @medium @mobile", () => {
     await expect(input).toBeFocused();
   });
 });
+
+test.describe("Security reads @medium @mobile", () => {
+  for (const width of [390, 768, 1440]) {
+    test("local history and revocation " + width, async ({ frigateApp }) => {
+      const { page } = frigateApp;
+      const spanish = width !== 1440;
+      await page.setViewportSize({ width, height: 850 });
+      await page.emulateMedia({
+        colorScheme: spanish ? "dark" : "light",
+        forcedColors: width === 768 ? "active" : "none",
+      });
+      await page.addInitScript(
+        (lang) => localStorage.setItem("frigate-ui-language", lang),
+        spanish ? "es" : "en",
+      );
+      let revoked = false;
+      await page.route("**/api/chat/security", (route) => {
+        const query = route.request().postDataJSON();
+        return route.fulfill({
+          json: revoked
+            ? { revision: "changed" }
+            : query.question
+              ? {
+                  kind: "events",
+                  status: "ok",
+                  revision: "current",
+                  dataRevision: "v1",
+                  timezone: "America/Montevideo",
+                  cutoff: 1700000000,
+                  start: 1699999900,
+                  end: 1700000000,
+                  cameras: ["front"],
+                  selector: "off",
+                  rows: [{ event: "1-a", label: "<script>fake</script>" }],
+                  coverage: [],
+                }
+              : { revision: "current" },
+        });
+      });
+      await frigateApp.goto("/chat");
+      await page
+        .getByRole("button", { name: /Local security|Seguridad local/i })
+        .click();
+      const input = page.getByRole("textbox", {
+        name: /Ask about security|Consultá sobre seguridad/i,
+      });
+      await input.fill(spanish ? "Eventos" : "Events");
+      await input.press("Enter");
+      await expect(page.getByText(/<script>fake/)).toBeVisible();
+      await page
+        .getByRole("textbox", { name: /Chat name|Nombre del chat/i })
+        .fill("Fixture");
+      await page.getByRole("button", { name: /^(New|Nuevo)$/ }).click();
+      await expect(page.getByText(/<script>fake/)).toHaveCount(0);
+      await page.getByRole("button", { name: "Fixture" }).click();
+      await expect(page.getByText(/<script>fake/)).toBeVisible();
+      await page.getByRole("button", { name: /^(Delete|Borrar)$/ }).click();
+      await expect(page.getByText(/<script>fake/)).toHaveCount(0);
+      await input.fill("Events");
+      await input.press("Enter");
+      await expect(page.getByText(/<script>fake/)).toBeVisible();
+      revoked = true;
+      await page
+        .getByRole("button", { name: /Open in Explore|Abrir en Explorar/ })
+        .click();
+      await expect(page.getByText(/<script>fake/)).toHaveCount(0);
+      await expect(
+        page.getByText(/access expired|acceso venció/i),
+      ).toBeVisible();
+    });
+  }
+});
+
+test("Security read cancellation preserves a draft @medium @mobile", async ({
+  frigateApp,
+}) => {
+  const { page } = frigateApp;
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/chat/security", async (route) => {
+    if (route.request().postDataJSON().question) {
+      await waiting;
+      await route.abort();
+    } else {
+      await route.fulfill({ json: { revision: "fixture" } });
+    }
+  });
+  try {
+    await frigateApp.goto("/chat");
+    await page.getByRole("button", { name: "Local security" }).click();
+    const input = page.getByRole("textbox", { name: "Ask about security" });
+    await input.fill("Events");
+    await input.press("Enter");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByText("Canceled. You can retry.")).toBeVisible();
+    await expect(input).toHaveValue("Events");
+    await expect(input).toBeFocused();
+  } finally {
+    release();
+  }
+});
