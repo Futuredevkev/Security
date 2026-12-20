@@ -72,12 +72,13 @@ def scores(
     cid: str,
     *,
     observed: dict[str, int] | None = None,
+    ledger: list[tuple[int, int]] | None = None,
 ) -> dict[str, int]:
     """Count each retained purchase once. Visits never qualify."""
     first, stop, _ = r.window(loyalty.zone)
     rows = loyalty.conn.execute(
         """
-    SELECT l.member_id,e.day,e.amount-e.refunded AS net,e.ts
+    SELECT l.member_id,e.day,e.amount-e.refunded AS net,e.ts,e.seq
     FROM sales_entry e
     LEFT JOIN loyalty_purchase p ON p.id=e.id
     LEFT JOIN loyalty_movement v ON v.seq=p.referral_seq
@@ -124,6 +125,8 @@ def scores(
         if r.metric == "average" and count < r.sample:
             continue
         if observed is not None:
+            if ledger is not None:
+                ledger.extend((ticket[4], ticket[3]) for ticket in tickets)
             observed["tickets"] = observed.get("tickets", 0) + count
             observed["net"] = observed.get("net", 0) + spend
         result[member] = dict(

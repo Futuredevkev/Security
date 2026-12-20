@@ -668,6 +668,24 @@ class Projections(TestCase):
         )
         self.assertIsNone(outcome["redemptionPct"])
         self.assertEqual(outcome["redemptionBudget"], 0)
+        other = campaigns.launch(lab, manual=True)
+        # Approval after all purchases leaves no shared ledger rows.
+        clean = ask(analyst, lab.branch_id, "Campaign outcomes", subject=cid)
+        self.assertEqual(clean["rows"][0]["net"], 300010)
+        with lab.db.transaction(write=True) as conn:
+            conn.execute(
+                "UPDATE campaign SET effective=(SELECT effective FROM campaign WHERE id=?) WHERE id=?",
+                (cid, other),
+            )
+            conn.execute(
+                "UPDATE campaign_interval SET first_seq=0 WHERE campaign=?", (other,)
+            )
+        for campaign in (cid, other):
+            overlap = ask(analyst, lab.branch_id, "Campaign outcomes", subject=campaign)
+            self.assertIn("campaignOverlap", overlap["warnings"])
+            self.assertNotIn("net", overlap["rows"][0])
+            self.assertNotIn("tickets", overlap["rows"][0])
+            self.assertEqual(overlap["rows"][0]["qualified"], 5)
         with lab.db.transaction(write=True) as conn:
             conn.execute(
                 "INSERT INTO portal_request SELECT id,organization_id,branch_id,? FROM customer WHERE organization_id=? AND branch_id=? LIMIT 1",

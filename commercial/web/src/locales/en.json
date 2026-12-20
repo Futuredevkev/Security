@@ -1145,6 +1145,7 @@
     "f_minStations": "Low demand stations",
     "f_maxStations": "Peak stations",
     "outcomes": "Campaign outcomes",
+    "campaignOverlap": "Sales and tickets withheld. Purchases may belong to another campaign or the comparison exceeds 64 intervals. Awards remain unchanged.",
     "answer_outcomes": "Observed qualifying purchases after refunds, under the selected rules. Awards exclude corrections. Allocation is a budget estimate. Campaign windows can overlap. Do not add totals or infer lift, margin or return without exposure, costs and a comparison group.",
     "f_participants": "Current opt-ins (at least five, not impressions)",
     "f_redemptionBudget": "Redeemed prizes at planned cost",

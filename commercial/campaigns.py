@@ -166,6 +166,36 @@ def _review_plan(engine: Loyalty, row: Row, r: Rules, values: dict[str, int]) ->
     return plan
 
 
+def _overlap(
+    engine: Loyalty, cid: str, first: int, stop: int, ledger: list[tuple[int, int]]
+) -> bool:
+    """Withhold sales if another published window can claim the same ledger row."""
+    if not ledger:
+        return False
+    # Bound the comparison even on branches with long pause histories.
+    windows = engine.conn.execute(
+        """SELECT c.rules,c.effective,i.first_seq,i.last_seq
+        FROM campaign c JOIN campaign_interval i ON i.campaign=c.id
+        WHERE c.org=? AND c.branch=? AND c.id<>? AND c.effective<?
+          AND i.first_seq<? AND (i.last_seq IS NULL OR i.last_seq>=?)
+        LIMIT 65""",
+        (*engine.scope, cid, stop, max(ledger)[0], min(ledger)[0]),
+    ).fetchall()
+    if len(windows) > 64:
+        return True
+    for rules, effective, lower, upper in windows:
+        start, end, _ = Rules.model_validate_json(rules).window(engine.zone)
+        if end <= first:
+            continue
+        begin = max(start, effective)
+        if any(
+            lower < seq and (upper is None or seq <= upper) and begin <= ts < end
+            for seq, ts in ledger
+        ):
+            return True
+    return False
+
+
 def budget(engine: Loyalty, cid: str, *, outcomes: bool = False) -> Row:
     """Read the same allocation without creating a campaign review event."""
     row = engine.conn.execute(
@@ -182,12 +212,14 @@ def budget(engine: Loyalty, cid: str, *, outcomes: bool = False) -> Row:
         422,
     )
     observed: dict[str, int] = {}
+    ledger: list[tuple[int, int]] = []
     values = scores(
         engine,
         r,
         row["effective"] or first,
         cid,
         observed=observed if outcomes else None,
+        ledger=ledger if outcomes else None,
     )
     plan = _review_plan(engine, dict(row), r, values)
     if outcomes:
@@ -218,9 +250,11 @@ def budget(engine: Loyalty, cid: str, *, outcomes: bool = False) -> Row:
         ).fetchall()
         awards = sum(item[1] for item in by_slot)
         redeemed = sum(item[2] for item in by_slot)
+        overlap = _overlap(engine, cid, first, stop, ledger)
         redemption_budget = sum(r.prizes[slot].cost * n for slot, _, n in by_slot)
         return dict(
             provisional=row["state"] != "closed" or values != plan["scores"],
+            warnings=["campaignOverlap"] if overlap else [],
             rows=[
                 dict(
                     version=row["version"],
@@ -233,7 +267,7 @@ def budget(engine: Loyalty, cid: str, *, outcomes: bool = False) -> Row:
                     awards=awards,
                     redeemed=redeemed,
                     allocated=r.budget - plan["remaining"],
-                    **observed,
+                    **({} if overlap else observed),
                 )
             ],
         )

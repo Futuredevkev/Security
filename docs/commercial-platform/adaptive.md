@@ -628,3 +628,17 @@ Remove both arrays to return to constant staffing. The owner can
 pause capacity analysis. Ruff, strict mypy, locale checks, lint
 and staff and portal builds passed. The NVR review browser retest
 also passed in 23.1 seconds.
+
+### A06 overlapping windows
+
+The optional outcome read now compares qualifying ledger sequence
+numbers and timestamps against other approved intervals on this
+branch. Any potential overlap suppresses net and ticket totals in
+both views. Over 64 candidate intervals also causes abstention.
+This conservative rule can withhold unrelated audiences sharing
+a window. It does not change award scoring, close or payment.
+Test_campaign verifies clean totals after a later launch, suppression
+in both directions on overlap and removal on a privacy request.
+The commercial suite passed 172 tests during the staffing change.
+After the campaign change 26 campaign, chat and forecast tests
+passed, along with strict mypy, Ruff, localization and lint.
