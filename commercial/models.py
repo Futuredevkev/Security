@@ -45,6 +45,24 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
 
+class Forecast(Input):
+    """Branch calendar for the optional weekly comparison."""
+
+    minimum: int = Field(default=4, ge=4, le=10)
+    horizon: int = Field(default=1, ge=1, le=6)
+    excluded: list[str] = Field(default_factory=list, max_length=90)
+
+    @field_validator("excluded")
+    @classmethod
+    def calendar(cls, values: list[str]) -> list[str]:
+        """Accept canonical local dates only."""
+        from datetime import date
+
+        if any(date.fromisoformat(v).isoformat() != v for v in values):
+            raise ValueError("Invalid local date")
+        return values
+
+
 class Settings(Input):
     """Private deployment configuration for a single local process."""
 
@@ -59,6 +77,7 @@ class Settings(Input):
     min_free_mb: int = Field(default=256, ge=1, le=1048576)
     customers: bool = False
     sales: bool = False
+    forecasts: dict[Identifier, Forecast] = Field(default_factory=dict, max_length=128)
     synthetic_assistance: bool = False
     team: bool = False
     portal_origin: str | None = None

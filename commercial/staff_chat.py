@@ -18,6 +18,7 @@ from pydantic import Field
 from local_ai import Domain, Failure, Plan, Planner, Scope
 
 from . import campaigns, incentives, orders, sales
+from .insights import forecast
 from .loyalty import Loyalty
 from .models import Identifier, Input
 from .order_rules import policy, require
@@ -26,6 +27,7 @@ from .service import Refusal, Service, Session, read_interrupted
 from .store import Row, Store
 
 Tool = Literal[
+    "forecast",
     "sales",
     "why",
     "trial",
@@ -44,6 +46,7 @@ Tool = Literal[
 ]
 REPORTS = {"sales", "why", "trial", "repeat", "flow"}
 PHRASES: dict[Tool, str] = {
+    "forecast": "pronostico de ventas netas|net sales forecast",
     "sales": "sales|ventas|ventas de ayer|cuanto vendimos|cuanto vendimos ayer y como se compara con el martes pasado|how much did we sell yesterday compared with last tuesday|how much did we sell|ticket promedio|average ticket|refunds|devoluciones|y ayer|and yesterday|y hoy|and today",
     "why": "por que vendimos menos|why did sales fall|why|por que",
     "trial": "que recomendarias probar|what would you try|what should we try",
@@ -130,6 +133,8 @@ def _access(service: Service, store: Store, session: Session, q: Question) -> Ro
     tools = []
     if role in ("owner", "manager", "admin"):
         tools.extend(["sales", "why", "trial"])
+        if branch in service.settings.forecasts:
+            tools.append("forecast")
         if service.settings.customers:
             tools.extend(["repeat", "expiry"])
             if role != "admin":
@@ -441,6 +446,22 @@ def _project(
     actor = service.actor(store, session, write=True, allow_seller=True)
     if tool in REPORTS:
         _report(service, store, session, q, tool, out)
+    elif tool == "forecast":
+        config = service.settings.forecasts[branch]
+        target = datetime.fromtimestamp(
+            now, ZoneInfo(scope["zone"])
+        ).date() + timedelta(days=config.horizon)
+        forecast.project(
+            store,
+            scope,
+            q.currency or scope["currency"],
+            target,
+            config.minimum,
+            set(config.excluded),
+            out,
+        )
+        if not q.evidence:
+            out.pop("evidence", None)
     elif tool == "expiry":
         stop = now + 7 * 86400
         counts = sql(
