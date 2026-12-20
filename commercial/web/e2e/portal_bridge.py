@@ -3,10 +3,12 @@
 import json
 import sys
 import time
+from unittest.mock import patch
 from uuid import uuid4
 
 from commercial.loyalty import Loyalty
-from commercial.tests.test_campaigns import launch
+from commercial.tests.test_api import PASSWORD
+from commercial.tests.test_campaigns import command, launch
 from commercial.tests.test_portal import PortalFixture
 
 
@@ -68,13 +70,22 @@ def main() -> None:
     try:
         fixture.setUp()
         fixture.prepare()
-        launch(fixture)
-        print(json.dumps({"code": fixture.invitation}), flush=True)
+        cid = launch(fixture)
+        fixture.change(
+            "users",
+            username="manager",
+            role="manager",
+            password=PASSWORD,
+            branch_id=fixture.branch_id,
+        )
+        manager = fixture.connect(fixture.config)
+        print(json.dumps({"code": fixture.invitation, "org": fixture.org}), flush=True)
         for line in sys.stdin:
             request = json.loads(line)
-            fixture.portal.cookies.clear()
-            fixture.portal.headers.pop("Origin", None)
-            response = fixture.portal.request(
+            client = manager if request.get("staff") else fixture.portal
+            client.cookies.clear()
+            client.headers.pop("Origin", None)
+            response = client.request(
                 request["method"],
                 request["path"],
                 content=request["body"],
@@ -86,6 +97,15 @@ def main() -> None:
                 and json.loads(request["body"] or "{}").get("action") == "join"
             ):
                 seed_pages(fixture)
+            if (
+                response.status_code == 200
+                and request["path"] == "/api/v1/account"
+                and json.loads(request["body"] or "{}").get("action") == "claim"
+            ):
+                # Advance only the owner's close clock after the synthetic tickets.
+                with patch("commercial.campaigns.time") as clock:
+                    clock.time.return_value = int(time.time()) + 86400
+                    command(fixture, "close", id=cid, version=3)
             print(
                 json.dumps(
                     {

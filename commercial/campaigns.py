@@ -67,6 +67,7 @@ class Command(Input):
     version: int = Field(default=0, ge=0)
     award: Identifier | None = None
     proof: Identifier | None = None
+    claimant: Identifier | None = None
     fixture: list[int] = Field(default_factory=list, max_length=100)
     reason: (
         Literal["return", "duplicate", "split", "conflict", "claim", "verified"] | None
@@ -97,7 +98,11 @@ def _plan(
                     if row["id"] in values
                 }
             eligible[item.id] = {m for m in values if tiers.get(m) == item.tier}
-    return allocate(r, values, stock, eligible)
+    plan = allocate(r, values, stock.copy(), eligible)
+    plan["inputs"] = dict(
+        stock=stock, eligible={key: sorted(ids) for key, ids in eligible.items()}
+    )
+    return plan
 
 
 def _reserve(engine: Loyalty, cid: str, r: Rules, plan: Row) -> None:
@@ -211,6 +216,7 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                         engine, r, {str(i): x for i, x in enumerate(cmd.fixture)}, True
                     )
                 result["plan"] = _plan(engine, r, values)
+                result["plan"].pop("inputs")
                 sql(
                     "UPDATE campaign SET state='simulated',version=version+1 WHERE id=?",
                     (cid,),
@@ -221,6 +227,17 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                     if row["snapshot"]
                     else _plan(engine, r, values)
                 )
+                inputs = plan.pop("inputs")
+                if row["snapshot"]:
+                    require(
+                        allocate(
+                            r,
+                            plan["scores"],
+                            inputs["stock"],
+                            {key: set(ids) for key, ids in inputs["eligible"].items()},
+                        )
+                        == plan
+                    )
                 allowed = {
                     x[0]
                     for x in sql(
@@ -229,6 +246,15 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                     )
                 }
                 result.update(
+                    claims=[
+                        event[0]
+                        for event in sql(
+                            """SELECT subject FROM campaign_event e WHERE campaign=? AND action='claim'
+                     AND NOT EXISTS(SELECT 1 FROM campaign_event d WHERE d.campaign=e.campaign AND d.action='resolve'
+                       AND d.subject=e.subject AND d.seq>e.seq) ORDER BY seq LIMIT 50""",
+                            (cid,),
+                        )
+                    ],
                     signals=[
                         dict(signal)
                         for signal in sql(
@@ -343,6 +369,12 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
             )
         elif action == "resolve":
             require(cmd.reason)
+            if cmd.claimant:
+                latest = sql(
+                    "SELECT action FROM campaign_event WHERE campaign=? AND subject=? AND action IN ('claim','resolve') ORDER BY seq DESC LIMIT 1",
+                    (cid, cmd.claimant),
+                ).fetchone()
+                require(latest and latest[0] == "claim")
         else:
             require(state == "closed" and cmd.award)
             award = sql(
@@ -386,7 +418,14 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                     )
     sql(
         "INSERT INTO campaign_event(campaign,ts,actor,action,subject,reason) VALUES(?,?,?,?,?,?)",
-        (cid, now, engine.actor, action, cmd.award, cmd.reason),
+        (
+            cid,
+            now,
+            engine.actor,
+            action,
+            cmd.claimant if action == "resolve" else cmd.award,
+            cmd.reason,
+        ),
     )
     return result
 

@@ -106,6 +106,8 @@
   "codeError": "Las contraseñas no coinciden.",
   "repeat": "Repetí la contraseña",
   "campaign": {
+    "pendingReview": "Revisión solicitada",
+    "reviewed": "Revisión completada",
     "active": "Estimado",
     "paused": "En pausa",
     "closed": "Cerrada",

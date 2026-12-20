@@ -17,6 +17,7 @@ export type Challenge = {
   audience: string;
   prizes: { kind: string; threshold: number; reward: string }[];
   joinable: boolean;
+  claim: string | null;
   alias: string | null;
   board: { alias: string; rank: number }[];
   awards: {
@@ -114,7 +115,15 @@ export default function Challenges({
             )}
           </div>
         ))}
-        <Button onClick={() => send({ action: "claim", campaign: c.id })}>
+        {c.claim && (
+          <p role="status">
+            {label(c.claim === "claim" ? "pendingReview" : "reviewed")}
+          </p>
+        )}
+        <Button
+          disabled={c.claim === "claim"}
+          onClick={() => send({ action: "claim", campaign: c.id })}
+        >
           {label("claim")}
         </Button>
       </section>

@@ -56,6 +56,7 @@ type Review = {
   plan?: Plan;
   fixture?: Plan;
   changed?: boolean;
+  claims?: string[];
   signals?: { id: string; tickets: number }[];
   receipt?: string;
   awards?: {
@@ -478,6 +479,15 @@ export default function Campaigns({ session, branch_id }: Scope) {
             {current && (
               <div role="status" className="grid gap-2 break-all">
                 {current.receipt}
+                {current.claims?.map((claimant) => (
+                  <Button
+                    key={claimant}
+                    className="h-auto whitespace-normal break-all"
+                    onClick={() => run("resolve", item, { claimant, reason })}
+                  >
+                    {label("resolve")} · {claimant}
+                  </Button>
+                ))}
                 {current.signals?.map((s) => (
                   <p key={s.id}>
                     {label("split")} · {s.id} · {s.tickets + 1}

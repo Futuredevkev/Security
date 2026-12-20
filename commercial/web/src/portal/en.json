@@ -106,6 +106,8 @@
   "codeError": "Passwords do not match.",
   "repeat": "Repeat password",
   "campaign": {
+    "pendingReview": "Review requested",
+    "reviewed": "Review completed",
     "active": "Estimated",
     "paused": "Paused",
     "closed": "Closed",

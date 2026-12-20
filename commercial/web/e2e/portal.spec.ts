@@ -1,12 +1,13 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Route } from "@playwright/test";
 import en from "../src/portal/en.json" with { type: "json" };
 import es from "../src/portal/es-UY.json" with { type: "json" };
 
 test("independent customer registration, loyalty, QR, permissions and logout", async ({
   page,
+  browser,
 }, info) => {
   expect(Object.keys(es).sort()).toEqual(Object.keys(en).sort());
   expect(Object.keys(es.actions).sort()).toEqual(
@@ -27,10 +28,10 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
     const first = await lines.next();
     if (first.done) throw Error("Bridge failed to initialize");
     const invite = JSON.parse(first.value).code;
-    await page.route("**/*", async (route) => {
+    const bridgeRoute = (staff: boolean) => async (route: Route) => {
       const req = route.request();
       const url = new URL(req.url());
-      if (url.origin !== "https://club.test") {
+      if (url.origin !== (staff ? "https://store.test" : "https://club.test")) {
         errors.push(url.origin);
         await route.abort();
         return;
@@ -38,7 +39,7 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
       if (url.pathname === "/" || /^\/assets\/[\w.-]+$/.test(url.pathname)) {
         await route.fulfill({
           path: resolve(
-            "portal/dist",
+            staff ? "dist" : "portal/dist",
             url.pathname === "/" ? "index.html" : url.pathname.slice(1),
           ),
         });
@@ -49,8 +50,9 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
         return;
       }
       const payload = {
+        staff,
         method: req.method(),
-        path: url.pathname,
+        path: url.pathname + url.search,
         headers: await req.allHeaders(),
         body: req.postData(),
       };
@@ -61,7 +63,8 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
         await route.fulfill(JSON.parse(line.value));
       });
       await sequence;
-    });
+    };
+    await page.route("**/*", bridgeRoute(false));
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await page.goto("https://club.test");
@@ -134,6 +137,53 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
     ).toBeTruthy();
     await button(es.language).click();
     await expect(page.getByText(en.available)).toBeVisible();
+    await button(en.contrast).click();
+    await button(en.campaign.claim).click();
+    const proofText = page.getByText(new RegExp("^" + en.campaign.proof));
+    await expect(proofText).toBeVisible();
+    const proof = (await proofText.innerText()).split(" · ")[1];
+    const manager = await browser.newPage({
+      viewport: page.viewportSize(),
+      locale: "en-US",
+    });
+    try {
+      await manager.route("**/*", bridgeRoute(true));
+      await manager.goto("https://store.test");
+      await manager
+        .getByLabel("Organization ID")
+        .fill(JSON.parse(first.value).org);
+      await manager.getByLabel("Username").fill("manager");
+      await manager.getByLabel("Password").fill("a test credential only");
+      const control = (name: string) =>
+        manager.getByRole("button", { name, exact: true });
+      await control("Sign in").click();
+      await expect(manager.getByRole("navigation")).toBeVisible();
+      const menu = manager.locator("#section-menu");
+      if (
+        !(await control("Sales and loyalty").isVisible()) &&
+        (await menu.isVisible())
+      )
+        await menu.click();
+      await control("Sales and loyalty").click();
+      await control("Campaigns").click();
+      await expect(manager.getByText("Campaign editor")).toHaveCount(0);
+      await control("Review ranking").click();
+      await manager.getByLabel(en.campaign.proof).fill(proof);
+      await control("Confirm delivery").click();
+      await expect(
+        manager
+          .getByRole("status")
+          .filter({ hasText: /[a-f0-9]{32}/ })
+          .first(),
+      ).toBeVisible();
+      await button(en.refresh).click();
+      await expect(
+        page.getByText(new RegExp("^" + en.campaign.receipt + " · ")),
+      ).toBeVisible();
+      await expect(proofText).toHaveCount(0);
+    } finally {
+      await manager.close();
+    }
     await button(en.logout).click();
     await expect(page.getByText("Synthetic")).toHaveCount(0);
     await page.locator("input[name=number]").fill(number);

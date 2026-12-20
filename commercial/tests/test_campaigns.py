@@ -158,6 +158,13 @@ class Campaigns(PortalFixture):
                     [] if metric in ("average", "referrals") else [1],
                 )
         self.assertTrue(view["alias"])
+        self.call("claim", campaign=cid)
+        claims = command(self, "review", id=cid, version=3)["claims"]
+        self.assertEqual(len(claims), 1)
+        command(
+            self, "resolve", id=cid, version=3, claimant=claims[0], reason="verified"
+        )
+        self.assertEqual(self.call("view")["campaigns"][0]["claim"], "resolve")
         self.assertEqual(view["board"], [])
         self.assertNotIn("ranks", view)
         self.call("withdraw", campaign=cid)

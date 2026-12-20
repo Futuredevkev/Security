@@ -18,6 +18,14 @@ class Participation(Input):
     campaign: Identifier
 
 
+def _claim(engine: Loyalty, cid: str, member: str) -> str | None:
+    event = engine.conn.execute(
+        "SELECT action FROM campaign_event WHERE campaign=? AND subject=? AND action IN ('claim','resolve') ORDER BY seq DESC LIMIT 1",
+        (cid, member),
+    ).fetchone()
+    return str(event[0]) if event else None
+
+
 def decide(engine: Loyalty, customer: str, body: Participation) -> Row:
     """Record voluntary participation, withdrawal or review request."""
     sql = engine.conn.execute
@@ -28,6 +36,8 @@ def decide(engine: Loyalty, customer: str, body: Participation) -> Row:
     ).fetchone()
     member = engine._required(customer)
     require(row, 403)
+    if body.action == "claim" and _claim(engine, cid, member["id"]) == "claim":
+        return {}
     if body.action == "participate":
         rules = Rules.model_validate_json(row["rules"])
         require(
@@ -134,6 +144,7 @@ def wallet(engine: Loyalty, customer: str, account: Row) -> list[Row]:
                     and row["state"] == "active"
                     and engine.now < r.window(engine.zone)[1]
                 ),
+                claim=_claim(engine, cid, member),
                 awards=awards,
             )
         )
