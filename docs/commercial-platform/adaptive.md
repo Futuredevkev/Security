@@ -724,3 +724,16 @@ The final focused Linux run with test_local_detector passed 73 tests
 and measured 3792 bytes and 0.031/0.137/0.204 ms for CPU marker
 inference. The generated API authorization specification passed
 the read-only check. No public route changed in this follow-up.
+
+### A05 access comparisons
+
+The existing table displays absolute changes for matched sampled
+hours. A joint increase in entries per sampled hour and dwell suggests
+timing a queue before and after a layout trial. A joint decline
+suggests checking opening hours and signage. Neither is evidence
+of a cause. Mixed directions and sparse dwell suppress suggestions.
+The fixture measured an increase of 12 entries per hour with a
+15-second decline in dwell and no suggestion. It also exercises
+both directions and missing samples. Duration in a zone is distinct
+from measured waiting time. Test_access_rates, strict mypy, locale
+checks, lint, builds and six Insights browser tests passed.

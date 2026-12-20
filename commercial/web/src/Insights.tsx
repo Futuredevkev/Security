@@ -71,6 +71,9 @@ export interface Report {
       dwell: number | null;
       previousRate?: number;
       previousDwell?: number | null;
+      rateDelta?: number;
+      dwellDelta?: number | null;
+      hypothesis?: "checkCongestion" | "checkUse" | null;
     }
   >;
 }
@@ -305,6 +308,9 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
                           "priorRate",
                           "dwell_seconds",
                           "priorDwell",
+                          "rateDelta",
+                          "dwellDelta",
+                          "trial",
                         ].map((k) => (
                           <th key={k} scope="col">
                             {t("flow." + k)}
@@ -344,6 +350,13 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
                             <td>{format(cell.previousRate ?? null)}</td>
                             <td>{format(cell.dwell)}</td>
                             <td>{format(cell.previousDwell ?? null)}</td>
+                            <td>{format(cell.rateDelta ?? null)}</td>
+                            <td>{format(cell.dwellDelta ?? null)}</td>
+                            <td>
+                              {cell.hypothesis
+                                ? t("flow." + cell.hypothesis)
+                                : t("flow.unknown")}
+                            </td>
                           </tr>
                         );
                       })}

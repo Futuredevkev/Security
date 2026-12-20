@@ -76,6 +76,31 @@ class Totals:
         return totals
 
 
+def _comparison(current: Row, prior: Row, minutes: int) -> Row:
+    """Describe matched differences without treating dwell as a wait measurement."""
+    delta = round(60 * (current["entries"] - prior["entries"]) / minutes, 2)
+    previous = prior["dwell_seconds"] if prior["samples"] >= 5 else None
+    dwell = current["dwell_seconds"] if current["samples"] >= 5 else None
+    change = (
+        round(dwell - previous, 2)
+        if dwell is not None and previous is not None
+        else None
+    )
+    hypothesis = None
+    if change is not None:
+        if delta > 0 and change > 0:
+            hypothesis = "checkCongestion"
+        elif delta < 0 and change < 0:
+            hypothesis = "checkUse"
+    return dict(
+        previousRate=round(60 * prior["entries"] / minutes, 2),
+        previousDwell=previous,
+        rateDelta=delta,
+        dwellDelta=change,
+        hypothesis=hypothesis,
+    )
+
+
 def history(
     conn: sqlite3.Connection,
     org: str,
@@ -205,12 +230,7 @@ def history(
                 entriesPerHour=round(60 * values["entries"] / minutes[key], 2),
                 dwell=values["dwell_seconds"] if values["samples"] >= 5 else None,
                 **(
-                    dict(
-                        previousRate=round(60 * old["entries"] / minutes[key], 2),
-                        previousDwell=old["dwell_seconds"]
-                        if old["samples"] >= 5
-                        else None,
-                    )
+                    _comparison(values, old, minutes[key])
                     if matched
                     and key in baseline
                     and (old := baseline[key].result())["entries"] is not None

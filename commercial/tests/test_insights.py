@@ -328,6 +328,33 @@ class Insights(AdministrationFixture):
         self.assertEqual(
             (comparison["previousRate"], comparison["previousDwell"]), (12, 45)
         )
+        self.assertEqual(
+            (
+                comparison["rateDelta"],
+                comparison["dwellDelta"],
+                comparison["hypothesis"],
+            ),
+            (12, -15, None),
+        )
+        for entries, dwell, hypothesis in (
+            (3, 60, "checkCongestion"),
+            (1, 15, "checkUse"),
+        ):
+            with self.db.transaction(write=True) as conn:
+                conn.execute(
+                    "UPDATE flow_bucket SET entries=?, dwell_seconds=? WHERE ts>=?",
+                    (entries, dwell, start),
+                )
+                conn.execute("UPDATE flow_bucket SET entries=2 WHERE ts<?", (start,))
+            compared = self.read(query.replace("days=1", "days=7"))["access_rates"][
+                "5-12"
+            ]
+            self.assertEqual(compared["hypothesis"], hypothesis)
+        with self.db.transaction(write=True) as conn:
+            conn.execute("UPDATE flow_bucket SET samples=0 WHERE ts>=?", (start,))
+        sparse = self.read(query.replace("days=1", "days=7"))["access_rates"]["5-12"]
+        self.assertIsNone(sparse["hypothesis"])
+        self.assertIsNone(sparse["dwellDelta"])
         with self.db.transaction(write=True) as conn:
             conn.execute("UPDATE flow_bucket SET late=1 WHERE ts=?", (start,))
         self.assertFalse(self.read(query)["access_rates"])
