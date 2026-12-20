@@ -1108,3 +1108,31 @@ result without the sensor comparison. test_signal_order covered
 reversed arrival, both orders, equal timestamps, changed version,
 late data, maintenance and clock uncertainty. All 24 security chat
 tests passed on Debian, including the 40-question bank.
+
+## A01 dated calendars
+
+For each branch, supply up to 90 entries in forecasts[branch].snapshots
+instead of static excluded dates. Each entry has issued (ISO local date
+when available at the start of the day), schedule (positive revision)
+and excluded (complete list of exceptional local dates known then).
+Use a new schedule when opening hours or comparable operating conditions
+change. Keep issued strictly increasing and schedule nondecreasing.
+Never backdate an observation. Use separate branch settings and retain
+the source history under the operator's approved retention policy.
+
+For each of the twelve weekly candidates use the latest snapshot known
+on that date minus the configured horizon. Missing snapshots or a
+different schedule stop the window. A target exclusion suppresses
+the projection. Later retrospective exclusions cannot erase a bad
+historical result. The staff read and station simulation report the
+calendar date and schedule revision. Evidence gives each weekly issue
+date. To withdraw, pause forecasts or revert to the legacy static
+calendar without claiming historical calendar verification.
+
+Weekly.test_read initially rejected the unknown snapshots field.
+The first expanded fixture exhausted the earlier test session. Signing
+in again verified the original posting mismatch check. All eight
+forecast tests passed. A later exclusion retained the original 400
+minor unit baseline error. A schedule change, missing history or a
+known closure withheld the estimate. Strict mypy passed on 86 files,
+along with Ruff, locale parity and Prettier on the edited catalogs.

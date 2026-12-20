@@ -1,6 +1,7 @@
 """Validated local configuration and administrative inputs."""
 
 import re
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -94,23 +95,55 @@ class CampaignComparison(Input):
         return self
 
 
-class Forecast(Input):
-    """Branch calendar for the optional weekly comparison."""
+class CalendarDates(Input):
+    """Local dates excluded from weekly comparisons."""
 
-    hour: int | None = Field(default=None, ge=0, le=23)
-    minimum: int = Field(default=4, ge=4, le=10)
-    horizon: int = Field(default=1, ge=1, le=6)
     excluded: list[str] = Field(default_factory=list, max_length=90)
 
     @field_validator("excluded")
     @classmethod
     def calendar(cls, values: list[str]) -> list[str]:
         """Accept canonical local dates only."""
-        from datetime import date
-
         if any(date.fromisoformat(v).isoformat() != v for v in values):
             raise ValueError("Invalid local date")
         return values
+
+
+class CalendarSnapshot(CalendarDates):
+    """Calendar known at the beginning of the stated local day."""
+
+    issued: str
+    schedule: int = Field(ge=1, le=10**9)
+
+    @field_validator("issued")
+    @classmethod
+    def issue_date(cls, value: str) -> str:
+        """Require a sortable ISO local date."""
+        return cls.calendar([value])[0]
+
+
+class Forecast(CalendarDates):
+    """Branch calendar for the optional weekly comparison."""
+
+    hour: int | None = Field(default=None, ge=0, le=23)
+    minimum: int = Field(default=4, ge=4, le=10)
+    horizon: int = Field(default=1, ge=1, le=6)
+    snapshots: list[CalendarSnapshot] = Field(default_factory=list, max_length=90)
+
+    @model_validator(mode="after")
+    def timeline(self) -> "Forecast":
+        """Reject ambiguous revisions and mixing historical and static dates."""
+        if (self.excluded and self.snapshots) or any(
+            a.issued >= b.issued or a.schedule > b.schedule
+            for a, b in zip(self.snapshots, self.snapshots[1:])
+        ):
+            raise ValueError("Invalid calendar timeline")
+        return self
+
+    def as_of(self, target: date) -> CalendarSnapshot | None:
+        """Use only calendar information available before the prediction horizon."""
+        cutoff = (target - timedelta(days=self.horizon)).isoformat()
+        return next((s for s in reversed(self.snapshots) if s.issued <= cutoff), None)
 
 
 class Settings(Input):

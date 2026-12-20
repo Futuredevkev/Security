@@ -189,6 +189,11 @@ class QueueSample(BaseModel):
 
         return dict(
             hour=shift.hour,
+            **{
+                key: demand[key]
+                for key in ("calendarIssued", "scheduleRevision")
+                if key in demand
+            },
             count_recommended=center,
             count_selectedMae=error,
             queueSharePct=shift.queue_share_pct,

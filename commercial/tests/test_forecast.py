@@ -11,6 +11,7 @@ from commercial.insights.forecast import evaluate
 from commercial.insights.limits import Limits
 from commercial.insights.service_capacity import QueueSample, Staffing
 from commercial.models import Forecast
+from commercial.store import Row
 from commercial.tests.test_api import ROOT
 from commercial.tests.test_sales import SalesFixture
 from commercial.tests.test_staff_chat import ask
@@ -467,9 +468,43 @@ class Weekly(SalesFixture):
             len(ask(client, branch, question, evidence=True)["evidence"]), 6
         )
         self.assertFalse(ask(client, branch, question, currency="USD")["rows"])
+        # A newer calendar must not remove a spike from an earlier replay.
+        day_key = target.date()
+        initial = dict(issued=(day_key - timedelta(weeks=7)).isoformat(), schedule=1)
+        recent = dict(
+            issued=(day_key - timedelta(days=1)).isoformat(),
+            schedule=1,
+            excluded=[(day_key - timedelta(weeks=3)).isoformat()],
+        )
+        future = dict(issued=day_key.isoformat(), schedule=2)
+
+        def replay(*snapshots: Row) -> Row:
+            calendar = Forecast.model_validate(dict(snapshots=list(snapshots)))
+            local = self.login(
+                settings=config.model_copy(update={"forecasts": {branch: calendar}})
+            )
+            return ask(local, branch, question, evidence=True)
+
+        historical = replay(initial, recent, future)
+        self.assertEqual(historical["rows"][0]["baselineMae"], 400)
+        self.assertEqual(historical["rows"][0]["calendarIssued"], recent["issued"])
+        self.assertEqual(historical["rows"][0]["scheduleRevision"], 1)
+        self.assertEqual(
+            {r["calendarIssued"] for r in historical["evidence"]}, {initial["issued"]}
+        )
+        for calendars in (
+            (recent,),
+            (initial, recent | {"schedule": 2}),
+            (initial, recent | {"excluded": [day_key.isoformat()]}),
+            (initial | {"excluded": recent["excluded"]}, recent),
+        ):
+            self.assertFalse(replay(*calendars)["rows"])
+        for calendars in ((recent, initial), (initial, initial)):
+            with self.assertRaises(ValueError):
+                replay(*calendars)
         with self.db.transaction(write=True) as db:
             db.execute(
                 "UPDATE sales_day SET gross=gross+1,refunds=refunds+1 WHERE branch_id=? AND day=?",
                 (branch, day.date().isoformat()),
             )
-        self.assertFalse(ask(client, branch, question)["rows"])
+        self.assertFalse(ask(self.login(settings=config), branch, question)["rows"])

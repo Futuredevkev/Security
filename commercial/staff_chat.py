@@ -489,10 +489,8 @@ def _project(
                 scope,
                 scope["currency"],
                 target,
-                calendar.minimum,
-                set(calendar.excluded),
+                calendar,
                 demand,
-                calendar.hour,
                 "entryForecast",
             )
             if demand["rows"] and (
@@ -515,10 +513,8 @@ def _project(
             scope,
             q.currency or scope["currency"],
             target,
-            config.minimum,
-            set(config.excluded),
+            config,
             out,
-            config.hour,
             tool,
         )
         if not q.evidence:

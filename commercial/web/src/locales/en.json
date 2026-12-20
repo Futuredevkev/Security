@@ -1100,6 +1100,8 @@
     "f_highNet": "Maximum",
     "f_lastNet": "Last comparable",
     "f_sampleWeeks": "Weeks",
+    "f_calendarIssued": "Calendar known on",
+    "f_scheduleRevision": "Operating schedule revision",
     "f_cuts": "Forward tests",
     "f_mae": "Mean absolute error",
     "f_baselineMae": "Reference error",

@@ -5,6 +5,7 @@ from fractions import Fraction
 from statistics import median
 from zoneinfo import ZoneInfo
 
+from ..models import Forecast
 from ..store import Row, Store
 
 
@@ -52,10 +53,8 @@ def project(
     scope: Row,
     currency: str,
     target: date,
-    minimum: int,
-    excluded: set[str],
+    calendar: Forecast,
     out: Row,
-    hour: int | None,
     tool: str,
 ) -> None:
     """Read complete comparable dates only, including reconciled zero days."""
@@ -63,8 +62,13 @@ def project(
     sql = store.conn.execute
     zone = ZoneInfo(scope["zone"])
     out.update(currency=currency, source="forecast")
+    minimum, hour = calendar.minimum, calendar.hour
+    current = calendar.as_of(target)
+    if calendar.snapshots and not current:
+        out["warnings"].append("insufficientWeeks")
+        return
     if (
-        target.isoformat() in excluded
+        target.isoformat() in (current or calendar).excluded
         or sql(
             "SELECT 1 FROM sales_check WHERE organization_id=? AND branch_id=? AND errors>0",
             keys,
@@ -80,6 +84,10 @@ def project(
         "orderForecast": "soldOrders",
     }[tool]
     target_info: Row = dict(day=target.isoformat())
+    if current:
+        target_info.update(
+            calendarIssued=current.issued, scheduleRevision=current.schedule
+        )
     if hour is not None:
         target_slot = datetime.combine(target, datetime.min.time(), zone).replace(
             hour=hour
@@ -90,8 +98,12 @@ def project(
         target_info["hour"] = int(target_slot.timestamp())
     for week in range(1, 13):
         day = target - timedelta(weeks=week)
-        if day.isoformat() in excluded:
+        snapshot = calendar.as_of(day)
+        if current and (not snapshot or snapshot.schedule != current.schedule):
+            break
+        if day.isoformat() in (snapshot or calendar).excluded:
             continue
+        detail: Row = dict(calendarIssued=snapshot.issued) if snapshot else {}
         start, stop = [
             int(datetime.combine(d, datetime.min.time(), zone).timestamp())
             for d in (day, day + timedelta(days=1))
@@ -115,7 +127,9 @@ def project(
                 revision = revision or slots[0][2]
                 if any(s[2] != revision or s[3] for s in slots):
                     break
-                evidence.append(dict(hour=left, entries=sum(s[1] for s in slots)))
+                evidence.append(
+                    dict(hour=left, entries=sum(s[1] for s in slots), **detail)
+                )
                 continue
         shifts = sql(
             """SELECT closed,declared,expected,timezone,opened,id FROM sales_shift
@@ -166,14 +180,14 @@ def project(
         ):
             break
         if hour is None:
-            evidence.append(dict(day=day.isoformat(), net=daily))
+            evidence.append(dict(day=day.isoformat(), net=daily, **detail))
             continue
         value = sum(
             (r[1] if tool == "forecast" else int(r[2] is not None))
             for r in postings
             if left <= r[0] < right
         )
-        evidence.append({"hour": left, column: value})
+        evidence.append({"hour": left, column: value, **detail})
     if len(evidence) < minimum + 2:
         out["warnings"].append("insufficientWeeks")
         return

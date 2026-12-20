@@ -1100,6 +1100,8 @@
     "f_highNet": "Máximo",
     "f_lastNet": "Último comparable",
     "f_sampleWeeks": "Semanas",
+    "f_calendarIssued": "Calendario conocido al",
+    "f_scheduleRevision": "Versión del horario de atención",
     "f_cuts": "Pruebas temporales",
     "f_mae": "Error absoluto medio",
     "f_baselineMae": "Error de referencia",
