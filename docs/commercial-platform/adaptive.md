@@ -956,3 +956,64 @@ forecast tests after extending the two hourly scenarios. The same
 six production browser regressions passed in 50.3 seconds. Populated
 forecast comparisons used ASGI tests. Ruff, strict commercial mypy,
 TypeScript, ESLint, Prettier, locale parity and the admin build passed.
+
+## C and D offline input parity
+
+On the Windows laptop (i7-6500U, Intel HD 520), importing StateLab
+to review a synthetic crop pulled in the training process, messaging,
+configuration and Unix services. The initial isolated run stopped at
+zmq. With the messaging dependencies installed, full classification
+and security chat imports stopped at the Unix resource module.
+Keep a single implementation of the 224 by 224 OpenCV resize in
+frigate/util/classification_input.py. The previous classification
+module still exposes the helper and size. The offline lab now imports
+only the image helper. There is no model schema, input size, runtime
+dependency or permission change. Reverting the extraction restores
+the full import chain without migrating any examples.
+
+On Windows, run python -m unittest discover -s frigate/test -p
+test_learning.py and repeat for test_adaptive_coverage.py and
+test_security_alerts.py. Use discovery to avoid the NVR configuration
+import in frigate.test. The suites passed 8, 4 and 33 tests. Sensor
+discovery with -s sensors -t . passed 21. TestClassificationInput
+checked each resized pixel and all 64 derived features on three
+synthetic shapes. The cycle test recovered the previous model after
+interrupted activation and rejected a losing candidate. Weekly spikes
+had four detections and zero false alarms versus 23 for the static
+rule in 37 covered slots. The synthetic coverage test reported
+0.867 ms per sample in the last run. Ruff passed on four files and
+mypy with skipped imports passed on the helper and lab only.
+
+### Debian laptop replay
+
+Used disposable WSL Debian 13, Python 3.11.18, NumPy 1.26.4,
+OpenCV headless 4.11, TensorFlow CPU 2.21.0 and the repository
+TFLite 2.17.1 x86_64 wheel. The environment used PyPI py3nvml
+0.2.7 for imports only. No GPU telemetry or recorder qualification.
+Limit TF_NUM_INTRAOP_THREADS, TF_NUM_INTEROP_THREADS, OMP_NUM_THREADS
+and OPENBLAS_NUM_THREADS to one. Keep model hubs offline. Provide
+the repository labelmap.txt at /labelmap.txt in the isolated runtime.
+Missing Python packages and label map caused import and configuration
+errors. After adding transformers and the map, seven tests still
+failed without the CPU detector. Installing the pinned TFLite wheel
+resolved them. The final command passed 177 tests in 25.897 seconds.
+
+```sh
+python -m unittest frigate.test.test_learning frigate.test.test_adaptive_coverage \
+  frigate.test.test_security_alerts frigate.test.test_security_chat \
+  frigate.test.test_sensor_console frigate.test.test_classification_input_parity \
+  frigate.test.test_classification_examples frigate.test.test_classification_metrics \
+  frigate.test.test_classification_enabled frigate.test.test_review_classification_state \
+  frigate.test.test_chat_tool_approval frigate.test.test_chat_find_similar_objects \
+  frigate.test.test_chat_stop_camera_watch frigate.test.test_local_detector \
+  sensors.test_bridge sensors.test_lab sensors.test_quality
+```
+
+The 40 security questions took 12.18/16.85/23.11 ms at p50/p95/p99.
+The synthetic marker artifact was 3792 bytes and CPU inference took
+0.0299/0.0682/0.0929 ms. The parity test intentionally stops training
+after checking inputs. No real images, provider, field devices or
+production detector training. Windows and WSL test environments and
+the temporary label map link were removed. The inherited final blank
+line in continuation-pack/mandato-original.txt remains unchanged.
+This run does not repeat the six-window recording workload.

@@ -10,7 +10,7 @@ from threading import BoundedSemaphore
 import cv2
 import numpy as np
 
-from frigate.util.classification import resize_classification_image
+from frigate.util.classification_input import resize_classification_image
 from local_ai import Health
 
 from .store import IncidentRepository, Record

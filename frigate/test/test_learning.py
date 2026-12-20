@@ -5,18 +5,36 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
+import cv2
 import numpy as np
 
 from frigate.security_alerts.config import SecurityAlertsConfig
 from frigate.security_alerts.habits import WeeklyReference
-from frigate.security_alerts.learning import StateLab
+from frigate.security_alerts.learning import StateLab, features
 from frigate.security_alerts.store import IncidentRepository
+from frigate.util.classification_input import resize_classification_image
 from local_ai import Health
 
 
 def crop(value: int) -> np.ndarray:
     """Build a deterministic three-channel gate crop."""
     return np.full((48, 48, 3), value, dtype=np.uint8)
+
+
+class TestClassificationInput(TestCase):
+    def test_review_pixels(self) -> None:
+        """Preserve the original training pixels for nonuniform review crops."""
+        rng = np.random.default_rng(7)
+        for shape in ((29, 51, 3), (317, 251, 3), (224, 224, 3)):
+            with self.subTest(shape=shape):
+                image = rng.integers(0, 256, shape, dtype=np.uint8)
+                expected = cv2.resize(image, (224, 224))
+                np.testing.assert_array_equal(
+                    resize_classification_image(image), expected
+                )
+                gray = cv2.cvtColor(expected, cv2.COLOR_BGR2GRAY)
+                sample = cv2.resize(gray, (8, 8), interpolation=cv2.INTER_AREA)
+                self.assertEqual(features(image), sample.flatten().tolist())
 
 
 class TestStateLab(TestCase):
