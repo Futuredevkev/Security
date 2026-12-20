@@ -120,7 +120,7 @@ def _change(
         _check(previous[0] == fingerprint)
         return
     shift = sql(
-        """SELECT s.actor_id,s.closed,u.active,u.branch_id,u.role FROM sales_shift s
+        """SELECT s.actor_id,s.closed,u.active,u.branch_id,u.role,u.presale FROM sales_shift s
         JOIN users u ON u.id=s.actor_id WHERE s.organization_id=? AND s.branch_id=? AND s.register_id=? AND s.id=?""",
         scope,
     ).fetchone()
@@ -134,6 +134,7 @@ def _change(
             and shift["closed"] is None
             and shift["active"]
             and shift["role"] == "cashier"
+            and not shift["presale"]
             and shift["branch_id"] == body.branch_id
         )
         sql(
@@ -249,7 +250,7 @@ def execute(
             current = store.conn.execute(
                 """SELECT s.id,s.actor_id FROM sales_shift s JOIN users u ON u.id=s.actor_id
                 WHERE s.organization_id=? AND s.branch_id=? AND s.register_id=? AND s.closed IS NULL
-                AND u.active=1 AND u.role='cashier' AND u.branch_id=s.branch_id""",
+                AND u.active=1 AND u.role='cashier' AND u.presale=0 AND u.branch_id=s.branch_id""",
                 (org, body.branch_id, body.register_id),
             ).fetchone()
         store.audit(actor, "team.read", body.register_id, body.branch_id)

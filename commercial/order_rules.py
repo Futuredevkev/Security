@@ -105,6 +105,19 @@ def event(
     evidence: Row,
 ) -> None:
     """Append immutable evidence without payment or membership data."""
+    if "credit" in evidence:
+        # Project only current participants and unresolved supervisor reviews.
+        conn.execute("DELETE FROM credit_inbox WHERE sale=?", (subject,))
+        recipients = list(evidence["credit"]["shares"])
+        if (
+            evidence["credit"]["mode"] == "pending"
+            or "dispute" in evidence["responses"].values()
+        ):
+            recipients.append("review")
+        conn.executemany(
+            "INSERT INTO credit_inbox VALUES(?,?,?,?)",
+            [(subject, evidence["branch"], recipient, now) for recipient in recipients],
+        )
     conn.execute(
         "INSERT INTO order_event VALUES(?,?,?,?,?,?)",
         (subject, version, user, now, action, json.dumps(evidence)),

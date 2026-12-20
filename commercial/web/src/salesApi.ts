@@ -16,10 +16,15 @@ type Receipt = {
   difference?: number;
 };
 
-export function useSaleRead<T>({ session, ...scope }: Scope, body: Command) {
+export function useSaleRead<T>(
+  { session, ...scope }: Scope,
+  body: Command,
+  revision?: number,
+) {
   return useRead<T>("sales/read", 0, {
     body: JSON.stringify({ ...scope, ...body }),
     csrf: session.csrf,
+    revision,
   });
 }
 export function useMoney(session: Session) {

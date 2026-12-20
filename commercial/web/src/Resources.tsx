@@ -290,8 +290,8 @@ function Editor({
               onChange={(e) => setRole(e.target.value as Role)}
             >
               {(session.role === "owner"
-                ? ["admin", "manager", "cashier"]
-                : ["manager", "cashier"]
+                ? ["admin", "manager", "cashier", "seller"]
+                : ["manager", "cashier", "seller"]
               ).map((r) => (
                 <option key={r} value={r}>
                   {t("roles." + r)}

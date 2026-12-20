@@ -15,6 +15,7 @@ import {
 } from "./salesApi";
 import { Field, ShiftForm, Purchase, RequestForm, Decisions } from "./Till";
 import Member from "./Member";
+const Orders = lazy(() => import("./Orders"));
 const Team = lazy(() => import("./Team"));
 const Imports = lazy(() => import("./Imports"));
 const Program = lazy(() => import("./Program"));
@@ -25,6 +26,12 @@ export default function Sales({ session }: { session: Session }) {
   const [branchName, setBranchName] = useState("");
   const [branch, setBranch] = useState(session.branch_id);
   const [register, setRegister] = useState("");
+  if (session.role === "seller" && branch)
+    return (
+      <Suspense fallback={<p>{t("loading")}</p>}>
+        <Orders session={session} branch_id={branch} />
+      </Suspense>
+    );
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 print:hidden">
@@ -66,6 +73,8 @@ export default function Sales({ session }: { session: Session }) {
 }
 
 type Overview = {
+  orders?: boolean;
+  attribution?: boolean;
   shift: null | {
     id: string;
     actor_id: string;
@@ -84,8 +93,18 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
   const [page, setPage] = useState("till");
   const money = useMoney(session);
   const admin = ["owner", "admin"].includes(session.role);
+  const q = useSaleRead<Overview>(
+    { session, branch_id: scope.branch_id, register_id: scope.register_id },
+    { action: "overview" },
+    op.revision,
+  );
   const tabs = [
     "till",
+    ...(["owner", "manager"].includes(session.role) ||
+    q.data?.orders ||
+    q.data?.attribution
+      ? ["orders"]
+      : []),
     ...(scope.register_id ? ["imports"] : []),
     "history",
     ...(session.team && scope.register_id && session.role !== "admin"
@@ -138,6 +157,7 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
             disabled={op.busy}
             onClick={() => {
               setPage(k);
+              q.refresh();
               op.fail("");
               op.dismiss();
             }}
@@ -187,6 +207,7 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
       >
         <Suspense fallback={<p role="status">{t("loading")}</p>}>
           <Section
+            q={q}
             branchName={branchName}
             page={page}
             desk={{ ...scope, op }}
@@ -198,10 +219,12 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
 }
 
 function Section({
+  q,
   page,
   desk,
   branchName,
 }: {
+  q: ReturnType<typeof useSaleRead<Overview>>;
   page: string;
   desk: Desk;
   branchName: string;
@@ -210,14 +233,11 @@ function Section({
   const { t } = useTranslation();
   const time = useTime(session);
   const money = useMoney(session);
-  const q = useSaleRead<Overview>(
-    { session, register_id, branch_id },
-    { action: "overview" },
-  );
   if (page === "team" && register_id)
     return <Team {...desk} register_id={register_id} />;
   if (!q.data) return <Loading {...q} />;
   const { shift, can_operate, frozen } = q.data;
+  if (page === "orders") return <Orders {...desk} />;
   if (page === "imports")
     return (
       <Imports
@@ -260,7 +280,7 @@ function Section({
       </section>
       {shift.actor_id === session.id && can_operate ? (
         <>
-          <Purchase {...desk} />
+          <Purchase {...desk} attribution={q.data.attribution} />
           <div className="grid gap-4 md:grid-cols-2">
             <ShiftForm desk={desk} action="cash" />
             <ShiftForm desk={desk} action="close" />
@@ -294,6 +314,7 @@ function Assignments({
         .filter(
           (u) =>
             u.active &&
+            u.role !== "seller" &&
             u.role !== "cashier" &&
             (!u.branch_id || u.branch_id === branch_id),
         )

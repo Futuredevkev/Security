@@ -47,7 +47,7 @@ TICKET: Row = dict(
 )
 
 
-class Sales(AdministrationFixture):
+class SalesFixture(AdministrationFixture):
     # Only load measurements opt into retries. Tests observe the first result.
     busy_retries = 0
 
@@ -176,6 +176,8 @@ class Sales(AdministrationFixture):
         self.assertEqual(response.status_code, expected, response.text)
         return dict(response.json())
 
+
+class Sales(SalesFixture):
     def test_import_recovery(self) -> None:
         source = dict(
             kind="csv",

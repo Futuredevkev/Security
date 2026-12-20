@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from . import intelligence, orders, portal_access, sales_reports
 from . import sales_inputs as s
 from .loyalty import Loyalty
+from .order_rules import policy
 from .service import Refusal, Service, Session
 from .store import Row, Store
 
@@ -206,7 +207,7 @@ class Counter:
                 shift = dict(self.shift) if self.shift else None
                 if shift and self.role == "cashier" and shift["actor_id"] != self.user:
                     raise Refusal(403, "forbidden")
-                flags = orders.policy(self.conn, self.org, self.branch, self.register)
+                flags = policy(self.conn, self.org, self.branch, self.register)
                 return dict(
                     shift=shift,
                     frozen=self.frozen,

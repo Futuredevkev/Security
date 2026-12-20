@@ -1,13 +1,22 @@
 """Synthetic order journeys using isolated staff cookie jars."""
 
+import ast
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
+from graphlib import TopologicalSorter
+from pathlib import Path
+from typing import Any
+from unittest import TestCase
 from unittest.mock import patch
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+
+from commercial.db import Database
 from commercial.order_rules import allocate
 from commercial.sales_inputs import Credit
+from commercial.store import Row, Store
 from commercial.tests import test_sales as fixtures
 from commercial.tests.test_api import PASSWORD, ROOT
 
@@ -15,42 +24,65 @@ LINES = [
     dict(sku="A", quantity=2, amount=60000),
     dict(sku="B", quantity=1, amount=40000),
 ]
-PURCHASE = dict(items=LINES, amount=100000, payments=dict(cash=30000, card=70000))
-RETURN = dict(kind="refund", amount=25000, payments=dict(card=25000), reason="Fixture")
+PURCHASE: Row = dict(items=LINES, amount=100000, payments=dict(cash=30000, card=70000))
+RETURN: Row = dict(
+    kind="refund", amount=25000, payments=dict(card=25000), reason="Fixture"
+)
 RULES = dict(orders=True, attribution=True, prices={"A": 30000, "B": 40000})
 
 
-class Orders(fixtures.AdministrationFixture):
-    call = fixtures.Sales.call
-    operator = fixtures.Sales.operator
-    delivery = fixtures.Sales.delivery
-    manage = fixtures.Sales.manage
-    member = fixtures.Sales.member
-    busy_retries = 0
+class OrderArchitecture(TestCase):
+    def test_standalone(self) -> None:
+        """Keep the order path independent from media, inference and the NVR."""
+        root = Path(__file__).resolve().parents[1]
+        graph: dict[str, set[str]] = {}
+        for name in (
+            "orders",
+            "order_rules",
+            "sales_inputs",
+            "sales",
+            "imports",
+            "import_inputs",
+            "service",
+            "store",
+        ):
+            graph[name] = set()
+            for node in ast.walk(
+                ast.parse((root / f"{name}.py").read_text(encoding="utf8"))
+            ):
+                if isinstance(node, ast.ImportFrom):
+                    modules = (
+                        [node.module]
+                        if node.module
+                        else [alias.name for alias in node.names]
+                    )
+                elif isinstance(node, ast.Import):
+                    modules = [alias.name for alias in node.names]
+                else:
+                    continue
+                for module in modules:
+                    parent = module.removeprefix("commercial.").split(".")[0]
+                    self.assertNotIn(
+                        parent,
+                        {"frigate", "cv2", "sensors", "tensorflow", "torch", "genai"},
+                    )
+                    graph[name].add(parent)
+        list(TopologicalSorter(graph).static_order())
 
-    def setUp(self):
-        """Reuse the real sale fixture without duplicating its tests."""
+
+class Orders(fixtures.SalesFixture):
+    def setUp(self) -> None:
+        """Add an isolated seller to the sale fixture."""
         super().setUp()
-        self.branch_id = self.branch()
-        self.register = self.change("registers", name="Desk", branch_id=self.branch_id)[
-            "id"
-        ]
-        self.config = self.settings.model_copy(
-            update={"sales": True, "customers": True}
-        )
-        self.user = self.staff("desk", "cashier")
         self.seller_id = self.staff("seller", "seller")["id"]
-        self.desk = self.login("desk", settings=self.config)
         self.seller = self.operator("seller")
-        self.owner_session = self.operator("owner")
-        self.call("open", opening=0)
         self.draft = dict(
             items=LINES,
             currency="UYU",
             credit=dict(mode="individual", shares={self.seller_id: 10000}),
         )
 
-    def staff(self, name, role):
+    def staff(self, name: str, role: str) -> Row:
         """Provision a synthetic branch account."""
         return self.change(
             "users",
@@ -60,7 +92,13 @@ class Orders(fixtures.AdministrationFixture):
             branch_id=self.branch_id,
         )
 
-    def order(self, action, client=None, status=200, **fields):
+    def order(
+        self,
+        action: str,
+        client: TestClient | None = None,
+        status: int = 200,
+        **fields: Any,
+    ) -> Row:
         """Issue one command with fresh retry identity."""
         response = (client or self.seller).post(
             ROOT + "sales/orders",
@@ -68,19 +106,20 @@ class Orders(fixtures.AdministrationFixture):
             json={"branch_id": self.branch_id, "action": action, **fields},
         )
         self.assertEqual(response.status_code, status, response.text)
-        return response.json()
+        return dict(response.json())
 
-    def sent(self):
+    def sent(self) -> Row:
         """Save and submit once."""
         item = self.order("save", draft=self.draft)
         return self.order("send", id=item["id"], version=1)
 
-    def test_atomic(self):
+    def test_atomic(self) -> None:
         self.order("save", status=409, draft=self.draft)
         self.call("overview", 403, client=self.seller)
         self.order("list", status=403, branch_id=self.branch("Other"))
         self.order("configure", self.owner_session, rules=RULES)
         customer = self.member()
+        self.manage("hold", enabled=True, reason="Synthetic freeze")
         sent = self.sent()
         claimed = self.order(
             "claim", self.desk, register_id=self.register, token=sent["token"]
@@ -107,6 +146,8 @@ class Orders(fixtures.AdministrationFixture):
         key = str(uuid4())
         receipt = self.call("purchase", uid=key, **body)
         self.assertEqual(receipt["points"], 10)
+        self.assertTrue(receipt["held"])
+        self.assertEqual(self.call("account", code=customer["code"])["pending"], 10)
         self.assertEqual(self.call("status", key=key)["id"], receipt["id"])
         self.assertEqual(self.call("purchase", uid=key, **body), receipt)
         self.call("purchase", 409, **{**body, "reference": "TWO"})
@@ -131,7 +172,7 @@ class Orders(fixtures.AdministrationFixture):
         request = self.call("request", target=item["sale"], **RETURN)
         self.manage("approve", target=request["id"])
 
-    def test_contention(self):
+    def test_contention(self) -> None:
         self.order("configure", self.owner_session, rules=RULES)
         self.staff("second", "cashier")
         other = self.operator("second")
@@ -141,7 +182,7 @@ class Orders(fixtures.AdministrationFixture):
         self.call("open", client=other, register_id=register, opening=0)
         sent = self.sent()
 
-        def claim(pair):
+        def claim(pair: tuple[TestClient, str]) -> int:
             client, desk = pair
             return client.post(
                 ROOT + "sales/orders",
@@ -184,7 +225,7 @@ class Orders(fixtures.AdministrationFixture):
         )
         self.assertFalse(self.order("list")["policy"]["orders"])
 
-    def test_pos(self):
+    def test_pos(self) -> None:
         self.order("configure", self.owner_session, rules=RULES)
         self.order("map", self.owner_session, id=self.seller_id, external="S")
         tickets = [
@@ -206,7 +247,7 @@ class Orders(fixtures.AdministrationFixture):
         )
         for _ in tickets:
             state = self.delivery("sync", state)
-        with fixtures.Database(self.config.database).transaction() as conn:
+        with Database(self.config.database).transaction() as conn:
             self.assertEqual(
                 [
                     json.loads(r[0])["credit"]["mode"]
@@ -218,3 +259,209 @@ class Orders(fixtures.AdministrationFixture):
             )
         split = Credit(mode="shared", shares={"a" * 32: 6000, "b" * 32: 4000})
         self.assertEqual(list(allocate(100001, split).values()), [60001, 40000])
+
+    def test_expiry_restore_and_reissue(self) -> None:
+        """Invalidate stale handoffs on edit, timeout, transfer and recovery."""
+        self.order("configure", self.owner_session, rules=RULES)
+        sent = self.sent()
+        desk: Row = dict(client=self.desk, register_id=self.register)
+        with patch("commercial.orders.time.time", return_value=time.time() + 301):
+            self.assertTrue(self.order("claim", token=sent["token"], **desk)["denied"])
+        self.order("save", id=sent["id"], version=2, draft=self.draft)
+        self.assertTrue(self.order("claim", token=sent["token"], **desk)["denied"])
+        sent = self.order("send", id=sent["id"], version=3)
+        self.order("claim", token=sent["token"], **desk)
+        self.order("release", id=sent["id"], version=5, **desk)
+        self.assertTrue(self.order("claim", token=sent["token"], **desk)["denied"])
+        copy = self.settings.database.with_name("restore.db")
+        self.db.restore(copy)
+        restored = self.login(
+            "seller", settings=self.config.model_copy(update={"database": copy})
+        )
+        self.assertEqual(self.order("list", restored)["items"][0]["state"], "expired")
+        self.order("save", restored, 409, draft=self.draft)
+        self.order("cancel", id=sent["id"], version=6)
+        self.order("claim", status=409, id=sent["id"], version=7, **desk)
+
+    def test_separation(self) -> None:
+        """Match local names in another organization and deny cross-scope access."""
+        with self.db.transaction(write=True) as conn:
+            store = Store(conn)
+            owner = store.credentials(self.org, "owner")
+            assert owner
+            org = store.provision("Local", "owner", owner["password_hash"])
+        foreign = self.login(org=org, settings=self.config)
+        company = self.change("businesses", client=foreign, name="North")
+        for name in ("North", "South"):
+            branch = self.change(
+                "branches", client=foreign, name=name, business_id=company["id"]
+            )["id"]
+            self.assertFalse(
+                self.order("list", foreign, branch_id=branch)["policy"]["orders"]
+            )
+            self.order(
+                "configure", self.owner_session, 403, branch_id=branch, rules=RULES
+            )
+        self.order("configure", self.owner_session, rules=RULES)
+        self.order("list", foreign, 403)
+        local = self.branch("South")
+        self.assertFalse(
+            self.order("list", self.owner_session, branch_id=local)["policy"]["orders"]
+        )
+        self.staff("other", "seller")
+        other = self.operator("other")
+        sent = self.sent()
+        self.assertEqual(self.order("list", other)["items"], [])
+        self.order("cancel", other, 403, id=sent["id"], version=2)
+        self.order("claim", other, 403, register_id=self.register, token=sent["token"])
+        self.order("configure", other, 403, rules=RULES)
+        self.order(
+            "save",
+            status=409,
+            draft={**self.draft, "items": [dict(sku="A", amount=1, quantity=1)]},
+        )
+        self.order(
+            "save",
+            status=422,
+            draft={**self.draft, "items": [dict(sku="A", amount=1.5, quantity=1)]},
+        )
+
+    def test_shared_and_direct(self) -> None:
+        """Reject invalid allocations and preserve anonymous checkout."""
+        base = self.call("purchase", **PURCHASE, reference="BASE")
+        self.order("history", self.owner_session, 403, id=base["id"])
+        self.order("configure", self.owner_session, rules=dict(attribution=True))
+        self.call(
+            "purchase",
+            422,
+            **PURCHASE,
+            credit=dict(mode="shared", shares={self.seller_id: 6000}),
+        )
+        split = dict(
+            mode="shared", shares={self.seller_id: 6000, self.user["id"]: 4000}
+        )
+        sale = self.call("purchase", **PURCHASE, reference="SHARED", credit=split)
+        self.assertEqual(self.order("list")["mine"], [sale["id"]])
+        history = self.order("history", id=sale["id"])
+        self.assertEqual(
+            history["events"][0]["evidence"]["allocated"],
+            {self.seller_id: 60000, self.user["id"]: 40000},
+        )
+        self.order("accept", id=sale["id"], version=1)
+        self.order("dispute", self.desk, id=sale["id"], version=2)
+        self.assertEqual(
+            self.order("list", self.owner_session)["reviews"], [sale["id"]]
+        )
+        self.order(
+            "correct",
+            self.desk,
+            403,
+            id=sale["id"],
+            version=3,
+            reason="split",
+            credit=split,
+        )
+        request = self.call("request", target=sale["id"], **RETURN)
+        self.manage("approve", target=request["id"])
+        self.assertEqual(self.order("history", id=sale["id"])["remaining"], 75000)
+
+    def test_revocation_and_stale_review(self) -> None:
+        """Reject checkout on changed policy, rescinded staff or a reused code."""
+        self.order("configure", self.owner_session, rules=RULES)
+        sent = self.sent()
+        desk: Row = dict(client=self.desk, register_id=self.register)
+        with patch("commercial.orders.time.time", return_value=time.time()):
+            for _ in range(10):
+                self.assertTrue(
+                    self.order("claim", token="O-" + "0" * 16, **desk)["denied"]
+                )
+            self.assertTrue(self.order("claim", token=sent["token"], **desk)["denied"])
+        self.order("claim", id=sent["id"], version=2, **desk)
+        info = self.order("list", **desk)
+        link = dict(id=sent["id"], version=3, policy=info["policy"]["stamp"])
+        self.order(
+            "configure",
+            self.owner_session,
+            level="register",
+            register_id=self.register,
+            rules=dict(orders=False),
+        )
+        self.call("purchase", 409, **PURCHASE, order=link)
+        self.order("release", id=sent["id"], version=3, **desk)
+        self.order(
+            "configure",
+            self.owner_session,
+            level="register",
+            register_id=self.register,
+            version=1,
+            rules=dict(orders=True),
+        )
+        self.order("claim", id=sent["id"], version=4, **desk)
+        link.update(version=5, policy=self.order("list", **desk)["policy"]["stamp"])
+        self.change(
+            "users/" + self.seller_id,
+            active=False,
+            version=1,
+            branch_id=self.branch_id,
+            role="seller",
+        )
+        self.order("list", status=401)
+        self.call("purchase", 409, **PURCHASE, order=link)
+        self.assertEqual(self.call("overview")["shift"]["expected"], 50000)
+
+    def test_competing_checkouts(self) -> None:
+        """Two different keys and registers cannot convert the same lease twice."""
+        self.order("configure", self.owner_session, rules=RULES)
+        self.staff("alternate", "cashier")
+        other = self.operator("alternate")
+        second = self.change("registers", name="Alternate", branch_id=self.branch_id)[
+            "id"
+        ]
+        self.call("open", client=other, register_id=second, opening=0)
+        sent = self.sent()
+        self.order(
+            "claim", self.desk, id=sent["id"], version=2, register_id=self.register
+        )
+        link = dict(
+            id=sent["id"],
+            version=3,
+            policy=self.order("list", self.desk, register_id=self.register)["policy"][
+                "stamp"
+            ],
+        )
+
+        def convert(pair: tuple[TestClient, str]) -> int:
+            client, register = pair
+            return client.post(
+                ROOT + "sales/write",
+                headers={"Idempotency-Key": str(uuid4())},
+                json=dict(
+                    **PURCHASE,
+                    order=link,
+                    reference="COMPETE",
+                    action="purchase",
+                    branch_id=self.branch_id,
+                    register_id=register,
+                ),
+            ).status_code
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(
+                list(pool.map(convert, [(self.desk, self.register), (other, second)])),
+                [200, 409],
+            )
+        with self.db.transaction() as conn:
+            self.assertEqual(
+                tuple(
+                    conn.execute(
+                        "SELECT count(*),sum(amount) FROM sales_entry WHERE action='purchase'"
+                    ).fetchone()
+                ),
+                (1, 100000),
+            )
+            self.assertEqual(
+                conn.execute(
+                    "SELECT count(*) FROM order_event WHERE action='proposal'"
+                ).fetchone()[0],
+                1,
+            )

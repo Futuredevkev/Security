@@ -2,6 +2,7 @@ import { useRef, useEffect, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
+import { CreditFields, readCredit, type Order } from "./Credit";
 import { Loading } from "./Common";
 import { useTime } from "./Monitoring";
 import {
@@ -115,6 +116,7 @@ function allocation(f: FormData, amount: number) {
   return Object.fromEntries(methods.map((m) => [m, cents(String(f.get(m)))]));
 }
 type Sale = {
+  credit?: ReturnType<typeof readCredit>;
   action: "purchase";
   amount: number;
   code?: string;
@@ -122,7 +124,10 @@ type Sale = {
   payments: Record<string, number>;
   items?: { sku: string; quantity: number; amount: number }[];
 };
-export function Purchase(desk: Desk) {
+export function Purchase(
+  desk: Desk & { order?: Order; attribution?: boolean },
+) {
+  const order = desk.order;
   const { t } = useTranslation();
   const [split, toggle] = useState(false);
   const [lines, setLines] = useState(0);
@@ -161,13 +166,17 @@ export function Purchase(desk: Desk) {
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
-          const amount = cents(String(f.get("amount")));
+          const amount = order
+            ? order.draft.items.reduce((n, x) => n + x.amount, 0)
+            : cents(String(f.get("amount")));
           const payments = allocation(f, amount);
-          const items = Array.from({ length: lines }, (_, i) => ({
-            sku: String(f.get("sku" + i)),
-            quantity: Number(f.get("qty" + i)),
-            amount: cents(String(f.get("line" + i))),
-          }));
+          const items =
+            order?.draft.items ??
+            Array.from({ length: lines }, (_, i) => ({
+              sku: String(f.get("sku" + i)),
+              quantity: Number(f.get("qty" + i)),
+              amount: cents(String(f.get("line" + i))),
+            }));
           if (
             amount <= 0 ||
             Object.values(payments).reduce((a, b) => a + b, 0) !== amount ||
@@ -187,7 +196,19 @@ export function Purchase(desk: Desk) {
             payments,
             code: String(f.get("code") || "").trim() || undefined,
             reference: String(f.get("reference") || "").trim() || undefined,
-            items: lines ? items : undefined,
+            ...(order
+              ? {
+                  order: {
+                    id: order.id,
+                    version: order.version,
+                    policy: order.lease_policy,
+                  },
+                }
+              : {}),
+            ...(desk.attribution && f.get("mode") !== "none"
+              ? { credit: readCredit(f) }
+              : {}),
+            items: items.length ? items : undefined,
           });
         }}
       >
@@ -201,7 +222,7 @@ export function Purchase(desk: Desk) {
                 title="optionalCode"
                 type="password"
                 maxLength={32}
-                required={false}
+                required={!!order?.draft.identify}
                 pattern="[a-fA-F0-9]{32}"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
@@ -213,11 +234,22 @@ export function Purchase(desk: Desk) {
                 }}
               />
             )}
-            <Field
-              name="amount"
-              decimal
-              className="h-16 text-3xl tabular-nums"
-            />
+            {desk.attribution && <CreditFields />}
+            {order ? (
+              <strong>
+                {t("pos.amount")} ·{" "}
+                {(
+                  order.draft.items.reduce((n, x) => n + x.amount, 0) / 100
+                ).toFixed(2)}{" "}
+                {order.draft.currency}
+              </strong>
+            ) : (
+              <Field
+                name="amount"
+                decimal
+                className="h-16 text-3xl tabular-nums"
+              />
+            )}
             <Field
               name="reference"
               required={false}
@@ -258,7 +290,7 @@ export function Purchase(desk: Desk) {
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            disabled={lines >= 48}
+            disabled={!!order || lines >= 48}
             onClick={() => setLines(lines + 1)}
           >
             {t("pos.addItem")}
@@ -323,6 +355,14 @@ function Review({
               {t("pos." + (m === "cash" ? "bills" : m))} · {money(n)}
             </p>
           ),
+      )}
+      {sale.credit && (
+        <p>
+          {t("orders." + sale.credit.mode)} ·{" "}
+          {Object.entries(sale.credit.shares)
+            .map(([id, bp]) => id + " " + bp / 100 + "%")
+            .join(" · ")}
+        </p>
       )}
       {sale.items?.map((v, i) => (
         <p key={i}>

@@ -41,6 +41,15 @@ CREATE TABLE order_event (
     PRIMARY KEY(subject,version)
 ) STRICT;
 
+CREATE TABLE credit_inbox (
+    sale TEXT NOT NULL REFERENCES sales_entry(id),
+    branch TEXT NOT NULL REFERENCES branches(id),
+    recipient TEXT NOT NULL,
+    ts INTEGER NOT NULL,
+    PRIMARY KEY(sale,recipient)
+) STRICT;
+CREATE INDEX credit_recent ON credit_inbox(branch,recipient,ts DESC);
+
 CREATE TABLE pos_seller (
     branch TEXT NOT NULL REFERENCES branches(id),
     external TEXT NOT NULL,
@@ -49,6 +58,14 @@ CREATE TABLE pos_seller (
     actor TEXT NOT NULL REFERENCES users(id),
     PRIMARY KEY(branch,external)
 ) STRICT;
+
+CREATE TRIGGER order_revoke AFTER UPDATE ON users
+BEGIN
+    DELETE FROM pos_seller WHERE seller=NEW.id;
+    UPDATE mobile_order SET state='cancelled',token=NULL,version=version+1
+    WHERE creator=NEW.id AND state IN ('draft','sent','taken','returned')
+        AND (NEW.active=0 OR NEW.presale=0 OR branch<>NEW.branch_id);
+END;
 
 CREATE TABLE order_attempt (
     actor TEXT PRIMARY KEY REFERENCES users(id),

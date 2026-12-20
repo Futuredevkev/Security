@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-export type Role = "owner" | "admin" | "manager" | "cashier";
+export type Role = "owner" | "admin" | "manager" | "cashier" | "seller";
 export type Resource =
   "businesses" | "branches" | "installations" | "registers" | "users";
 export interface Named {
@@ -114,11 +114,11 @@ export async function api<T>(
 export function useRead<T>(
   path: string,
   interval = 0,
-  post?: { body: string; csrf: string },
+  post?: { body: string; csrf: string; revision?: number },
 ) {
   const [revision, setRevision] = useState(0);
   const { body, csrf } = post ?? {};
-  const key = JSON.stringify([path, revision, body, csrf]);
+  const key = JSON.stringify([path, revision, body, csrf, post?.revision]);
   const [state, setState] = useState<{
     key: string;
     data?: T;
@@ -137,6 +137,9 @@ export function useRead<T>(
               headers: {
                 "Content-Type": "application/json",
                 "X-CSRF-Token": csrf,
+                ...(path === "sales/orders"
+                  ? { "Idempotency-Key": crypto.randomUUID() }
+                  : {}),
               },
             }
           : {}),

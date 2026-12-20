@@ -57,6 +57,7 @@ class Command(Input):
     ]
     id: Identifier | None = None
     version: int = Field(default=0, ge=0, lt=2**63)
+    stamp: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
     level: Level = "branch"
     rules: Rules | None = None
     draft: Draft | None = None
@@ -93,7 +94,7 @@ def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
     if not cmd.id:
         raise Refusal(403, "forbidden")
     sale = sql(
-        "SELECT amount,actor_id FROM sales_entry WHERE organization_id=? AND branch_id=? AND id=? AND action='purchase'",
+        "SELECT amount,actor_id,refunded,currency FROM sales_entry WHERE organization_id=? AND branch_id=? AND id=? AND action='purchase'",
         (actor["organization_id"], cmd.branch_id, cmd.id),
     ).fetchone()
     rows = sql(
@@ -107,10 +108,12 @@ def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
     require(manager or participant or sale["actor_id"] == user, 403)
     if cmd.action == "history":
         return dict(
+            remaining=sale["amount"] - sale["refunded"],
+            currency=sale["currency"],
             events=[
                 {**dict(row), "evidence": json.loads(row["evidence"])}
                 for row in (rows if manager else rows[:1])
-            ]
+            ],
         )
     require(cmd.version == rows[0]["version"] and cmd.id)
     if cmd.action == "correct":
@@ -133,7 +136,15 @@ def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
             approver=user,
         )
     else:
-        require(participant and user not in current["responses"], 403)
+        require(
+            participant
+            and (
+                user not in current["responses"]
+                or current["responses"][user] == "accept"
+                and cmd.action == "dispute"
+            ),
+            403,
+        )
         current["responses"][user] = cmd.action
     event(store.conn, cmd.id, cmd.version + 1, user, now, cmd.action, current)
     return dict(version=cmd.version + 1)
@@ -199,6 +210,8 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
             not layer
             or cmd.rules is None
             or cmd.version != layer["version"]
+            or cmd.stamp
+            and cmd.stamp != rules["stamp"]
             or cmd.rules.prices
             and cmd.level != "branch"
         ):
@@ -253,10 +266,10 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
                 "SELECT * FROM mobile_order WHERE creator=? AND org=? AND branch=? ORDER BY expires DESC LIMIT 50",
                 (user, *scope),
             ).fetchall()
-        elif shift and rules["orders"]:
+        elif (shift and rules["orders"]) or role in ("manager", "owner"):
             rows = sql(
-                "SELECT * FROM mobile_order WHERE org=? AND branch=? AND state IN ('sent','taken') AND expires>? ORDER BY expires LIMIT 50",
-                (*scope, now),
+                "SELECT * FROM mobile_order WHERE org=? AND branch=? AND state IN ('sent','taken') AND expires>? ORDER BY (shift=?) DESC,expires,id LIMIT 50",
+                (*scope, now, shift[0] if shift else None),
             ).fetchall()
         else:
             rows = []
@@ -270,13 +283,35 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
                 item["state"] = "expired"
             item.update(
                 **json.loads(row["details"]),
-                mine=bool(shift and row["shift"] == shift[0] and row["lease"] > now),
+                mine=bool(
+                    row["state"] == "taken"
+                    and shift
+                    and row["shift"] == shift[0]
+                    and row["lease"] > now
+                ),
                 available=row["lease"] <= now,
             )
             items.append(item)
         if role != "owner":
             rules.pop("layers")
-        return dict(items=items, policy=rules, currency=currency, operate=bool(shift))
+
+        def inbox(recipient: str) -> list[str]:
+            return [
+                r[0]
+                for r in sql(
+                    "SELECT sale FROM credit_inbox WHERE branch=? AND recipient=? ORDER BY ts DESC LIMIT 50",
+                    (branch, recipient),
+                )
+            ]
+
+        return dict(
+            items=items,
+            policy=rules,
+            currency=currency,
+            operate=bool(shift),
+            mine=inbox(user),
+            reviews=inbox("review") if role in ("owner", "manager") else [],
+        )
     token = None
     lease = 0
     holder = None
@@ -286,7 +321,7 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
             "SELECT * FROM mobile_order WHERE org=? AND branch=? AND token=? AND expires>?",
             (*scope, hashlib.sha256(cmd.token.encode()).hexdigest(), now),
         ).fetchone()
-        if not row:
+        if not row or json.loads(row["details"]).get("token_until", 0) <= now:
             return {"denied": True}
     else:
         row = sql(
@@ -337,6 +372,7 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
             details = dict(draft=draft.model_dump(), policy=rules["stamp"])
             state = "draft" if action == "save" else "sent"
             if action == "send":
+                details["token_until"] = now + 300
                 token = "O-" + secrets.token_hex(8).upper()
     else:
         if not shift:
@@ -395,6 +431,8 @@ def convert(
     """Run after journaling but before committing the purchase."""
     org, user, branch = actor["organization_id"], actor["id"], body.branch_id
     sql = store.conn.execute
+    if not body.order and not body.credit and not pos:
+        return
     rules = policy(store.conn, org, branch, body.register_id)
     proof: Row = {}
     source = "direct"
@@ -407,6 +445,13 @@ def convert(
             (org, branch, link.id, link.version, shift, now, now),
         ).fetchone()
         require(row and not credit)
+        require(
+            sql(
+                "SELECT 1 FROM users WHERE id=? AND branch_id=? AND active=1 AND presale=1",
+                (row["creator"], branch),
+            ).fetchone(),
+            403,
+        )
         details = json.loads(row["details"])
         draft = Draft.model_validate(details["draft"])
         require(
@@ -438,7 +483,7 @@ def convert(
             (branch, pos["seller"], pos["occurred"], pos["occurred"], now),
         ).fetchone()
         proof = dict(**pos, mapping=dict(mapped) if mapped else None)
-        if mapped:
+        if mapped and pos["kind"] == "pos-v1":
             credit = Credit(mode="individual", shares={mapped["seller"]: 10000})
     if credit:
         require(rules["attribution"])
@@ -452,5 +497,8 @@ def convert(
             credit,
             source,
             rules["stamp"],
+            branch=branch,
+            cashier=user,
+            versions={k: v["version"] for k, v in rules["layers"].items()},
             **proof,
         )

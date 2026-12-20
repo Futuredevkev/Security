@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page, type Route } from "@playwright/test";
 
 // Route the production bundle to the real ASGI app without opening a network port.
+const bridges = new WeakMap<Page, (route: Route) => Promise<void>>();
 const test = base.extend<{ admin: Page }>({
   admin: async ({ page }, run) => {
     const processApi = spawn(
@@ -17,7 +18,7 @@ const test = base.extend<{ admin: Page }>({
     let sequence = Promise.resolve();
     const unexpected: string[] = [];
     page.on("pageerror", (error) => unexpected.push(error.message));
-    await page.route("**/*", async (route) => {
+    const bridge = async (route: Route) => {
       const req = route.request();
       const url = new URL(req.url());
       if (url.origin !== "https://admin.test") {
@@ -61,7 +62,9 @@ const test = base.extend<{ admin: Page }>({
         } else await route.fulfill(response);
       });
       await sequence;
-    });
+    };
+    bridges.set(page, bridge);
+    await page.route("**/*", bridge);
     try {
       await page.goto("https://admin.test");
       await run(page);
@@ -934,3 +937,124 @@ if (process.env.COMMERCIAL_WALKTHROUGH === "1") {
     }
   });
 }
+
+test("orders: separate seller and register recover a lost confirmation", async ({
+  admin: page,
+  browser,
+}) => {
+  await salesSetup(page);
+  await navigate(page, "Staff access");
+  for (const role of ["seller", "cashier"]) {
+    await button(page, "Add user").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Username").fill(role);
+    await dialog.getByLabel("Password").fill(password);
+    await dialog.locator('[name="role"]').selectOption(role);
+    await dialog.getByLabel("Branch").selectOption({ index: 1 });
+    await button(page, "Save").click();
+    await expect(page.getByText(role, { exact: true })).toBeVisible();
+  }
+  await selectTill(page);
+
+  await button(page, "Orders").click();
+  await page.getByText("Order and credit settings").click();
+  await page.locator('[name="orders"]').selectOption("on");
+  await page.locator('[name="attribution"]').selectOption("on");
+  await button(page, "Approve now · v1").click();
+  await expect(page.getByText("Changes saved", { exact: true })).toBeVisible();
+  const cashier = await browser.newPage({
+    viewport: page.viewportSize(),
+    locale: "en-US",
+  });
+  async function selectRegister() {
+    await navigate(cashier, "Sales and loyalty");
+    await cashier
+      .getByRole("combobox", { name: "Register", exact: true })
+      .selectOption({ index: 1 });
+  }
+  const seller = await browser.newPage({
+    viewport: { width: 375, height: 812 },
+    locale: "en-US",
+    colorScheme: "dark",
+  });
+  try {
+    await cashier.route("**/*", bridges.get(page)!);
+    await cashier.goto("https://admin.test");
+    await cashier
+      .getByLabel("Organization ID")
+      .fill(
+        await page.evaluate(() => localStorage.getItem("organization_id")!),
+      );
+    await cashier.getByLabel("Username").fill("cashier");
+    await cashier.getByLabel("Password").fill(password);
+    cashier.on("dialog", (dialog) => dialog.accept());
+    await button(cashier, "Sign in").click();
+    await selectRegister();
+    await cashier.getByLabel("Opening cash").fill("50");
+    await button(cashier, "Open shift").click();
+    await expect(cashier.getByText(/Expected cash ·/)).toBeVisible();
+    await button(cashier, "Orders").click();
+    await seller.route("**/*", bridges.get(page)!);
+    await seller.goto("https://admin.test");
+    await seller
+      .getByLabel("Organization ID")
+      .fill(
+        await page.evaluate(() => localStorage.getItem("organization_id")!),
+      );
+    await seller.getByLabel("Username").fill("seller");
+    await seller.getByLabel("Password").fill(password);
+    await button(seller, "Sign in").click();
+    await button(seller, "High contrast").click();
+    await button(seller, "Switch to Spanish").click();
+    await expect(button(seller, "Nuevo pedido")).toBeVisible();
+    await button(seller, "Cambiar a inglés").click();
+    await button(seller, "New order").click();
+    await button(seller, "Add item").click();
+    for (const [i, sku] of ["A", "B"].entries()) {
+      await seller.getByLabel("Product code").nth(i).fill(sku);
+      await seller
+        .getByLabel("Quantity")
+        .nth(i)
+        .fill(i ? "1" : "2");
+      await seller
+        .getByLabel("Line total")
+        .nth(i)
+        .fill(i ? "400" : "600");
+    }
+    await button(seller, "Save").click();
+    await button(seller, "Send to register").click();
+    await expect(
+      seller
+        .locator("svg")
+        .filter({ has: seller.locator("title", { hasText: "Order code" }) }),
+    ).toHaveCount(1);
+    const token = await seller.getByText(/^O-[A-F0-9]{16}$/).innerText();
+    if (process.env.ORDER_QR_FIXTURE)
+      await seller
+        .locator("svg")
+        .filter({ has: seller.locator("title", { hasText: "Order code" }) })
+        .screenshot({ path: process.env.ORDER_QR_FIXTURE });
+    await cashier.getByLabel("Order code").fill(token);
+    await cashier.getByLabel("Order code").press("Enter");
+    await cashier.getByLabel("Receipt number").fill("TEST-LOST-ACK");
+    await cashier.getByLabel("Split payment").check();
+    await cashier.getByLabel("Cash", { exact: true }).fill("300");
+    await cashier.getByLabel("Card", { exact: true }).fill("700");
+    await button(cashier, "Review purchase").click();
+    await button(cashier, "Confirm purchase").click();
+    await expect(button(cashier, "Check confirmation")).toBeVisible();
+    await cashier.reload();
+    await selectRegister();
+    await button(cashier, "Check confirmation").click();
+    await expect(cashier.getByText(/Expected cash ·/)).toContainText("350.00");
+    await button(seller, "Refresh").click();
+    await expect(seller.getByText(/Sale confirmed/)).toHaveCount(1);
+    await expect(seller.getByText("TEST-LOST-ACK")).toHaveCount(0);
+    await button(seller, "Review credit").first().click();
+    await button(seller, "Accept").click();
+    await expect(seller.getByRole("alert")).toHaveCount(0);
+  } finally {
+    await seller.close();
+    await cashier.close();
+  }
+});

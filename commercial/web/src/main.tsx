@@ -189,17 +189,19 @@ function Workspace({
   const logout = useWrite(session.csrf);
   const { role, organization, username } = session;
   const visible = (Object.keys(sections) as Section[]).filter((key) =>
-    key === "sales"
-      ? Boolean(session.sales)
-      : key === "customers"
-        ? Boolean(session.customers)
-        : key === "insights"
-          ? Boolean(session.insights) && role !== "cashier"
-          : role === "cashier"
-            ? ["businesses", "branches", "registers"].includes(key)
-            : role === "manager"
-              ? !["users", "health"].includes(key)
-              : true,
+    role === "seller"
+      ? key === "sales"
+      : key === "sales"
+        ? Boolean(session.sales)
+        : key === "customers"
+          ? Boolean(session.customers)
+          : key === "insights"
+            ? Boolean(session.insights) && role !== "cashier"
+            : role === "cashier"
+              ? ["businesses", "branches", "registers"].includes(key)
+              : role === "manager"
+                ? !["users", "health"].includes(key)
+                : true,
   );
   const primary = visible.filter((key) =>
     ["sales", "customers", "insights"].includes(key),
