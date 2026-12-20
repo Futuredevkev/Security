@@ -65,12 +65,37 @@ class ReviewPolicy(Settings):
     hours: dict[Name, HourSeries] = Field(default_factory=dict, max_length=16)
     bindings: dict[Name, AreaBinding] = Field(default_factory=dict, max_length=16)
     plans: dict[Name, Projection] = Field(default_factory=dict, max_length=16)
+    capture: dict[Name, Name] = Field(default_factory=dict, max_length=16)
     samples: dict[Name, Name] = Field(default_factory=dict, max_length=16)
     generation: Name
     views: dict[Name, Name] = Field(min_length=1, max_length=16)
     days: int = Field(default=14, ge=1, le=90, strict=True)
     kib: int = Field(default=512, ge=64, le=1024, strict=True)
     synthetic: bool = Field(default=False, strict=True)
+
+    @model_validator(mode="after")
+    def validate_capture(self) -> Self:
+        """Require a separate, exact opt-in for the sampled zone."""
+        if self.capture and (
+            self.synthetic
+            or any(
+                name not in self.views or self.samples.get(name) != zone
+                for name, zone in self.capture.items()
+            )
+        ):
+            raise ValueError("Invalid capture authorization")
+        return self
+
+    def capture_permit(self, name: str) -> str:
+        """Bind retained features to a generation, zone and private exclusions."""
+        if name not in self.capture:
+            return ""
+        private = self.plans[name].private if name in self.plans else []
+        return hashlib.sha256(
+            repr(
+                (self.generation, name, self.views[name], self.capture[name], private)
+            ).encode()
+        ).hexdigest()
 
     def digest(self) -> str:
         """Identify policy changes without logging the underlying observations."""
@@ -126,7 +151,11 @@ def maintain(repo: IncidentRepository, config: ReviewPolicy) -> None:
             expired = {
                 k
                 for k, r in state["reviews"].items()
-                if r["stamp"] <= cutoff
+                if (
+                    r.get("origin") == "sample"
+                    and r.get("permit") != config.capture_permit(key.split("/")[2])
+                )
+                or r["stamp"] <= cutoff
                 or r["stamp"] > repo.clock()
                 or (
                     not config.synthetic and r.get("origin", "synthetic") == "synthetic"
@@ -146,6 +175,8 @@ def maintain(repo: IncidentRepository, config: ReviewPolicy) -> None:
             )
             if not expired and not quarantine:
                 continue
+            if expired or changed:
+                state.pop("image", None)
             for k in expired:
                 del state["reviews"][k]
             for version, item in list(state["models"].items()):

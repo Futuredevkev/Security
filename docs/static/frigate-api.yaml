@@ -10199,6 +10199,7 @@ components:
             - monitor
             - examples
             - calibrate
+            - sample
             - inspect
             - project
             - exception

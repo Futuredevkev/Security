@@ -50,6 +50,7 @@ class ReviewCommand(BaseModel):
         "monitor",
         "examples",
         "calibrate",
+        "sample",
         "inspect",
         "project",
         "exception",
@@ -334,7 +335,7 @@ def _inspect(
     settings: ReviewPolicy,
 ) -> None:
     geometry = _geometry(request, settings, body.camera)
-    if body.action == "inspect":
+    if body.action in ("inspect", "sample"):
         prior = svc.review_references.get(lab.key)
         if prior and prior.get("geometry") != geometry:
             prior["expires"] = 0
@@ -364,7 +365,7 @@ def _inspect(
     key = lab.key
     now = svc.clock()
     ref = svc.review_references.get(key)
-    if ref and now - ref["at"] < 5:
+    if ref and now - max(ref["at"], ref.get("lastSample", 0)) < 5:
         raise BlockingIOError
     processor = request.app.detected_frames_processor
     stamp = processor.get_current_frame_time(body.camera)
@@ -392,12 +393,61 @@ def _inspect(
     else:
         guard = ref["guard"]
         status = guard.inspect(view, frame, stamp or 0)
+    if body.action == "sample":
+        if frame is None or status != "stable" or guard.frozen or not stamp:
+            raise ValueError("Unverified view")
+        if processor.get_current_frame_time(body.camera) != stamp:
+            raise BlockingIOError
+        lab._check()
+        if f"sample_{int(stamp)}" in lab.snapshot()["reviews"]:
+            raise ValueError("Already sampled")
+        lab.review(
+            f"sample_{int(stamp)}",
+            int(stamp),
+            body.decision,
+            body.label,
+            body.reason,
+            crop=cv2.cvtColor(frame, cv2.COLOR_GRAY2BGR),
+            origin="sample",
+            permit=settings.capture_permit(body.camera),
+            geometry=geometry,
+            position=body.position,
+            light=body.light,
+            rule=settings.capture[body.camera],
+            model=lab.snapshot()["active"] or "",
+        )
+        ref["lastSample"] = now
+        return
+    prediction = None
+    if (
+        body.action == "inspect"
+        and frame is not None
+        and status == "stable"
+        and not guard.frozen
+        and body.camera in settings.capture
+    ):
+        state = lab.snapshot()
+        model = state["models"].get(state["active"])
+        if (
+            model
+            and model.get("source") == "sample"
+            and all(
+                row.get("geometry") == geometry
+                and row.get("light") == body.light
+                and row.get("position") == body.position
+                for row in state["reviews"].values()
+                if row.get("x") is not None
+            )
+        ):
+            prediction = lab.predict(cv2.cvtColor(frame, cv2.COLOR_GRAY2BGR))
     with svc.repo.transaction():
         state = lab.snapshot()
         state["image"] = dict(
             status=status,
             at=now,
             frozen=guard.frozen,
+            prediction=prediction,
+            version=state["active"] if prediction else None,
             light=body.light,
             position=body.position,
         )
@@ -592,6 +642,23 @@ def _operate(
             and not body.confirmed
         ):
             raise PermissionError
+        if (
+            action in ("train", "monitor", "approve", "activate", "rollback")
+            and body.camera in settings.capture
+        ):
+            geometry = _geometry(request, settings, body.camera)
+            ref = current_reference(request, svc, settings, body.camera, lab.key)
+            if not ref or any(
+                r["origin"] == "sample"
+                and r["x"] is not None
+                and (
+                    r["geometry"] != geometry
+                    or r["light"] != ref["guard"].view.light
+                    or r["position"] != ref["guard"].view.position
+                )
+                for r in state["reviews"].values()
+            ):
+                raise ValueError("Recalibrate or withdraw incompatible examples")
         if action == "exception":
             if not _habit(request, lab, body, settings):
                 raise ValueError("Missing observations")
@@ -599,6 +666,19 @@ def _operate(
             projection = _projection(
                 request.app.frigate_config.cameras[body.camera], settings, body.camera
             )
+        elif action == "sample":
+            if (
+                not body.confirmed
+                or body.camera not in settings.capture
+                or body.sequence
+                or body.stamp
+                or not body.reason.strip()
+                or body.decision
+                not in ("correct", "omission", "wrong_label", "false_positive")
+            ):
+                raise PermissionError
+            lab._check()
+            _inspect(request, svc, lab, body, settings)
         elif action in ("inspect", "calibrate"):
             if body.camera not in settings.samples:
                 raise PermissionError
@@ -655,6 +735,13 @@ def _operate(
         habit = _habit(
             request, lab, body.model_copy(update={"action": "read"}), settings
         )
+        image = (
+            state.get("image")
+            if current_reference(request, svc, settings, body.camera, lab.key)
+            else None
+        )
+        if image and (state.get("paused") or image.get("version") != state["active"]):
+            image = dict(image, prediction=None, version=None)
         check()
         return dict(
             trials=trials,
@@ -666,11 +753,10 @@ def _operate(
             ready=health().ready(),
             synthetic=settings.synthetic,
             samples=body.camera in settings.samples,
+            capture=body.camera in settings.capture,
             plans=body.camera in settings.plans,
             habit=habit,
-            image=state.get("image")
-            if current_reference(request, svc, settings, body.camera, lab.key)
-            else None,
+            image=image,
             projection=projection,
             bytes=len(json.dumps(state)),
             limit=settings.kib * 1024,
@@ -681,7 +767,11 @@ def _operate(
             reviews=[
                 dict(
                     sequence=k,
-                    **{f: v for f, v in r.items() if f not in ("x", "author")},
+                    **{
+                        f: v
+                        for f, v in r.items()
+                        if f not in ("x", "author", "permit", "geometry")
+                    },
                 )
                 for k, r in state["reviews"].items()
             ],

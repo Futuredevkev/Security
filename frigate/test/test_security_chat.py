@@ -420,6 +420,98 @@ class SecurityChat(unittest.TestCase):
         run("purge", 5)
         self.assertFalse(self.lab.svc.review_references)
 
+    def test_masked_review(self):
+        """Exercise authorized sampling through the frame interface with synthetic texture."""
+        import json
+
+        import numpy as np
+
+        from frigate.api import security_alerts
+
+        self.app.include_router(security_alerts.router)
+        policy = self.lab.root / "capture.json"
+        os.environ["FRIGATE_REVIEW_POLICY"] = str(policy)
+        os.environ["FRIGATE_SECURITY_CHAT_LOCKS"] = str(self.lab.root)
+        lease = self.lab.root / "healthy"
+        settings = dict(
+            generation="test", views={"front": "one"}, samples={"front": "gate"}
+        )
+        policy.write_text(json.dumps(settings))
+        camera = self.config.cameras["front"]
+        camera.zones = {
+            "gate": Box(
+                enabled=True,
+                contour=np.array([[0, 0], [127, 0], [127, 127], [0, 127]], np.int32),
+            )
+        }
+        mask = np.full((128, 128), 255, dtype=np.uint8)
+        mask[:, :16] = 0
+        camera.motion = Box(rasterized_mask=mask)
+        processor = self.app.detected_frames_processor = Mock()
+        texture = np.random.default_rng(41).integers(0, 64, (128, 128), dtype=np.uint8)
+        processor.get_current_frame.return_value = np.repeat(
+            texture[:, :, None], 3, axis=2
+        )
+        command = dict(
+            session=self.ask("")["revision"],
+            camera="front",
+            revision=0,
+            decision="omission",
+            reason="manual review",
+            confirmed=True,
+        )
+
+        def run(action, expected=200, **options):
+            lease.touch()
+            processor.get_current_frame_time.return_value = self.lab.now
+            reply = self.client.post(
+                "/security-alerts/learning",
+                json=command | dict(action=action) | options,
+            )
+            self.assertEqual(reply.status_code, expected, reply.text)
+            self.assertNotIn('"x"', reply.text)
+            self.assertNotIn('"geometry"', reply.text)
+            self.lab.now += 6
+            if expected == 200:
+                command["revision"] = reply.json()["revision"]
+                return reply.json()
+
+        run("sample", 403)
+        processor.get_current_frame.assert_not_called()
+        policy.write_text(json.dumps(settings | dict(capture={"front": "gate"})))
+        command["session"] = self.ask("")["revision"]
+        run("sample", 403, confirmed=False)
+        run("sample", 423)
+        run("calibrate")
+        for i in range(18):
+            if i:
+                self.lab.now += 114
+                run("inspect")
+            processor.get_current_frame.return_value = np.repeat(
+                (texture + (0, 140, 70)[i % 3])[:, :, None], 3, axis=2
+            )
+            result = run("sample", label=("closed", "open", "unknown")[i % 3])
+            if not i:
+                run("sample", 409)
+        self.assertEqual(len(result["reviews"]), 18)
+        candidate = run("train")["models"][0]
+        self.assertEqual(candidate["license"], "local-review-only")
+        self.assertEqual(candidate["score"]["correct"], 6)
+        version = candidate["version"]
+        run("approve", version=version)
+        run("activate", version=version)
+        processor.get_current_frame.return_value = np.repeat(
+            (texture + 140)[:, :, None], 3, axis=2
+        )
+        self.assertEqual(run("inspect")["image"]["prediction"], "open")
+        policy.write_text(json.dumps(settings))
+        run("read", 403)
+        command["session"] = self.ask("")["revision"]
+        result = run("read")
+        self.assertFalse(result["reviews"])
+        self.assertFalse(result["models"])
+        self.assertIsNone(result["active"])
+
     def test_reviewed_hours(self):
         """Require certified coverage and explicit decisions for incident counts."""
         import json

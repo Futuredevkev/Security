@@ -41,10 +41,12 @@ type Snapshot = {
   ready: boolean;
   paused: boolean;
   samples: boolean;
+  capture?: boolean;
   plans: boolean;
   image?: {
     status: string;
     at: number;
+    prediction?: string | null;
     light: string;
     position: string;
     frozen: boolean;
@@ -136,6 +138,7 @@ export default function ReviewLab({
     const confirmed = [
       "exception",
       "calibrate",
+      "sample",
       "examples",
       "activate",
       "approve",
@@ -172,6 +175,9 @@ export default function ReviewLab({
             ? { position, light }
             : {}),
           ...(action === "exception" ? { reason: exceptionReason } : {}),
+          ...(action === "sample"
+            ? { position, light, decision, label: outcome, reason }
+            : {}),
           ...(action === "review"
             ? {
                 sequence: sequence || undefined,
@@ -356,6 +362,10 @@ export default function ReviewLab({
                     {label(state.image.status)} · {stamp(state.image.at)} ·{" "}
                     {state.image.position} · {label(state.image.light)}{" "}
                     {state.image.frozen && label("freeze")}
+                    {state.image.prediction &&
+                      t("lab.prediction", {
+                        state: t("code." + state.image.prediction),
+                      })}
                   </p>
                 )}
               </fieldset>
@@ -540,6 +550,27 @@ export default function ReviewLab({
             >
               {label("review")}
             </Button>
+            {state.capture && !sequence && (
+              <div>
+                <p>{label("sampleNote")}</p>
+                <Button
+                  disabled={
+                    !reason.trim() ||
+                    state.paused ||
+                    !state.ready ||
+                    ![
+                      "correct",
+                      "omission",
+                      "wrong_label",
+                      "false_positive",
+                    ].includes(decision)
+                  }
+                  onClick={() => send("sample")}
+                >
+                  {label("sample")}
+                </Button>
+              </div>
+            )}
             <h2 className="font-semibold">{label("models")}</h2>
             {state.models.map((m) => (
               <section className="space-y-2 border-t py-2" key={m.version}>

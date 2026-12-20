@@ -848,3 +848,35 @@ failed holdout even if a correction revokes the model. The next
 evaluation needs new test sequences. Ran eight forecast tests,
 72 Linux security and learning tests, strict commercial mypy,
 Ruff, locale validation and both commercial builds successfully.
+
+## B, C and D authorized sample adapter
+
+A named administrator in a dry-run installation can use an existing
+calibrated zone only when capture and samples both map that camera
+to the exact zone. Set synthetic to false and use a separate empty
+review view. Without capture, inspection cannot enroll a sample.
+The current omission option permits a new manually labeled example
+without a detector event. The separate sample command uses the
+actual frame timestamp, the chosen label, decision, a required
+reason and confirmation. It never fetches a historical frame.
+Masks are applied before the existing classification resize helper.
+The view retains 64 brightness values per accepted example, with a
+two-minute separation and one position, geometry and light per fit.
+Treat these features as sensitive. Only use independently authorized
+scenes. The laboratory never applies a prediction to an incident.
+
+Inspect the same calibrated view to see a local model prediction.
+Pause or withdraw capture to stop. Removing the capture authorization
+and refreshing the view expires its samples and dependent versions.
+Purge before removing the policy file. Generation changes also revoke
+sample permits. An interrupted or stale health lease prevents sampling.
+The protected policy is local to the installation.
+
+The synthetic frame-interface fixture covers denied access before
+frame retrieval, stale health, missing confirmation, closely spaced
+examples, 18 manually labeled samples, 6/6 test predictions, approval,
+activation, prediction and removal on permit withdrawal. Linux
+ran 73 tests successfully. Generated the API authorization spec and
+verified it with --check. Focused mypy, Ruff, ESLint, localization,
+production bundle and the browser review lifecycle passed. No real
+camera, private image or production installation was used.

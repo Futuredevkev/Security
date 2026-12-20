@@ -114,10 +114,12 @@ class StateLab:
 
     def snapshot(self) -> Record:
         """Read the versioned lab state without creating a job."""
-        return self.repo.load(
+        state: Record = self.repo.load(
             self.key,
             dict(revision=0, reviews={}, models={}, active=None, previous=None),
         )
+
+        return state
 
     def _save(self, state: Record, action: str, **detail: object) -> None:
         if not self.repo.config.dry_run:
@@ -144,6 +146,10 @@ class StateLab:
         crop: np.ndarray | None = None,
         *,
         retained: list[int] | None = None,
+        permit: str = "",
+        geometry: str = "",
+        light: str = "",
+        position: str = "",
         origin: str = "synthetic",
         rule: str = "",
         model: str = "",
@@ -164,6 +170,20 @@ class StateLab:
             state = self.snapshot()
             reviews = state["reviews"]
             prior = reviews.get(sequence)
+            if (
+                origin == "sample"
+                and not prior
+                and (
+                    not permit
+                    or not geometry
+                    or any(
+                        abs(r["stamp"] - stamp) < 120
+                        for r in reviews.values()
+                        if r["origin"] == "sample"
+                    )
+                )
+            ):
+                raise ValueError("Independent sequence required")
             if prior and prior["stamp"] != stamp:
                 raise ValueError("Sequence time changed")
             if prior:
@@ -185,6 +205,19 @@ class StateLab:
                 rule=rule,
                 model=model,
                 reviewed=self.repo.clock(),
+                **(
+                    {
+                        field: (prior[field] if prior else value)
+                        for field, value in dict(
+                            permit=permit,
+                            geometry=geometry,
+                            light=light,
+                            position=position,
+                        ).items()
+                    }
+                    if origin == "sample"
+                    else {}
+                ),
             )
             self._save(
                 state,
@@ -241,6 +274,18 @@ class StateLab:
             if len(state["models"]) >= 8:
                 raise OverflowError("Version quota reached")
             manifest = {k: r for k, r in state["reviews"].items() if r["x"] is not None}
+            sources = {
+                (
+                    r["origin"],
+                    r.get("geometry"),
+                    r.get("position"),
+                    r.get("light"),
+                    r.get("permit"),
+                )
+                for r in manifest.values()
+            }
+            if len(sources) != 1:
+                raise ValueError("Mixed training sources")
             groups: list[list[Record]] = [[], [], []]
             for row in manifest.values():
                 stamp = row["stamp"]
@@ -320,7 +365,13 @@ class StateLab:
                 cutoff=max(r["stamp"] for r in test),
                 train_end=train_end,
                 validation_end=validation_end,
-                license="synthetic-only",
+                license="local-review-only"
+                if next(iter(sources))[0] == "sample"
+                else "synthetic-only",
+                source=next(iter(sources))[0],
+                lighting=test[0].get("light"),
+                position=test[0].get("position"),
+                artifactBytes=len(json.dumps(artifact)),
             )
             self._check()
             with self.repo.transaction():
