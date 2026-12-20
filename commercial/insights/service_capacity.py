@@ -22,10 +22,22 @@ class QueueSample(BaseModel):
     horizon: int = Field(default=15, ge=5, le=60)
     limit: int = Field(default=8, ge=1, le=10000)
     complete: bool = False
+    cooldown: int = Field(default=10, ge=5, le=60)
+    recovery: int = Field(default=1, ge=1, le=10000)
+    waits: list[int] | None = Field(default=None, min_length=3, max_length=12)
 
     @model_validator(mode="after")
     def validate_counts(self) -> "QueueSample":
         """Reject mismatched series and impossible negative queue history."""
+        if (
+            self.recovery > self.limit
+            or self.waits is not None
+            and (
+                len(self.waits) != len(self.arrivals)
+                or any(not 0 <= w <= 1440 for w in self.waits)
+            )
+        ):
+            raise ValueError("Invalid wait series or recovery band")
         pending = self.waiting
         for incoming, served, lost in zip(
             self.arrivals[::-1], self.served[::-1], self.abandoned[::-1], strict=True
@@ -38,6 +50,52 @@ class QueueSample(BaseModel):
             if pending < 0:
                 raise ValueError("Inconsistent queue")
         return self
+
+    def _replay(self) -> Row:
+        # Predict one interval ahead before incorporating its arrivals or waits.
+        if self.capacity is None:
+            return {}
+        net = [a - b for a, b in zip(self.arrivals, self.abandoned, strict=True)]
+        pending = self.waiting + sum(self.served) - sum(net)
+        throughput = self.capacity * self.stations / 60
+        active = False
+        next_warning = 0
+        hits = misses = false = 0
+        errors: list[float] = []
+        naive: list[float] = []
+        for i, incoming in enumerate(net):
+            actual = pending + incoming - self.served[i]
+            if i >= 2:
+                estimate = max(0.0, pending + sum(net[:i]) / i - throughput * 5)
+                if self.waits is not None and throughput:
+                    errors.append(abs(estimate / throughput - self.waits[i]))
+                    naive.append(abs(pending / throughput - self.waits[i]))
+                if pending <= self.limit - self.recovery:
+                    active = False
+                warning = (
+                    not active
+                    and i * 5 >= next_warning
+                    and pending <= self.limit < estimate
+                )
+                crossing = pending <= self.limit < actual
+                hits += int(warning and crossing)
+                false += int(warning and not crossing)
+                misses += int(crossing and not warning)
+                if warning:
+                    active = True
+                    next_warning = i * 5 + self.cooldown
+            pending = actual
+        return dict(
+            replayMinutes=(len(net) - 2) * 5,
+            leadMinutes=5 if hits else None,
+            precisionPct=round(100 * hits / (hits + false)) if hits + false else None,
+            sensitivityPct=round(100 * hits / (hits + misses))
+            if hits + misses
+            else None,
+            falsePerHour=round(false * 12 / (len(net) - 2)),
+            waitMae=round(sum(errors) / len(errors)) if errors else None,
+            naiveWaitMae=round(sum(naive) / len(naive)) if naive else None,
+        )
 
     def scenarios(self, now: int) -> list[Row]:
         """Simulate current and extra station under observed demand bounds."""
@@ -86,4 +144,5 @@ class QueueSample(BaseModel):
                 row[key] = ceil(
                     (max(0, bound) + self.waiting / self.target) * 60 / self.capacity
                 )
+        rows[0].update(self._replay())
         return rows

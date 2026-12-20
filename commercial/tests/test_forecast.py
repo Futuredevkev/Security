@@ -46,6 +46,27 @@ class Weekly(SalesFixture):
                 (13, 15, 0),
             )
             self.assertEqual(current["maxStations"], 4)
+        observed = sample.model_copy(
+            update={"waiting": 9, "waits": [7, 8, 9]}
+        ).scenarios(now)[0]
+        self.assertEqual(
+            (
+                observed["precisionPct"],
+                observed["sensitivityPct"],
+                observed["leadMinutes"],
+            ),
+            (100, 100, 5),
+        )
+        self.assertEqual((observed["waitMae"], observed["naiveWaitMae"]), (0, 1))
+        peak = sample.model_copy(
+            update={
+                "arrivals": [7, 7, 6, 6, 6],
+                "served": [5] * 5,
+                "abandoned": [1] * 5,
+                "waiting": 8,
+            }
+        )
+        self.assertEqual(peak.scenarios(now)[0]["falsePerHour"], 4)
         self.assertFalse(sample.scenarios(now + 301))
         self.assertNotIn(
             "waitMinutes",

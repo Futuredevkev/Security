@@ -274,3 +274,26 @@ per-installation quotas, background expiration, measured queue feedback,
 full matrix and editor integration, plan calibration, model restore
 quarantine, branch change audit, independent workload saturation and
 complete security browser checks. Keep all laboratory paths isolated.
+
+## A02 and A07 feedback
+
+Use queues[branch_id].waits for optional measured waits in minutes at
+the end of each five-minute bucket. Configure recovery in queue units
+(default one below the limit) and cooldown in minutes (default ten).
+The current-station row replays one step ahead using prior arrivals and
+abandonment and the reviewed station capacity. The first two buckets
+warm up the estimator. Reconstruct queue lengths from the last count
+and the reviewed flows. Never substitute room occupancy for waiting.
+Only complete, fixed-capacity windows are supported. Start a new sample
+on a station change. Precision and sensitivity refer to threshold
+crossings. A five-minute lead refers to the next sample, not to the
+actual instant of crossing. The wait comparison uses the previous queue
+as reference. Rates and errors round to whole units for the staff API.
+
+In commercial.tests.test_forecast.Weekly.test_queue the single rising
+crossing was anticipated, wait MAE 0 versus 1 minute. In a plateau
+the rule gave 4 false warnings per hour despite cooldown. Reject
+automated warning use. The first simultaneous load attempt exposed
+a conflict on fractional measures. The integer projection passed all
+four forecast tests and strict typing. Remove the queue key to withdraw
+all projections. No extra table, counter write or individual schedule.
