@@ -1,6 +1,7 @@
 import { baseUrl } from "@/api/baseUrl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import ReviewLab from "./ReviewLab";
 import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,6 +39,7 @@ export default function SecurityChat({ back }: { back: () => void }) {
   const [current, ...others] = threads;
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
+  const [views, setViews] = useState<string[]>([]);
   const [sensors, setSensors] = useState(false);
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
@@ -51,15 +53,16 @@ export default function SecurityChat({ back }: { back: () => void }) {
     setDraft("");
     setBusy(false);
     setSensors(false);
+    setViews([]);
     setError("expired");
   }, []);
   const verify = useCallback(async () => {
     try {
-      const { data } = await axios.post<{ revision: string; sensors: boolean }>(
-        "chat/security",
-        { revision: revision.current },
-        { timeout: 4000 },
-      );
+      const { data } = await axios.post<{
+        revision: string;
+        sensors: boolean;
+        learning?: string[];
+      }>("chat/security", { revision: revision.current }, { timeout: 4000 });
       if (
         !data.revision ||
         (revision.current && revision.current !== data.revision)
@@ -67,6 +70,7 @@ export default function SecurityChat({ back }: { back: () => void }) {
         throw new Error();
       revision.current = data.revision;
       setSensors(data.sensors);
+      setViews(data.learning ?? []);
       return true;
     } catch {
       clear();
@@ -154,6 +158,7 @@ export default function SecurityChat({ back }: { back: () => void }) {
     });
   function value(key: string, v: Evidence[string], report: Report) {
     if (v === null) return t("unknown");
+    if (key === "imageState") return t("lab." + v);
     if (typeof v === "boolean") return v ? t("yes") : t("no");
     if (typeof v === "number")
       return [
@@ -192,6 +197,13 @@ export default function SecurityChat({ back }: { back: () => void }) {
         <h1 className="text-lg font-semibold">{t("title")}</h1>
       </div>
       <p>{t("limits")}</p>
+      {views.length > 0 && (
+        <ReviewLab
+          key={views.join(",")}
+          cameras={views}
+          session={revision.current}
+        />
+      )}
       <fieldset
         disabled={busy}
         className="flex min-w-0 flex-wrap items-center gap-2"
@@ -252,6 +264,7 @@ export default function SecurityChat({ back }: { back: () => void }) {
           "sensors",
           "quality",
           "coverageMatrix",
+          ...(views.length ? ["imageHealth", "placement"] : []),
           "storage",
           "patterns",
         ]
@@ -348,6 +361,8 @@ export default function SecurityChat({ back }: { back: () => void }) {
             {report.limited && <p>{t("limited")}</p>}
             {report.kind === "coverageMatrix" && <p>{t("matrixNote")}</p>}
             {report.kind === "patterns" && <p>{t("patternNote")}</p>}
+            {report.kind === "health" && <p>{t("trendNote")}</p>}
+            {report.kind === "placement" && <p>{t("placementNote")}</p>}
             {report.kind === "storage" && <p>{t("storageNote")}</p>}
             {report.kind === "quality" && <p>{t("bias")}</p>}
             {["alarms", "sensors"].includes(report.kind) && (

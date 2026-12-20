@@ -103,6 +103,49 @@ class TestStateLab(TestCase):
         self.assertEqual(self.lab.predict(crop(190)), "unknown")
         self.assertFalse(self.lab.repo.rows("SELECT * FROM jobs"))
 
+    def test_backup_quarantine(self) -> None:
+        """A consistent backup restores as shadow on a different generation."""
+        import sqlite3
+        from contextlib import closing
+
+        from frigate.security_alerts.review_policy import ReviewPolicy, maintain
+
+        policy = ReviewPolicy(
+            generation="original", views={"gate": "day"}, synthetic=True
+        )
+        repo = self.lab.repo
+        repo.clock = lambda: 4000
+        maintain(repo, policy)
+        for base in (1000, 2000, 3000):
+            self.batch(base)
+        version = self.lab.train(1500, 2500)
+        self.lab.change(version, "approve")
+        self.lab.change(version, "activate")
+        self.path = self.path.with_name("restore.db")
+        with repo.lock, closing(sqlite3.connect(self.path)) as destination:
+            repo.db.backup(destination)
+        self.restart()
+        self.lab.repo.clock = lambda: 4000
+        restored = policy.model_copy(update={"generation": "restored"})
+        maintain(self.lab.repo, restored)
+        snapshot = self.lab.snapshot()
+        self.assertTrue(snapshot["paused"])
+        self.assertIsNone(snapshot["active"])
+        self.assertEqual(snapshot["models"][version]["status"], "shadow")
+        self.assertEqual(self.lab.predict(crop(190)), "unknown")
+        maintain(self.lab.repo, restored)
+        self.assertEqual(snapshot, self.lab.snapshot())
+        self.assertFalse(self.lab.repo.rows("SELECT * FROM jobs"))
+        self.assertEqual(repo.load(self.lab.key)["active"], version)
+        self.lab.control("resume")
+        self.lab.quota = 10
+        with self.assertRaises(OverflowError):
+            self.lab.change(version, "approve")
+        self.assertEqual(self.lab.snapshot()["models"][version]["status"], "shadow")
+        maintain(self.lab.repo, restored.model_copy(update={"synthetic": False}))
+        self.assertFalse(self.lab.snapshot()["models"])
+        self.assertFalse(self.lab.snapshot()["reviews"])
+
     def test_weekly(self) -> None:
         """Compare reverse-order incremental corrections with a complete replay."""
         repo = self.lab.repo

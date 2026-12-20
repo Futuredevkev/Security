@@ -105,8 +105,13 @@ class WeeklyReference:
 
     def compare(self, stamp: int, observed: float | None) -> Record:
         """Compare against prior complete weeks without feedback from this result."""
-        key, day = self._window(stamp)
+        key, _ = self._window(stamp)
         state = self.repo.load(key, dict(rows={}, watermark=0))
+        return self.evaluate(stamp, observed, state)
+
+    def evaluate(self, stamp: int, observed: float | None, state: Record) -> Record:
+        """Score a bounded reviewed snapshot with the same local calendar."""
+        _, day = self._window(stamp)
         now = self.repo.clock()
         history = [
             r["value"]

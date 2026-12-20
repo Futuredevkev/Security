@@ -341,3 +341,123 @@ No additional write. In test_forecast.test_hour, 24 crossings at
 12 per hour and 30 minutes available yielded two posts and a 90 minute
 shortfall. The estimate disappeared after a data gap. All four tests
 passed. Remove staffing to withdraw the future scenario.
+
+## A through D and A03 through A10 security integration
+
+This section supersedes the standalone lab restrictions above for the
+new guarded dry-run route only. The ordinary assistant remains read-only.
+A named administrator opens Chat, Local security, Review and model lab.
+The session digest is checked against current grants on every operation
+and before saving. An extra administrator POST owns mutations outside
+the question interpreter. No new provider, WebSocket, database, worker
+or external service. One operation slot per process, no pending queue.
+
+### Installer
+
+Use an isolated dry-run installation. Set FRIGATE_REVIEW_POLICY to a
+protected absolute local JSON file (8192 bytes maximum). Example for
+a disposable camera with existing named editor zones follows.
+
+```json
+{
+  "generation": "lab1",
+  "views": {"front": "gate1"},
+  "days": 60,
+  "kib": 512,
+  "synthetic": true,
+  "samples": {"front": "area"},
+  "plans": {
+    "front": {
+      "area": "area",
+      "private": ["hidden"],
+      "current": ["left"],
+      "proposed": "right",
+      "verified": true,
+      "redundancy": 1,
+      "cost_minor": 100
+    }
+  }
+}
+```
+
+Omit samples and plans for generated examples alone. Never enable samples
+without authorization for the full named zone and privacy exclusions.
+Use verified polygons on one camera plane with range, mounting and
+obstructions already applied. Withdraw unverified footprints. No PTZ
+readback or control. Position and light are installer attestations.
+The current frame processor provides the existing decoded image.
+Mask edges and private polygons are excluded. A 128 by 128 reference
+stays in process memory, valid for one hour with five-second spacing.
+Inspect within two minutes of a gated job. Stale samples block training.
+After a change of light, position or scene verify and recalibrate.
+Change the view identifier on a layout change. A displaced or obscured
+image freezes training even if a later sample appears stable.
+
+A reviewed weekly series can be supplied under hours.front with zone,
+source (activity, opening, alarm, traffic or telemetry), revision,
+stamp (start of the last completed local hour in epoch seconds),
+minimum, verified and values, newest first, up to 13 weeks at the
+same local hour. Use null for gaps, unreviewed or exceptional slots.
+Only comparable observations within days are used. Holidays and DST
+ambiguities are excluded. A temporary exception needs an audit reason
+and expires after one hour. The installer owns updates and removal
+of the source file. Automatic extraction of reviewed aggregates is
+still absent.
+
+### Operator and owner
+
+Load the selected camera. Choose a dry-run incident or a missing
+window. Record the decision, label and a short nonpersonal reason.
+Metadata stays separate from synthetic features. Correct or revoke
+a sequence to invalidate dependent artifacts. Inspect the last changes
+in the view and use the existing security audit for the detailed log.
+Do not put private information in reasons. The append-only audit
+survives purge. The health supervisor from stage 04 must attest all
+six signals through the protected FRIGATE_SECURITY_CHAT_LOCKS lease.
+Never fabricate a lease on an operational system.
+
+For the disposable exercise, load 18 synthetic examples, train and
+compare, approve and then activate in the lab. A second load adds
+12 independent later sequences with shifted illumination. Evaluate
+and inspect the confusion scores before replacement. Restore the
+previous version explicitly or retire the active lab model. Pause
+blocks training. The lab cannot change alarm rules or dispatch.
+The browser can cancel a request. Refresh before retrying a mutation
+because a committed transaction survives client disconnect.
+
+### Recovery and removal
+
+Use SQLite online backup under the incident repository lock. Keep
+the protected policy separate. Before opening a restored copy, assign
+a new generation and verify administrators, permissions, views, health
+and provenance. The first maintenance transaction demotes approvals,
+clears pointers and pauses. A copied generation cannot detect cloning.
+Use a fresh isolated repository for any rehearsal. With the policy
+installed, housekeeping checks every five minutes and on mutations.
+Up to 16 views, 256 reviews and eight versions per view, 64 through
+1024 KiB of serialized state per view, 1 through 90 days. These bounds
+exclude the existing audit, WAL and backups. Purge each view first,
+remove its source data, unset the variable and restart. A missing or
+invalid policy denies access and cannot safely infer deletion intent.
+
+### Verification
+
+The isolated Linux run passed 61 cases in security_chat, sensor_console,
+security_alerts, learning and adaptive_coverage. The 40-question bank
+measured 4.97/9.34/89.66 ms p50/95/99. After adding weekly exceptions
+and backup quarantine, nine targeted cases passed in test_learning,
+test_adaptive_coverage and SecurityChat.test_review_operations and
+test_review_geometry. SQLite backup retained the original active scope,
+paused the copy and blocked over-quota approval. Generation replay was
+idempotent. The masked plan gained 50 percentage points. The weekly
+fixture reported a spike, exception and return of the spike after expiry.
+The API generator and its check passed with an administrator-only POST.
+No private footage, physical camera or live alarm was used.
+
+Security health adds reconnections, skipped and dropped frames plus
+a five-sample median slope to 80 percent of configured FPS. The test
+ramp yielded two minutes. Recurring incidents checks current corrections
+and reports counts per recorded hour only for seven fully recorded
+matching hours, at most four groups. The fixture yielded 0.286 for
+the current week and unknown for the incomplete comparison. A recording
+denominator does not certify sensor exposure or useful detection.

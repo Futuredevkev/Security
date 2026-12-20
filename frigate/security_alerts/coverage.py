@@ -88,6 +88,7 @@ def placement(
     existing: list[np.ndarray],
     proposal: np.ndarray,
     required: int = 1,
+    allowed_mask: np.ndarray | None = None,
 ) -> tuple[int, int, int]:
     """Count eligible, currently covered and proposed pixels in one verified plane.
 
@@ -116,6 +117,10 @@ def placement(
         return cv2.fillPoly(np.zeros(shape, np.uint8), [poly.astype(np.int32)], 1)
 
     allowed = mask(zone)
+    if allowed_mask is not None:
+        if allowed_mask.shape != shape:
+            raise ValueError("Invalid mask dimensions")
+        allowed[allowed_mask == 0] = 0
     for private in excluded:
         allowed[mask(private) > 0] = 0
     if not allowed.any():

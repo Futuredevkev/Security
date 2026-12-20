@@ -59,6 +59,8 @@ class Read(StrEnum):
     PATTERNS = "patterns"
     STORAGE = "storage"
     COVERAGE = "coverageMatrix"
+    IMAGE = "imageHealth"
+    PLAN = "placement"
     CLARIFY = "clarify"
 
 
@@ -83,6 +85,10 @@ def interpret(question: str, cameras: Row) -> tuple[Read, list[str], str]:
         q,
     ):
         return unclear
+    if q in ("salud de imagen", "image health"):
+        return Read.IMAGE, all_names, ""
+    if q in ("ubicacion propuesta", "proposed placement"):
+        return Read.PLAN, all_names, ""
     if q in ("cobertura por zona", "zone coverage"):
         return Read.COVERAGE, all_names, ""
     if q in ("incidentes recurrentes", "recurring incidents"):
@@ -415,6 +421,31 @@ def _storage(history: list[Row], result: Row, now: float) -> None:
     )
 
 
+def _recorded_rate(
+    camera: str, hour: int, end: datetime, count: int, check: Callable[[], None]
+) -> float | None:
+    # Only normalize complete comparable local hours, never substitute uptime.
+    if hour == end.hour and (end.minute or end.second or end.microsecond):
+        return None
+    for offset in range(7):
+        check()
+        start = (end - timedelta(days=offset + int(hour >= end.hour))).replace(
+            hour=hour, minute=0, second=0, microsecond=0
+        )
+        stop = start + timedelta(hours=1)
+        if (
+            stop.timestamp() - start.timestamp() != 3600
+            or start.replace(fold=1).timestamp() != start.timestamp()
+        ):
+            return None
+        if (
+            _coverage(camera, start.timestamp(), stop.timestamp())["missingSeconds"]
+            != 0
+        ):
+            return None
+    return round(count / 7, 3)
+
+
 def _alerts(
     request: Request, result: Row, now: datetime, check: Callable[[], None]
 ) -> None:
@@ -443,8 +474,25 @@ def _alerts(
             result.update(limited=True, status="unknown")
             return
         counts: dict[tuple[str, str, str, int, bool], list[int]] = {}
+        from frigate.security_alerts.review_policy import policy
+
+        settings = policy() if svc.config.dry_run else None
+        excluded: set[str] = set()
+        if settings:
+            for scope in settings.keys():
+                for sequence, decision in (
+                    repo.load(scope, {}).get("reviews", {}).items()
+                ):
+                    if (
+                        decision["origin"] == "incident"
+                        and decision["decision"] != "correct"
+                        and 0 <= svc.clock() - decision["stamp"] < settings.days * 86400
+                    ):
+                        excluded.add(sequence)
         for case in cases:
             check()
+            if case["id"] in excluded:
+                continue
             data = json.loads(case["data"])
             if data["camera"] not in result["cameras"] or data["category"] == "test":
                 continue
@@ -476,6 +524,12 @@ def _alerts(
                     end=now.timestamp(),
                     previousCases=before,
                     currentCases=after,
+                    previousRate=_recorded_rate(camera, hour, split, before, check)
+                    if len(result["rows"]) < 4
+                    else None,
+                    currentRate=_recorded_rate(camera, hour, now, after, check)
+                    if len(result["rows"]) < 4
+                    else None,
                 )
             )
         if not result["rows"]:
@@ -561,6 +615,105 @@ def _alerts(
         result["rows"].extend(history[:12])
 
 
+def _camera_trend(history: list[Row], name: str, now: float) -> Row:
+    points: list[tuple[float, float]] = []
+    target = None
+    for sample in history[-30:]:
+        service = sample.get("service") if isinstance(sample, dict) else None
+        sources = sample.get("cameras") if isinstance(sample, dict) else None
+        camera = sources.get(name) if isinstance(sources, dict) else None
+        if not isinstance(service, dict) or not isinstance(camera, dict):
+            points.clear()
+            continue
+        stamp = service.get("last_updated")
+        fps = camera.get("camera_fps")
+        expected = camera.get("expected_fps")
+        if not (_metric(stamp) and _metric(fps) and _metric(expected) and expected > 0):
+            points.clear()
+            continue
+        if target != expected or points and not 0 < stamp - points[-1][0] <= 120:
+            points.clear()
+        target = expected
+        points.append((stamp, fps))
+    if not points or not 0 <= now - points[-1][0] <= 120 or target is None:
+        return {}
+    slope = (
+        median((b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(points, points[1:]))
+        if len(points) >= 5
+        else 0
+    )
+    margin = points[-1][1] - target * 0.8
+    return dict(
+        expectedFps=target,
+        trendSamples=len(points),
+        lowFpsMinutes=0
+        if margin <= 0
+        else round(-margin / slope / 60, 1)
+        if slope < 0
+        else None,
+    )
+
+
+def _review_summary(
+    request: Request, result: Row, check: Callable[[], None]
+) -> dict[tuple[str, str], Row]:
+    from frigate.api.learning import _projection
+    from frigate.security_alerts.review_policy import policy
+
+    settings = policy()
+    images: dict[tuple[str, str], Row] = {}
+    if not settings or not any(
+        isinstance(c, security_alerts.SecurityService)
+        for c in getattr(request.app.dispatcher, "comms", [])
+    ):
+        return images
+    svc = security_alerts.service(request, security_alerts.operator(request))
+    if not svc.config.dry_run:
+        return images
+    for name in sorted(set(settings.views) & set(svc.cameras) & set(result["cameras"])):
+        check()
+        if result["kind"] == Read.PLAN:
+            if name in settings.plans:
+                try:
+                    row = _projection(
+                        request.app.frigate_config.cameras[name], settings, name
+                    )
+                except (ValueError, KeyError):
+                    result["limited"] = True
+                    continue
+                result["rows"].append(dict(camera=name, **row))
+            continue
+        if name not in settings.samples:
+            continue
+        key = f"learning/1/{name}/{settings.views[name]}"
+        ref = svc.review_references.get(key)
+        now = svc.clock()
+        if (
+            not ref
+            or ref["policy"] != settings
+            or ref["expires"] <= now
+            or not 0 <= now - ref["at"] < 120
+        ):
+            continue
+        image = svc.repo.load(key, {}).get("image")
+        if image and image["at"] == ref["at"]:
+            zone = settings.samples[name]
+            images[name, zone] = image
+            if result["kind"] == Read.IMAGE:
+                result["rows"].append(
+                    dict(
+                        camera=name,
+                        zone=zone,
+                        updated=image["at"],
+                        imageState=image["status"],
+                        frozen=image["frozen"],
+                    )
+                )
+    if settings != policy():
+        raise HTTPException(403)
+    return images
+
+
 def _read(
     request: Request,
     body: Question,
@@ -570,6 +723,10 @@ def _read(
 ) -> Row:
     check()
     kind = result["kind"]
+    if kind in (Read.IMAGE, Read.PLAN):
+        _review_summary(request, result, check)
+        if not result["rows"]:
+            result["status"] = "unknown"
     if kind == Read.STORAGE:
         _storage(request.app.stats_emitter.get_stats_history(), result, now.timestamp())
     if kind in (Read.ALARMS, Read.QUALITY, Read.PATTERNS):
@@ -577,6 +734,12 @@ def _read(
     if kind in (Read.ALARMS, Read.SENSORS):
         _sensors(request, result, check)
     if kind in (Read.EVENTS, Read.HEALTH, Read.COVERAGE):
+        images = (
+            _review_summary(request, result, check) if kind == Read.COVERAGE else {}
+        )
+        history = (
+            request.app.stats_emitter.get_stats_history() if kind == Read.HEALTH else []
+        )
         stats = request.app.stats_emitter.get_latest_stats() or {}
         updated = stats.get("service", {}).get("last_updated", 0)
         result["limited"] |= len(result["cameras"]) > 12
@@ -586,7 +749,7 @@ def _read(
             camera = request.app.frigate_config.cameras[name]
             metrics = (
                 stats.get("cameras", {}).get(name, {})
-                if 0 <= now.timestamp() - updated <= 120
+                if _metric(updated) and 0 <= now.timestamp() - updated <= 120
                 else {}
             )
             if kind == Read.COVERAGE:
@@ -601,7 +764,7 @@ def _read(
                             zone=zone,
                             recording=camera.record.enabled,
                             signalNow=metrics["camera_fps"] > 0
-                            if metrics.get("camera_fps") is not None
+                            if _metric(metrics.get("camera_fps"))
                             else None,
                             coveredPct=round(
                                 100 * (1 - missing / (result["end"] - result["start"])),
@@ -609,6 +772,8 @@ def _read(
                             )
                             if missing is not None and result["end"] > result["start"]
                             else None,
+                            imageState=images.get((name, zone), {}).get("status"),
+                            detectionEnabled=metrics.get("detection_enabled"),
                             verifiedVision=None,
                             verifiedDetection=None,
                             updated=updated or None,
@@ -625,6 +790,14 @@ def _read(
                     fps=metrics.get("camera_fps"),
                     quality=metrics.get("connection_quality"),
                     stalls=metrics.get("stalls_last_hour"),
+                    reconnects=metrics.get("reconnects_last_hour"),
+                    droppedPct=metrics.get("dropped_pct"),
+                    skippedPct=metrics.get("skipped_pct"),
+                    **(
+                        _camera_trend(history, name, now.timestamp())
+                        if isinstance(history, list)
+                        else {}
+                    ),
                     updated=updated or None,
                     zones=", ".join(camera.zones)[:256],
                 )
@@ -652,8 +825,25 @@ async def answer(request: Request, body: Question) -> Row:
     if len(body.question.encode()) > 768:
         raise HTTPException(422)
     if not body.question:
+        from frigate.security_alerts.review_policy import policy
+
+        settings = policy()
+        views = []
+        if settings:
+            for comm in request.app.dispatcher.comms:
+                if (
+                    isinstance(comm, security_alerts.SecurityService)
+                    and comm.config.dry_run
+                ):
+                    views = sorted(
+                        set(settings.views)
+                        & set(comm.cameras)
+                        & set(request.app.frigate_config.cameras)
+                    )
         return dict(
-            revision=revision, sensors=bool(sensor_console.visible_sites(request))
+            revision=revision,
+            sensors=bool(sensor_console.visible_sites(request)),
+            learning=views,
         )
     config = request.app.frigate_config
     try:

@@ -1,0 +1,110 @@
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { resolve } from "node:path";
+import { once } from "node:events";
+import { test, expect } from "../fixtures/frigate-test";
+
+test("review lifecycle with isolated ASGI @medium @mobile", async ({
+  frigateApp,
+}) => {
+  const image = process.env.FRIGATE_REVIEW_TEST_IMAGE;
+  test.skip(!image, "Requires an explicitly selected offline NVR test image");
+  test.setTimeout(150000);
+  const bridge = spawn(
+    "docker",
+    [
+      "run",
+      "--rm",
+      "--pull=never",
+      "-i",
+      "--network",
+      "none",
+      "-v",
+      resolve("..") + ":/src:ro",
+      "-w",
+      "/tmp",
+      "-e",
+      "PYTHONPATH=/tmp:/src",
+      "-e",
+      "PYTHONDONTWRITEBYTECODE=1",
+      "--entrypoint",
+      "sh",
+      image!,
+      "-c",
+      "mkdir frigate && cp /src/frigate/*.py frigate/ && for x in /src/frigate/*/; do ln -s $x frigate/; done && ln -s /src/sensors . && cp /opt/frigate/frigate/version.py frigate/ && python3 -u -m frigate.test.review_bridge",
+    ],
+    { stdio: ["pipe", "pipe", "inherit"] },
+  );
+  const lines = createInterface({ input: bridge.stdout })[
+    Symbol.asyncIterator
+  ]();
+  const closed = once(bridge, "close");
+  const { page } = frigateApp;
+  try {
+    expect((await lines.next()).value).toBe("ready");
+    let tail = Promise.resolve();
+    await page.route(
+      /\/api\/(chat\/security|security-alerts\/learning)$/,
+      async (route) => {
+        tail = tail.then(async () => {
+          bridge.stdin.write(
+            JSON.stringify({
+              path: new URL(route.request().url()).pathname.slice(4),
+              body: route.request().postDataJSON(),
+            }) + "\n",
+          );
+          await route.fulfill(JSON.parse((await lines.next()).value));
+        });
+        await tail;
+      },
+    );
+    page.on("dialog", (dialog) => dialog.accept());
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.emulateMedia({
+        colorScheme: width === 1440 ? "light" : "dark",
+        forcedColors: width === 768 ? "active" : "none",
+      });
+      await page.addInitScript(
+        (lang) => localStorage.setItem("frigate-ui-language", lang),
+        width === 1440 ? "en" : "es",
+      );
+      await frigateApp.goto("/chat");
+      const button = (name: RegExp) => page.getByRole("button", { name });
+      await button(/Local security|Seguridad local/i).click();
+      await page
+        .getByText(/Review and model lab|Revisión y laboratorio/)
+        .click();
+      await button(/Load or refresh|Cargar o actualizar/).click();
+      if (width === 1440) {
+        await button(/Load synthetic examples/).click();
+        await button(/Train and compare/).click();
+        await button(/^Approve$/).click();
+        await button(/Activate in lab/).click();
+      }
+      await expect(
+        page.getByRole("heading", { name: /^(Active|Activo) ·/ }),
+      ).toBeVisible();
+      const pause = button(/^(Pause|Pausar)$/);
+      await pause.focus();
+      await page.keyboard.press("Enter");
+      await button(/^(Resume|Reanudar)$/).click();
+      await expect(pause).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBeTruthy();
+      if (width === 390) {
+        await button(/Retirar modelo activo/).click();
+        await expect(
+          page.getByRole("heading", { name: /Retirado ·/ }),
+        ).toBeVisible();
+      }
+    }
+  } finally {
+    await page.unrouteAll({ behavior: "wait" });
+    bridge.stdin.end();
+    await closed;
+  }
+});

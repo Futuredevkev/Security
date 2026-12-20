@@ -1,0 +1,516 @@
+"""Explicit administrator review operations outside the assistant tool catalog."""
+
+import hashlib
+import json
+import os
+import sqlite3
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from threading import BoundedSemaphore
+from typing import Literal
+
+import cv2
+import numpy as np
+from fastapi import HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from frigate.security_alerts.config import Name
+from frigate.security_alerts.coverage import ImageCheck, View, placement
+from frigate.security_alerts.habits import WeeklyReference
+from frigate.security_alerts.learning import StateLab, features
+from frigate.security_alerts.review_policy import ReviewPolicy, maintain, policy
+from frigate.security_alerts.service import SecurityService
+from frigate.security_alerts.store import Record
+from local_ai import Health
+
+_OPERATIONS = BoundedSemaphore(1)
+
+
+class ReviewCommand(BaseModel):
+    """Bind each operation to a view revision."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    camera: Name
+    session: str = Field(pattern="^[a-f0-9]{64}$")
+    revision: int = Field(ge=0, le=2**53)
+    action: Literal[
+        "read",
+        "review",
+        "pause",
+        "resume",
+        "purge",
+        "train",
+        "approve",
+        "activate",
+        "rollback",
+        "retire",
+        "monitor",
+        "examples",
+        "calibrate",
+        "inspect",
+        "project",
+        "exception",
+    ]
+    version: str = Field(default="", pattern="^[a-f0-9]{64}$")
+    sequence: str = Field(default="", pattern="^[a-zA-Z0-9_-]{1,64}$")
+    stamp: int = Field(default=0, ge=0, le=2**40)
+    decision: Literal[
+        "correct",
+        "false_positive",
+        "omission",
+        "wrong_label",
+        "uncertain",
+        "sensor_failure",
+        "insufficient",
+        "revoked",
+    ] = "uncertain"
+    label: Literal["open", "closed", "unknown"] = "unknown"
+    reason: str = Field(default="", max_length=120, pattern=r"^[^\x00-\x1f]*$")
+    confirmed: bool = False
+    light: Literal["day", "night", "infrared"] = "day"
+    position: Name = "fixed"
+
+
+def _health(svc: SecurityService) -> Health:
+    directory = Path(os.getenv("FRIGATE_SECURITY_CHAT_LOCKS", ""))
+    try:
+        ok = (
+            directory.is_absolute()
+            and 0 <= time.time() - (directory / "healthy").stat().st_mtime < 2
+        )
+    except OSError:
+        ok = False
+    return Health(ok and not svc.watch.failed, ok, ok, ok and svc.inbox.empty(), ok, ok)
+
+
+def _examples(lab: StateLab) -> None:
+    # Fixed synthetic sequences are never drawn from the alarm or chat history.
+    lab._check()
+    with lab.repo.transaction():
+        state = lab.snapshot()
+        followup = bool(state["active"])
+        offset = 18 if followup else 0
+        if followup:
+            if set(state["reviews"]) != {f"fixture_{i}" for i in range(18)}:
+                raise ValueError("Unexpected prior dataset")
+            start = state["reviews"]["fixture_0"]["stamp"]
+        else:
+            if state["reviews"] or state["models"]:
+                raise ValueError("Use an empty view")
+            start = int(lab.repo.clock()) - 9600
+        count = 12 if followup else 18
+        for index in range(offset, offset + count):
+            category = index % 3
+            value = (30, 190, 115)[category] + index % 2 + (20 if followup else 0)
+            state["reviews"][f"fixture_{index}"] = dict(
+                stamp=start + index * 300,
+                decision="correct",
+                label=("closed", "open", "unknown")[category],
+                x=features(np.full((48, 48, 3), value, dtype=np.uint8)),
+                author=lab.actor,
+                origin="synthetic",
+                rule="marker-v1",
+                model="",
+                reviewed=lab.repo.clock(),
+            )
+        lab._save(state, "state_examples", count=count)
+
+
+def _review(lab: StateLab, body: ReviewCommand, days: int) -> None:
+    state = lab.snapshot()
+    sequence = body.sequence
+    prior = state["reviews"].get(sequence)
+    if prior:
+        stamp = prior["stamp"]
+        origin = prior["origin"]
+        rule = prior["rule"]
+    elif not sequence and body.decision == "omission":
+        stamp = body.stamp
+        sequence = f"window_{stamp // 60}"
+        origin = "window"
+        rule = "manual"
+        if sequence in state["reviews"]:
+            raise ValueError("Review the existing window")
+    else:
+        case = lab.repo.get(sequence)
+        if case["camera"] != body.camera or not case["dry_run"]:
+            raise PermissionError
+        stamp = int(case["created"])
+        origin = "incident"
+        rule = case["category"]
+    if not 0 <= lab.repo.clock() - stamp < days * 86400:
+        raise ValueError("Outside review window")
+    lab.review(
+        sequence,
+        stamp,
+        body.decision,
+        body.label,
+        body.reason,
+        origin=origin,
+        rule=rule,
+        model=state["active"] or "",
+        retained=prior.get("x") if prior else None,
+    )
+
+
+def _projection(camera: object, settings: ReviewPolicy, name: str) -> Record:
+    plan = settings.plans[name]
+    if (
+        not plan.verified
+        or len(set(plan.current)) != len(plan.current)
+        or plan.proposed in plan.current
+    ):
+        raise ValueError("Verify footprints")
+    zones = getattr(camera, "zones")
+
+    def polygon(key: str) -> np.ndarray:
+        zone = zones[key]
+        if not zone.enabled:
+            raise ValueError("Disabled zone")
+        return zone.contour
+
+    mask = getattr(camera, "motion").rasterized_mask
+    if mask is None or mask.size > 16000000:
+        raise ValueError("Invalid mask")
+    total, before, after = placement(
+        mask.shape,
+        polygon(plan.area),
+        [polygon(k) for k in plan.private],
+        [polygon(k) for k in plan.current],
+        polygon(plan.proposed),
+        plan.redundancy,
+        mask,
+    )
+    return dict(
+        area=plan.area,
+        proposed=plan.proposed,
+        eligible=total,
+        before=before,
+        after=after,
+        gain=round(100 * (after - before) / total, 2),
+        required=plan.redundancy,
+        cost=plan.cost_minor,
+    )
+
+
+def _inspect(
+    request: Request,
+    svc: SecurityService,
+    lab: StateLab,
+    body: ReviewCommand,
+    settings: ReviewPolicy,
+) -> None:
+    camera = request.app.frigate_config.cameras[body.camera]
+    zone = camera.zones[settings.samples[body.camera]]
+    if not zone.enabled:
+        raise ValueError("Disabled zone")
+    mask = camera.motion.rasterized_mask
+    if mask is None or mask.size > 16000000 or len(zone.contour) < 3:
+        raise ValueError("Invalid sample mask")
+    allowed = cv2.fillPoly(np.zeros_like(mask), [zone.contour], 255)
+    allowed[mask == 0] = 0
+    if body.camera in settings.plans:
+        for hidden in settings.plans[body.camera].private:
+            cv2.fillPoly(allowed, [camera.zones[hidden].contour], 0)
+    x, y, w, h = cv2.boundingRect(allowed)
+    if min(w, h) < 32:
+        raise ValueError("Invalid sample area")
+    signature = hashlib.sha256(
+        allowed.tobytes() + settings.generation.encode()
+    ).hexdigest()
+    view = View(body.camera, body.position, body.light, int(signature[:12], 16))
+    key = lab.key
+    now = svc.clock()
+    ref = svc.review_references.get(key)
+    if ref and now - ref["at"] < 5:
+        raise BlockingIOError
+    processor = request.app.detected_frames_processor
+    stamp = processor.get_current_frame_time(body.camera)
+    frame = None
+    if stamp and 0 <= now - stamp <= 10:
+        image = processor.get_current_frame(body.camera, {})
+        if image is not None and image.shape[:2] == mask.shape:
+            frame = cv2.cvtColor(image[y : y + h, x : x + w], cv2.COLOR_BGR2GRAY)
+            frame[allowed[y : y + h, x : x + w] == 0] = 0
+    if body.action == "calibrate":
+        if frame is None or not body.confirmed:
+            raise ValueError("Need a current reference")
+        guard = ImageCheck(view, frame)
+        if guard.inspect(view, frame, stamp) != "stable":
+            raise ValueError("Insufficient texture")
+        ref = dict(guard=guard, expires=now + 3600)
+        status = "stable"
+    elif not ref or ref["expires"] <= now or ref.get("policy") != settings:
+        raise ValueError("Calibrate first")
+    else:
+        guard = ref["guard"]
+        status = guard.inspect(view, frame, stamp or 0)
+    with svc.repo.transaction():
+        state = lab.snapshot()
+        state["image"] = dict(
+            status=status,
+            at=now,
+            frozen=guard.frozen,
+            light=body.light,
+            position=body.position,
+        )
+        lab._save(state, "state_" + body.action, status=status)
+        ref["at"] = now
+        ref["policy"] = settings
+        svc.review_references[key] = ref
+
+
+def _habit(
+    request: Request, lab: StateLab, body: ReviewCommand, settings: ReviewPolicy
+) -> Record | None:
+    series = settings.hours.get(body.camera)
+    if not series or not series.verified:
+        return None
+    zone = request.app.frigate_config.cameras[body.camera].zones.get(series.zone)
+    if not zone or not zone.enabled:
+        return None
+    ref = WeeklyReference(
+        lab.repo,
+        body.camera,
+        series.zone,
+        series.source,
+        series.revision,
+        series.minimum,
+    )
+    local = datetime.fromtimestamp(series.stamp, ref.tz)
+    now = lab.repo.clock()
+    if local.minute or local.second or not 3600 <= now - series.stamp <= 86400:
+        return None
+    rows = {}
+    for i, value in enumerate(series.values):
+        start = local - timedelta(weeks=i)
+        stamp = int(start.timestamp())
+        if (
+            now - stamp > settings.days * 86400
+            or (start + timedelta(hours=1)).timestamp() - stamp != 3600
+            or start.replace(fold=1).timestamp() != start.replace(fold=0).timestamp()
+        ):
+            if not i:
+                return None
+            continue
+        if value is not None and not 0 <= value <= 10**9:
+            raise ValueError("Invalid aggregate")
+        rows[start.date().isoformat()] = dict(value=value, stamp=stamp)
+    tag = hashlib.sha256(series.model_dump_json().encode()).hexdigest()
+    state = lab.snapshot()
+    until = (
+        state.get("exception", {}).get("until", 0)
+        if state.get("exception", {}).get("tag") == tag
+        else 0
+    )
+    result = ref.evaluate(
+        series.stamp,
+        series.values[0],
+        dict(rows=rows, watermark=series.stamp, until=until),
+    )
+    if body.action == "exception":
+        if (
+            result["status"] != "anomaly"
+            or not body.reason.strip()
+            or not body.confirmed
+        ):
+            raise ValueError("Require an anomaly and reason")
+        until = int(now) + 3600
+        with lab.repo.transaction():
+            if lab.snapshot()["revision"] != state["revision"]:
+                raise BlockingIOError
+            state["exception"] = dict(tag=tag, until=until)
+            lab._save(
+                state, "habit_exception", reason=body.reason, until=until, tag=tag
+            )
+        result["status"] = "exception"
+    result.update(
+        until=until or None,
+        source=series.source,
+        zone=series.zone,
+        revision=series.revision,
+    )
+    return result
+
+
+def operate(
+    request: Request, svc: SecurityService, actor: str, body: ReviewCommand
+) -> Record:
+    """Verify every access and return only bounded, frame-free summaries."""
+    if not _OPERATIONS.acquire(blocking=False):
+        raise HTTPException(429)
+    try:
+        return _operate(request, svc, actor, body)
+    finally:
+        _OPERATIONS.release()
+
+
+def _operate(
+    request: Request, svc: SecurityService, actor: str, body: ReviewCommand
+) -> Record:
+    from frigate.api.security_chat import session_revision
+
+    settings = policy()
+    if not settings or not svc.config.dry_run or body.camera not in settings.views:
+        raise HTTPException(403)
+
+    def check() -> None:
+        if (
+            session_revision(request) != body.session
+            or body.camera not in request.app.frigate_config.cameras
+            or body.camera not in svc.cameras
+            or settings != policy()
+            or not svc.config.dry_run
+        ):
+            raise HTTPException(403)
+
+    check()
+
+    def health() -> Health:
+        if body.camera in settings.samples:
+            ref = svc.review_references.get(lab.key)
+            if (
+                not ref
+                or ref["expires"] <= svc.clock()
+                or ref["policy"] != settings
+                or not 0 <= svc.clock() - ref["at"] < 120
+                or ref["guard"].frozen
+            ):
+                return Health(False, False, False, False, False)
+        return _health(svc)
+
+    lab = StateLab(
+        svc.repo,
+        body.camera,
+        settings.views[body.camera],
+        actor,
+        health,
+        check,
+        body.revision,
+        settings.kib * 1024,
+    )
+    action = body.action
+    projection = None
+    try:
+        if (
+            action != "read"
+            or svc.clock() >= svc.next_review_cleanup
+            or svc.repo.load("review_policy") != settings.digest()
+        ):
+            maintain(svc.repo, settings)
+            svc.next_review_cleanup = svc.clock() + 300
+        state = lab.snapshot()
+        if action != "read" and body.revision != state["revision"]:
+            raise BlockingIOError
+        if (
+            action in ("approve", "activate", "purge", "rollback", "examples", "retire")
+            and not body.confirmed
+        ):
+            raise PermissionError
+        if action == "exception":
+            if not _habit(request, lab, body, settings):
+                raise ValueError("Missing observations")
+        elif action == "project":
+            projection = _projection(
+                request.app.frigate_config.cameras[body.camera], settings, body.camera
+            )
+        elif action in ("inspect", "calibrate"):
+            if body.camera not in settings.samples:
+                raise PermissionError
+            _inspect(request, svc, lab, body, settings)
+        elif action in ("pause", "resume", "purge", "retire"):
+            lab.control(action)
+            if action == "purge":
+                svc.review_references.pop(lab.key, None)
+        elif action == "review":
+            _review(lab, body, settings.days)
+        elif action == "examples":
+            if not settings.synthetic:
+                raise PermissionError
+            _examples(lab)
+        elif action == "train":
+            stamps = sorted(
+                {r["stamp"] for r in state["reviews"].values() if r["x"] is not None}
+            )
+            if len(stamps) < 18:
+                raise ValueError("Insufficient examples")
+            lab.train(
+                *[
+                    (stamps[i - 1] + stamps[i]) // 2
+                    for i in (len(stamps) // 3, 2 * len(stamps) // 3)
+                ]
+            )
+        elif action == "monitor":
+            lab.monitor()
+        elif action in ("approve", "activate", "rollback"):
+            if action == "activate":
+                lab._check()
+            lab.change(body.version, action)
+        state = lab.snapshot()
+        cases = svc.repo.rows(
+            """SELECT id,created,state FROM incidents
+            WHERE created>=? AND created<=? AND json_extract(data,'$.camera')=? AND json_extract(data,'$.dry_run')=1
+            ORDER BY created DESC LIMIT 25""",
+            svc.clock() - settings.days * 86400,
+            svc.clock(),
+            body.camera,
+        )
+        history = svc.repo.rows(
+            """SELECT ts,action,json_extract(detail,'$.revision') AS revision
+               FROM (SELECT ts,action,detail FROM journal
+                     WHERE incident='' ORDER BY seq DESC LIMIT 200)
+               WHERE json_extract(detail,'$.view')=? LIMIT 12""",
+            lab.key,
+        )
+        check()
+        return dict(
+            history=history,
+            camera=body.camera,
+            view=settings.views[body.camera],
+            revision=state["revision"],
+            paused=state.get("paused", False),
+            ready=health().ready(),
+            synthetic=settings.synthetic,
+            samples=body.camera in settings.samples,
+            plans=body.camera in settings.plans,
+            habit=_habit(
+                request, lab, body.model_copy(update={"action": "read"}), settings
+            ),
+            image=state.get("image"),
+            projection=projection,
+            bytes=len(json.dumps(state)),
+            limit=settings.kib * 1024,
+            days=settings.days,
+            active=state["active"],
+            previous=state["previous"],
+            cases=cases,
+            reviews=[
+                dict(
+                    sequence=k,
+                    **{f: v for f, v in r.items() if f not in ("x", "author")},
+                )
+                for k, r in state["reviews"].items()
+            ],
+            models=[
+                dict(
+                    version=k,
+                    **{
+                        f: v
+                        for f, v in m.items()
+                        if f not in ("artifact", "manifest", "checksum")
+                    },
+                )
+                for k, m in state["models"].items()
+            ],
+        )
+    except PermissionError:
+        raise HTTPException(403) from None
+    except (BlockingIOError, ValueError, KeyError, cv2.error):
+        raise HTTPException(409) from None
+    except InterruptedError:
+        raise HTTPException(423) from None
+    except OverflowError:
+        raise HTTPException(507) from None
+    except sqlite3.Error:
+        raise HTTPException(503) from None

@@ -1,0 +1,135 @@
+"""Operator-controlled laboratory scope, retention and recovery policy."""
+
+import hashlib
+import os
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, ValidationError
+
+from .config import Name, Settings
+from .store import IncidentRepository
+
+
+class Projection(Settings):
+    """Installer-verified footprints on one camera plane."""
+
+    area: Name
+    private: list[Name] = Field(max_length=16)
+    current: list[Name] = Field(max_length=16)
+    proposed: Name
+    redundancy: int = Field(default=1, ge=1, le=8, strict=True)
+    cost_minor: int | None = Field(default=None, ge=0, le=10**12, strict=True)
+    verified: bool = False
+
+
+class HourSeries(Settings):
+    """Installer-reviewed values for the same local hour, newest first."""
+
+    zone: Name
+    source: Literal["activity", "opening", "alarm", "traffic", "telemetry"]
+    revision: int = Field(ge=1, le=2**31)
+    stamp: int = Field(gt=0, le=2**37)
+    minimum: int = Field(default=4, ge=4, le=10)
+    values: list[int | None] = Field(min_length=1, max_length=13)
+    verified: bool = False
+
+
+class ReviewPolicy(Settings):
+    """One deployment generation, isolated camera views and bounded disk use."""
+
+    hours: dict[Name, HourSeries] = Field(default_factory=dict, max_length=16)
+    plans: dict[Name, Projection] = Field(default_factory=dict, max_length=16)
+    samples: dict[Name, Name] = Field(default_factory=dict, max_length=16)
+    generation: Name
+    views: dict[Name, Name] = Field(min_length=1, max_length=16)
+    days: int = Field(default=14, ge=1, le=90, strict=True)
+    kib: int = Field(default=512, ge=64, le=1024, strict=True)
+    synthetic: bool = Field(default=False, strict=True)
+
+    def digest(self) -> str:
+        """Identify policy changes without logging the underlying observations."""
+        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
+
+    def keys(self) -> set[str]:
+        """Return only the configured, versioned scopes."""
+        return {f"learning/1/{camera}/{view}" for camera, view in self.views.items()}
+
+
+def policy() -> ReviewPolicy | None:
+    """Load only an explicitly configured local policy, failing closed."""
+    location = os.getenv("FRIGATE_REVIEW_POLICY", "")
+    if not location or not Path(location).is_absolute():
+        return None
+    try:
+        with Path(location).open("rb") as file:
+            data = file.read(8193)
+        if len(data) <= 8192:
+            return ReviewPolicy.model_validate_json(data, strict=True)
+    except (OSError, ValidationError):
+        return None
+    return None
+
+
+def maintain(repo: IncidentRepository, config: ReviewPolicy) -> None:
+    """Expire reviews and dependent artifacts without replaying approvals."""
+    cutoff = repo.clock() - config.days * 86400
+    allowed = config.keys()
+    with repo.transaction():
+        prior = repo.load("review_generation")
+        changed = prior != config.generation
+        digest = config.digest()
+        if repo.load("review_policy") != digest:
+            repo.save("review_policy", digest)
+            repo.audit(
+                "",
+                "state_policy",
+                digest=digest,
+                days=config.days,
+                kib=config.kib,
+                generation=config.generation,
+            )
+        for row in repo.rows(
+            "SELECT key FROM settings WHERE key GLOB 'learning/1/*' LIMIT 33"
+        ):
+            key = row["key"]
+            if key not in allowed:
+                repo.db.execute("DELETE FROM settings WHERE key=?", (key,))
+                repo.audit("", "state_removed", view=key)
+                continue
+            state = repo.load(key)
+            expired = {
+                k
+                for k, r in state["reviews"].items()
+                if r["stamp"] < cutoff
+                or r["stamp"] > repo.clock()
+                or (
+                    not config.synthetic and r.get("origin", "synthetic") == "synthetic"
+                )
+            }
+            if not expired and not changed:
+                continue
+            for k in expired:
+                del state["reviews"][k]
+            for version, item in list(state["models"].items()):
+                if expired.intersection(item["manifest"]):
+                    del state["models"][version]
+                    for pointer in ("active", "previous"):
+                        if state[pointer] == version:
+                            state[pointer] = None
+                elif changed and item["status"] in ("approved", "active", "retired"):
+                    item["status"] = "shadow"
+                    item["parent"] = None
+            if changed:
+                state.update(active=None, previous=None, paused=True)
+            state["revision"] += 1
+            repo.save(key, state)
+            repo.audit(
+                "",
+                "state_maintenance",
+                view=key,
+                expired=len(expired),
+                recovered=changed,
+            )
+        if changed:
+            repo.save("review_generation", config.generation)

@@ -55,6 +55,8 @@ class SecurityService(Communicator):
         self.broker = broker
         self.clock = clock
         self.repo = IncidentRepository(path, config, clock)
+        self.next_review_cleanup = 0.0
+        self.review_references: dict[str, Record] = {}
         self.sensors: Bridge | None = None
         if os.getenv("FRIGATE_SENSOR_BRIDGE") == "1":
             try:
@@ -368,3 +370,22 @@ class SecurityService(Communicator):
             except requests.RequestException:
                 ok = False
             self.sample("wan_offline", ok)
+        if (
+            self.config.dry_run
+            and os.getenv("FRIGATE_REVIEW_POLICY")
+            and self.clock() >= self.next_review_cleanup
+        ):
+            from .review_policy import maintain, policy
+
+            self.next_review_cleanup = self.clock() + 300
+            settings = policy()
+            for key, ref in list(self.review_references.items()):
+                if (
+                    not settings
+                    or ref.get("policy") != settings
+                    or key not in settings.keys()
+                    or ref["expires"] <= self.clock()
+                ):
+                    self.review_references.pop(key, None)
+            if settings:
+                maintain(self.repo, settings)

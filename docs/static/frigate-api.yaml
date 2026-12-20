@@ -3583,6 +3583,40 @@ paths:
       security:
         - frigateUserAuth: []
       x-required-role: any
+  /security-alerts/learning:
+    post:
+      tags:
+        - Notifications
+      summary: Review Learning
+      description: |-
+        **Access:** Admin role required.
+
+        Review local dry-run examples and manage isolated candidate versions.
+      operationId: review_learning_security_alerts_learning_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewCommand'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Review Learning Security Alerts Learning Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /security-alerts/mode:
     get:
       tags:
@@ -10134,6 +10168,110 @@ components:
         - motion
         - camera
       title: ReviewActivityMotionResponse
+    ReviewCommand:
+      properties:
+        camera:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Camera
+        session:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Session
+        revision:
+          type: integer
+          maximum: 9007199254740992.0
+          minimum: 0.0
+          title: Revision
+        action:
+          type: string
+          enum:
+            - read
+            - review
+            - pause
+            - resume
+            - purge
+            - train
+            - approve
+            - activate
+            - rollback
+            - retire
+            - monitor
+            - examples
+            - calibrate
+            - inspect
+            - project
+            - exception
+          title: Action
+        version:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Version
+          default: ''
+        sequence:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Sequence
+          default: ''
+        stamp:
+          type: integer
+          maximum: 1099511627776.0
+          minimum: 0.0
+          title: Stamp
+          default: 0
+        decision:
+          type: string
+          enum:
+            - correct
+            - false_positive
+            - omission
+            - wrong_label
+            - uncertain
+            - sensor_failure
+            - insufficient
+            - revoked
+          title: Decision
+          default: uncertain
+        label:
+          type: string
+          enum:
+            - open
+            - closed
+            - unknown
+          title: Label
+          default: unknown
+        reason:
+          type: string
+          maxLength: 120
+          pattern: ^[^\x00-\x1f]*$
+          title: Reason
+          default: ''
+        confirmed:
+          type: boolean
+          title: Confirmed
+          default: false
+        light:
+          type: string
+          enum:
+            - day
+            - night
+            - infrared
+          title: Light
+          default: day
+        position:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Position
+          default: fixed
+      additionalProperties: false
+      type: object
+      required:
+        - camera
+        - session
+        - revision
+        - action
+      title: ReviewCommand
+      description: Bind each operation to a view revision.
     ReviewModifyMultipleBody:
       properties:
         ids:

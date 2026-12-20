@@ -288,6 +288,194 @@ class SecurityChat(unittest.TestCase):
             any(r.get("motion") is False for r in self.ask("Alarms")["rows"])
         )
 
+    def test_review_geometry(self):
+        """Use editor contours and the existing frame processor without file capture."""
+        import json
+
+        import numpy as np
+
+        from frigate.api import security_alerts
+
+        self.app.include_router(security_alerts.router)
+        settings = self.lab.root / "policy.json"
+        os.environ["FRIGATE_REVIEW_POLICY"] = str(settings)
+        settings.write_text(
+            json.dumps(
+                dict(
+                    generation="first",
+                    views={"front": "gate"},
+                    samples={"front": "area"},
+                    plans={
+                        "front": dict(
+                            area="area",
+                            private=["hidden"],
+                            current=["left"],
+                            proposed="right",
+                            verified=True,
+                        )
+                    },
+                )
+            )
+        )
+
+        def box(a, b):
+            return Box(
+                enabled=True,
+                contour=np.array([[a, 0], [b, 0], [b, 127], [a, 127]], np.int32),
+            )
+
+        camera = self.config.cameras["front"]
+        camera.zones = dict(
+            area=box(0, 127), hidden=box(120, 127), left=box(0, 63), right=box(64, 127)
+        )
+        mask = np.full((128, 128), 255, np.uint8)
+        mask[:, :8] = 0
+        camera.motion = Box(rasterized_mask=mask)
+        processor = self.app.detected_frames_processor = Mock()
+        frame = np.random.default_rng(4).integers(0, 256, (128, 128, 3), dtype=np.uint8)
+        processor.get_current_frame.return_value = frame
+        session = self.ask("")["revision"]
+
+        def run(action, revision):
+            processor.get_current_frame_time.return_value = self.lab.now
+            response = self.client.post(
+                "/security-alerts/learning",
+                json=dict(
+                    session=session,
+                    camera="front",
+                    revision=revision,
+                    confirmed=True,
+                    action=action,
+                    reason="holiday event",
+                ),
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            self.lab.now += 6
+            return response.json()
+
+        self.assertEqual(run("project", 0)["projection"]["gain"], 50)
+        self.assertEqual(run("calibrate", 0)["image"]["status"], "stable")
+        for question in ("Proposed placement", "Ubicación propuesta"):
+            self.assertEqual(self.ask(question)["rows"][0]["gain"], 50)
+        for question in ("Image health", "Salud de imagen"):
+            self.assertEqual(self.ask(question)["rows"][0]["imageState"], "stable")
+        processor.get_current_frame.return_value = frame * 0
+        result = run("inspect", 1)
+        self.assertTrue(result["image"]["frozen"])
+        processor.get_current_frame.return_value = frame
+        self.assertTrue(run("inspect", 2)["image"]["frozen"])
+        self.assertFalse(run("calibrate", 3)["image"]["frozen"])
+        now = int(self.lab.now)
+        config = json.loads(settings.read_text())
+        config.update(
+            days=60,
+            hours={
+                "front": dict(
+                    zone="area",
+                    source="activity",
+                    revision=1,
+                    stamp=now - now % 3600 - 3600,
+                    values=[50, 10, 10, None, 10, 10],
+                    verified=True,
+                )
+            },
+        )
+        settings.write_text(json.dumps(config))
+        self.assertEqual(run("read", 4)["habit"]["status"], "anomaly")
+        self.assertEqual(run("exception", 4)["habit"]["status"], "exception")
+        self.lab.now += 3601
+        self.assertEqual(run("read", 5)["habit"]["status"], "anomaly")
+        run("purge", 5)
+        self.assertFalse(self.lab.svc.review_references)
+
+    def test_review_operations(self):
+        """Exercise the real review route independently of read-only chat tools."""
+        import json
+
+        from frigate.api import security_alerts
+
+        self.app.include_router(security_alerts.router)
+        settings = self.lab.root / "views.json"
+        os.environ["FRIGATE_REVIEW_POLICY"] = str(settings)
+        os.environ["FRIGATE_SECURITY_CHAT_LOCKS"] = str(self.lab.root)
+        lease = self.lab.root / "healthy"
+        policy = dict(
+            generation="first", views={"front": "gate"}, days=1, synthetic=True
+        )
+        settings.write_text(json.dumps(policy))
+        menu = self.ask("")
+        self.assertEqual(menu["learning"], ["front"])
+        state = {"revision": 0}
+
+        def call(action, expected=200, **args):
+            payload = dict(
+                action=action,
+                camera="front",
+                session=menu["revision"],
+                revision=state["revision"],
+            )
+            response = self.client.post(
+                "/security-alerts/learning", json=payload | args
+            )
+            self.assertEqual(response.status_code, expected, response.text)
+            if expected == 200:
+                self.assertIn("no-store", response.headers["cache-control"])
+                self.assertNotIn('"artifact"', response.text)
+                self.assertNotIn('"x"', response.text)
+                state.update(response.json())
+
+        call("read", 403, camera="entrada")
+        call("read", 403, session="a" * 64)
+        call("examples", 403)
+        call("examples", 423, confirmed=True)
+        lease.touch()
+        call("examples", confirmed=True)
+        call("train", 409, revision=0)
+        call("pause")
+        call("train", 423)
+        call("resume")
+        lease.touch()
+        call("train")
+        version = state["models"][0]["version"]
+        call("activate", 409, version=version, confirmed=True)
+        call("approve", version=version, confirmed=True)
+        lease.touch()
+        call("activate", version=version, confirmed=True)
+        self.assertEqual(state["active"], version)
+        lease.touch()
+        call("examples", confirmed=True)
+        call("train")
+        replacement = next(m for m in state["models"] if m["status"] == "shadow")
+        self.assertGreater(
+            replacement["score"]["correct"], replacement["reference"]["correct"]
+        )
+        call("approve", version=replacement["version"], confirmed=True)
+        lease.touch()
+        call("activate", version=replacement["version"], confirmed=True)
+        self.assertEqual(state["previous"], version)
+        call("rollback", version=version, confirmed=True)
+        self.assertEqual(state["active"], version)
+        settings.write_text(json.dumps(policy | dict(generation="restored")))
+        call("read")
+        self.assertTrue(state["paused"])
+        self.assertIsNone(state["active"])
+        self.assertEqual(state["models"][0]["status"], "shadow")
+        call("review", sequence="fixture_0", decision="revoked", reason="withdraw")
+        self.assertEqual(state["models"][0]["status"], "revoked")
+        call("purge", confirmed=True)
+        repo = self.lab.svc.repo
+        other = repo.detect("rear", "outside", "intrusion", "high")
+        call("review", 403, sequence=other, reason="wrong view")
+        key = repo.detect("front", "gate", "intrusion", "high")
+        call("review", sequence=key, decision="uncertain", reason="poor light")
+        call("review", decision="omission", stamp=int(self.lab.now) - 30, reason="gap")
+        self.assertEqual(len(state["reviews"]), 2)
+        self.lab.now += 86401
+        call("read")
+        self.assertFalse(state["reviews"])
+        self.app.user_sessions.clear()
+        call("read", 403)
+
     def test_zone_matrix(self):
         """Keep duplicate names separate and never treat signal as footage."""
         for question in ("Zone coverage", "Cobertura por zona"):
@@ -316,6 +504,12 @@ class SecurityChat(unittest.TestCase):
         ]
         self.app.stats_emitter.get_stats_history.return_value = history
         self.assertEqual(self.ask("Storage pressure")["rows"][0]["pressureMinutes"], 10)
+        for i, item in enumerate(history):
+            item["cameras"] = {"front": dict(expected_fps=10, camera_fps=11 - i / 2)}
+        trend = self.ask("Was the camera recording?")["coverage"]
+        self.assertEqual(
+            next(t for t in trend if t["camera"] == "front")["lowFpsMinutes"], 2
+        )
         history[-1]["service"]["storage"][security_chat.RECORD_DIR]["free"] = 400
         self.assertIsNone(
             self.ask("Presión de almacenamiento")["rows"][0]["pressureMinutes"]
@@ -339,8 +533,18 @@ class SecurityChat(unittest.TestCase):
             if decision:
                 repo.transition(key, decision, "admin/alex")
                 repo.transition(key, "resolved", "admin/alex")
+        for day in range(13, 20):
+            stamp = datetime(
+                2026, 12, day, 12, tzinfo=ZoneInfo(self.config.ui.timezone)
+            ).timestamp()
+            self.db.execute_sql(
+                "INSERT INTO recordings VALUES('front',?,?,'main')",
+                [stamp, stamp + 3600],
+            )
         for q in ("Recurring incidents", "Incidentes recurrentes"):
             rows = self.ask(q)["rows"]
+            self.assertIsNone(rows[0]["previousRate"])
+            self.assertEqual(rows[0]["currentRate"], 0.286)
             self.assertEqual(
                 [(r["camera"], r["currentCases"], r["previousCases"]) for r in rows],
                 [("front", 2, 0)],

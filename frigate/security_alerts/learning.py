@@ -93,6 +93,9 @@ class StateLab:
         view: str,
         actor: str,
         health: Callable[[], Health],
+        authorize: Callable[[], None] | None = None,
+        expected: int | None = None,
+        quota: int = 1048576,
     ):
         if (
             not repo.config.dry_run
@@ -105,6 +108,9 @@ class StateLab:
         self.key = f"learning/1/{camera}/{view}"
         self.actor = actor
         self.health = health
+        self.authorize = authorize
+        self.expected = expected
+        self.quota = quota
 
     def snapshot(self) -> Record:
         """Read the versioned lab state without creating a job."""
@@ -116,8 +122,12 @@ class StateLab:
     def _save(self, state: Record, action: str, **detail: object) -> None:
         if not self.repo.config.dry_run:
             raise PermissionError
+        if self.authorize:
+            self.authorize()
+        if self.expected is not None and state["revision"] != self.expected:
+            raise BlockingIOError("Stale revision")
         state["revision"] += 1
-        if len(json.dumps(state)) > 1048576:
+        if len(json.dumps(state)) > self.quota:
             raise OverflowError("View quota reached")
         self.repo.save(self.key, state)
         self.repo.audit(
@@ -132,6 +142,11 @@ class StateLab:
         label: str,
         reason: str,
         crop: np.ndarray | None = None,
+        *,
+        retained: list[int] | None = None,
+        origin: str = "synthetic",
+        rule: str = "",
+        model: str = "",
     ) -> None:
         """Record one adjudicated sequence or omission window, invalidating dependent versions."""
         if (
@@ -144,7 +159,7 @@ class StateLab:
         ):
             raise ValueError("Invalid review")
         usable = decision in {"correct", "false_positive", "wrong_label", "omission"}
-        x = features(crop) if usable and crop is not None else None
+        x = (features(crop) if crop is not None else retained) if usable else None
         with self.repo.transaction():
             state = self.snapshot()
             reviews = state["reviews"]
@@ -161,7 +176,15 @@ class StateLab:
             elif len(reviews) >= 256:
                 raise OverflowError("Review quota reached")
             reviews[sequence] = dict(
-                stamp=stamp, decision=decision, label=label, x=x, author=self.actor
+                stamp=stamp,
+                decision=decision,
+                label=label,
+                x=x,
+                author=self.actor,
+                origin=origin,
+                rule=rule,
+                model=model,
+                reviewed=self.repo.clock(),
             )
             self._save(
                 state,
@@ -170,10 +193,42 @@ class StateLab:
                 decision=decision,
                 label=label,
                 reason=reason,
+                origin=origin,
+                rule=rule,
+                model=model,
+                stamp=stamp,
+                supersedes=prior["decision"] if prior else None,
             )
 
+    def control(self, action: str) -> None:
+        """Pause, resume or remove all derived data from this view."""
+        with self.repo.transaction():
+            state = self.snapshot()
+            if action == "purge":
+                state = dict(
+                    revision=state["revision"],
+                    reviews={},
+                    models={},
+                    active=None,
+                    previous=None,
+                    paused=True,
+                )
+            elif action in ("pause", "resume"):
+                state["paused"] = action == "pause"
+            elif action == "retire" and state["active"]:
+                state["models"][state["active"]]["status"] = "retired"
+                state.update(active=None, previous=None)
+            else:
+                raise ValueError("Invalid control")
+            self._save(state, "state_" + action)
+
     def _check(self) -> None:
-        if not self.health().ready():
+        state = self.snapshot()
+        if (
+            not self.health().ready()
+            or state.get("paused")
+            or state.get("image", {}).get("frozen")
+        ):
             raise InterruptedError("Paused by recording health policy")
 
     def train(self, train_end: int, validation_end: int) -> str:
@@ -280,6 +335,8 @@ class StateLab:
         """Require separate approval and activation and preserve one rollback target."""
         with self.repo.transaction():
             state = self.snapshot()
+            if state.get("paused") and action != "rollback":
+                raise InterruptedError
             item = state["models"][version]
             current = state["active"]
             if not self._artifact(state, version):
@@ -367,6 +424,12 @@ class StateLab:
     def predict(self, crop: np.ndarray) -> str:
         """Return only a lab state, falling back to a compatible predecessor."""
         state = self.snapshot()
+        if (
+            state.get("paused")
+            or state.get("image", {}).get("frozen")
+            or not self.repo.config.dry_run
+        ):
+            return "unknown"
         for key in ("active", "previous"):
             model = self._artifact(state, state[key])
             if model:

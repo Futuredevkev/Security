@@ -2,9 +2,10 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 
 from frigate.api.defs.tags import Tags
+from frigate.api.learning import ReviewCommand, operate
 from frigate.security_alerts.config import Mode, Seconds, Settings
 from frigate.security_alerts.service import SecurityService
 from frigate.security_alerts.store import Record
@@ -44,6 +45,19 @@ Actor = Annotated[str, Depends(operator)]
 IncidentId = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0, le=1000000)]
+
+
+@router.post("/learning")
+def review_learning(
+    request: Request,
+    response: Response,
+    body: ReviewCommand,
+    svc: Service,
+    actor: Actor,
+) -> Record:
+    """Review local dry-run examples and manage isolated candidate versions."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return operate(request, svc, actor, body)
 
 
 @router.get("/mode")
