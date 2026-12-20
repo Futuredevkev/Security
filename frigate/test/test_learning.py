@@ -102,6 +102,27 @@ class TestStateLab(TestCase):
         self.assertEqual(self.lab.predict(crop(190)), "unknown")
         self.assertFalse(self.lab.repo.rows("SELECT * FROM jobs"))
 
+    def test_drift(self) -> None:
+        """Use fresh adjudications to withdraw a model that loses coverage."""
+        for base in (1000, 2000, 3000):
+            self.batch(base)
+        version = self.lab.train(1500, 2500)
+        self.lab.change(version, "approve")
+        self.lab.change(version, "activate")
+        self.assertEqual(self.lab.monitor()["status"], "learning")
+        self.batch(4000)
+        self.assertEqual(self.lab.monitor()["status"], "stable")
+        self.batch(5000, 30)
+        report = self.lab.monitor()
+        self.assertEqual(report["status"], "regressed")
+        self.assertAlmostEqual(report["coverage_drop"], 1 / 3)
+        self.restart()
+        self.assertIsNone(self.lab.snapshot()["active"])
+        self.assertEqual(
+            self.lab.snapshot()["models"][version]["status"], "quarantined"
+        )
+        self.assertEqual(self.lab.predict(crop(190)), "unknown")
+
     def test_boundaries(self) -> None:
         """Prevent cross-view reads and training without evidence."""
         with self.assertRaises(PermissionError):

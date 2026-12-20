@@ -65,6 +65,18 @@ def _score(model: Record | None, rows: list[Record]) -> Record:
         matrix[row["label"]][prediction] += 1
     return dict(
         matrix=matrix,
+        by_class={
+            k: dict(
+                precision=matrix[k][k] / predicted
+                if (predicted := sum(matrix[j][k] for j in matrix))
+                else None,
+                sensitivity=matrix[k][k] / actual
+                if (actual := sum(matrix[k].values()))
+                else None,
+            )
+            for k in matrix
+        },
+        coverage=1 - sum(r["unknown"] for r in matrix.values()) / len(rows),
         correct=sum(matrix[k][k] for k in matrix),
         unsafe=sum(matrix[k][j] for k in matrix for j in _LABELS[:2] if k != j),
         samples=len(rows),
@@ -296,6 +308,61 @@ class StateLab:
             else:
                 raise ValueError("Invalid promotion")
             self._save(state, "state_" + action, version=version)
+
+    def monitor(self) -> Record:
+        """Compare subsequent human reviews and quarantine a degraded lab model."""
+        self._check()
+        state = self.snapshot()
+        version = state["active"]
+        if not version:
+            return dict(status="inactive")
+        item = state["models"][version]
+        model = self._artifact(state, version)
+        previous = state["previous"]
+        baseline = self._artifact(state, previous) if previous else None
+        rows = sorted(
+            (
+                r
+                for r in state["reviews"].values()
+                if r["x"] is not None and r["stamp"] > item["cutoff"]
+            ),
+            key=lambda r: r["stamp"],
+        )[-48:]
+        if not model:
+            report: Record = dict(status="incompatible")
+        elif len(rows) < 6 or any(
+            not any(r["label"] == k for r in rows) for k in _LABELS
+        ):
+            return dict(status="learning", samples=len(rows))
+        else:
+            current = _score(model, rows)
+            reference = _score(baseline, rows)
+            drift = item["score"]["coverage"] - current["coverage"]
+            degraded = (
+                current["unsafe"] > reference["unsafe"]
+                or current["correct"] < reference["correct"]
+                or drift > 0.25
+            )
+            report = dict(
+                status="regressed" if degraded else "stable",
+                coverage_drop=drift,
+                current=current,
+                reference=reference,
+            )
+        self._check()
+        with self.repo.transaction():
+            if self.snapshot()["revision"] != state["revision"]:
+                raise BlockingIOError
+            if item.get("monitor") == report:
+                return report
+            item["monitor"] = report
+            if report["status"] != "stable":
+                item["status"] = "quarantined"
+                state.update(active=previous if baseline else None, previous=None)
+                if baseline:
+                    state["models"][previous]["status"] = "active"
+            self._save(state, "state_monitor", version=version, status=report["status"])
+        return report
 
     def predict(self, crop: np.ndarray) -> str:
         """Return only a lab state, falling back to a compatible predecessor."""

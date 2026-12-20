@@ -320,6 +320,8 @@ class SecurityChat(unittest.TestCase):
         self.assertIsNone(
             self.ask("Presión de almacenamiento")["rows"][0]["pressureMinutes"]
         )
+        history.append({"service": {"storage": "offline"}})
+        self.assertEqual(self.ask("Storage pressure")["status"], "unknown")
         history.clear()
         self.assertEqual(self.ask("Storage pressure")["status"], "unknown")
 

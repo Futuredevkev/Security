@@ -207,3 +207,32 @@ in both scenarios. Six Playwright passes across desktop, tablet and
 mobile with keyboard, high contrast and locale switching. Rerun from
 commercial/web with npm run build and npm run e2e -- --workers=1
 -g "adaptive staff|staff questions:".
+
+## C detector conversion and D follow-up
+
+Run python3 -m unittest frigate.test.test_learning
+frigate.test.test_local_detector in the offline NVR image, with
+TF_NUM_INTEROP_THREADS, TF_NUM_INTRAOP_THREADS and OPENBLAS_NUM_THREADS
+set to one. Four passes. The test creates a temporary manifest of 48
+seeded RGB sequences (24 fit, 12 validation and 12 test), fits a linear
+color classifier per grid cell using NumPy and converts its single
+marker output into SSD-compatible boxes, classes, scores and count.
+Frigate TFLiteDetectionModel on CPU returned eight exact boxes and four
+empty frames. A 3,792-byte model took 0.017/0.127/0.183 ms p50/95/99
+for twelve calls in the repeat. No real detector weights were modified.
+The fixture depends on the existing TensorFlow converter and FlatBuffers
+schema. The runtime warned about deprecated interpreter and conversion
+APIs. Retest those bindings before runtime upgrades. No model is installed.
+
+StateLab.monitor evaluates up to 48 subsequent reviews with per-class
+precision and sensitivity. With six or more and every class represented,
+an increase in unsafe decisions, fewer correct predictions than the
+predecessor or a coverage loss over 25 percentage points quarantines
+the lab version. A 33.3 point loss persisted as quarantined after
+restart. This is an explicit lab call, with no production scheduler.
+
+A focused silent-import mypy check found eight security_chat typing
+errors. Validate finite telemetry and separate the datetime window
+from epoch values. Three focused Linux tests passed after correction,
+including malformed storage. Focused mypy passed for security_chat,
+coverage and learning. No new routes, dependencies or WebSocket topics.

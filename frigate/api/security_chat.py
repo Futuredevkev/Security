@@ -16,7 +16,7 @@ from math import isfinite
 from pathlib import Path
 from statistics import median
 from threading import BoundedSemaphore
-from typing import Any, cast
+from typing import Any, TypeGuard, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException, Request
@@ -350,20 +350,33 @@ def _sensors(request: Request, result: Row, check: Callable[[], None]) -> None:
         result["limited"] |= len(status["timeline"]) > 20
 
 
+def _metric(value: object) -> TypeGuard[float]:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and 0 <= value <= 2**53
+        and isfinite(value)
+    )
+
+
 def _storage(history: list[Row], result: Row, now: float) -> None:
     points: list[tuple[float, float, float]] = []
     for item in history[-30:]:
-        service = item.get("service") or {}
-        disk = (service.get("storage") or {}).get(RECORD_DIR) or {}
+        service = item.get("service") if isinstance(item, dict) else None
+        storage = service.get("storage") if isinstance(service, dict) else None
+        disk = storage.get(RECORD_DIR) if isinstance(storage, dict) else None
+        if not isinstance(disk, dict) or not isinstance(service, dict):
+            points.clear()
+            continue
         stamp, free, total = (
             service.get("last_updated"),
             disk.get("free"),
             disk.get("total"),
         )
         if (
-            not all(
-                type(v) in (float, int) and isfinite(v) for v in (stamp, free, total)
-            )
+            not _metric(stamp)
+            or not _metric(free)
+            or not _metric(total)
             or not 0 <= free <= total
             or total <= 0
         ):
@@ -414,7 +427,7 @@ def _alerts(
         return
     repo = svc.repo
     if result["kind"] == Read.PATTERNS:
-        start = now - timedelta(days=14)
+        window_start = now - timedelta(days=14)
         split = now - timedelta(days=7)
         cases = repo.rows(
             """SELECT i.id,i.created,i.data FROM incidents i
@@ -422,7 +435,7 @@ def _alerts(
             AND (SELECT action FROM journal WHERE incident=i.id AND ts<?
                 AND action IN ('confirmed_threat','false_alarm') ORDER BY seq DESC LIMIT 1)='confirmed_threat'
             ORDER BY i.created LIMIT 501""",
-            start.timestamp(),
+            window_start.timestamp(),
             now.timestamp(),
             now.timestamp(),
         )
@@ -458,7 +471,7 @@ def _alerts(
                     rule=rule,
                     localHour=hour,
                     simulation=dry,
-                    start=start.timestamp(),
+                    start=window_start.timestamp(),
                     split=split.timestamp(),
                     end=now.timestamp(),
                     previousCases=before,
