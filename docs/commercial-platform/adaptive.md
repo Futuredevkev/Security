@@ -1137,7 +1137,7 @@ minor unit baseline error. A schedule change, missing history or a
 known closure withheld the estimate. Strict mypy passed on 86 files,
 along with Ruff, locale parity and Prettier on the edited catalogs.
 
-### A02 exact limits
+## A02 exact limits
 
 Weekly.test_exact_queue_limit reproduced a false alarm with one arrival
 every five minutes, eight services per hour and three waiting. At minute
@@ -1146,3 +1146,18 @@ rates through the final rounding give four and 30. The first crossing
 is minute 16. Another station gives two and eight. The same calculation
 applies to replay and staffing bounds. All nine forecast tests, Ruff and
 strict commercial mypy passed. Pause capacity to withdraw the estimate.
+
+## A04 camera interruptions
+
+SecurityChat.test_camera_interruptions first reproduced a two-minute
+low-FPS forecast spanning two decoder processes. FPS samples now
+restart with FFmpeg. The capture watchdog can retain its hourly
+counters across that boundary. A changed capture PID, a new FPS target
+or a gap over two minutes resets both histories. The projections use
+at most 30 existing samples and require five for a positive horizon.
+A declining counter resets its own window. A reached threshold shows
+zero. The synthetic linear ramp reached 11 reconnects in seven minutes
+and 101 stalls in two with zero projection error. These thresholds
+come from stats/util.py. They do not establish a hardware fault.
+Check the stream and decoder load. Stop querying to withdraw.
+The Linux regression set passed 181 tests including the new case.

@@ -877,6 +877,42 @@ class SecurityChat(unittest.TestCase):
         )
         self.assertIsNone(security_chat._battery(device, [])["batteryLowMinutes"])
 
+    def test_camera_interruptions(self):
+        """Separate the decoder lifetime from the capture watchdog counters."""
+        history = [
+            dict(
+                service=dict(last_updated=i * 60),
+                cameras=dict(
+                    front=dict(
+                        expected_fps=10,
+                        camera_fps=11 - i / 2,
+                        capture_pid=10,
+                        ffmpeg_pid=21 if i == 4 else 20,
+                        reconnects_last_hour=i,
+                        stalls_last_hour=95 + i,
+                    )
+                ),
+            )
+            for i in range(5)
+        ]
+
+        def trend():
+            return security_chat._camera_trend(history, "front", 240)
+
+        self.assertIsNone(trend()["lowFpsMinutes"])
+        self.assertEqual(trend()["reconnectMinutes"], 7)
+        self.assertEqual(trend()["stallMinutes"], 2)
+        last = history[-1]["cameras"]["front"]
+        last["stalls_last_hour"] = 0
+        self.assertIsNone(trend()["stallMinutes"])
+        last["capture_pid"] = 11
+        self.assertIsNone(trend()["reconnectMinutes"])
+        last["reconnects_last_hour"] = 11
+        self.assertEqual(trend()["reconnectMinutes"], 0)
+        last["reconnects_last_hour"] = True
+        self.assertIsNone(trend()["reconnectMinutes"])
+        self.assertEqual(security_chat._camera_trend(history, "front", 361), {})
+
     def test_storage(self):
         """Forecast a known slope and abstain after rotation."""
         now = datetime(

@@ -154,6 +154,8 @@
     "expectedFps": "FPS esperados",
     "trendSamples": "Muestras de tendencia",
     "lowFpsMinutes": "Minutos hasta FPS bajos",
+    "reconnectMinutes": "Minutos hasta 11 reconexiones en una hora",
+    "stallMinutes": "Minutos hasta 101 interrupciones en una hora",
     "previousRate": "Casos previos por hora grabada",
     "currentRate": "Casos actuales por hora grabada",
     "queueDepth": "Trabajos pendientes",
@@ -315,6 +317,6 @@
     "evaluation": "Evaluación",
     "unknown": "Desconocido"
   },
-  "trendNote": "Minutos hasta el 80 % de los FPS configurados según la pendiente mediana reciente. Requiere cinco muestras. Revisá la señal y la carga del procesador.",
+  "trendNote": "Las proyecciones usan la mediana del ritmo de cambio de al menos cinco muestras. El límite de FPS bajos es el 80 % del valor configurado. Los contadores por hora se proyectan hasta 60 minutos. Cero indica que se alcanzó el límite. Revisá la señal y la carga del procesador.",
   "placementNote": "Cobertura hipotética en píxeles sobre un único plano. Verificá el alcance y los obstáculos en el lugar."
 }

@@ -1003,7 +1003,32 @@ def _alerts(
         result["rows"].extend(history[:12])
 
 
+def _counter_minutes(
+    samples: list[tuple[float, Row]], key: str, limit: int
+) -> float | None:
+    """Project a rising hourly counter only within its own reporting window."""
+    points: list[tuple[float, int]] = []
+    for stamp, camera in samples:
+        count = camera.get(key)
+        if type(count) is not int or not _metric(count):
+            points.clear()
+            continue
+        if points and count < points[-1][1]:
+            points.clear()
+        points.append((stamp, count))
+    if points and points[-1][1] >= limit:
+        return 0
+    if len(points) < 5:
+        return None
+    slope = median((b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(points, points[1:]))
+    if slope <= 0:
+        return None
+    minutes = (limit - points[-1][1]) / slope / 60
+    return max(0.1, round(minutes, 1)) if minutes <= 60 else None
+
+
 def _camera_trend(history: list[Row], name: str, now: float) -> Row:
+    samples: list[tuple[float, Row]] = []
     points: list[tuple[float, float]] = []
     target = None
     for sample in _since_restart(history):
@@ -1012,15 +1037,28 @@ def _camera_trend(history: list[Row], name: str, now: float) -> Row:
         camera = sources.get(name) if isinstance(sources, dict) else None
         if not isinstance(service, dict) or not isinstance(camera, dict):
             points.clear()
+            samples.clear()
             continue
         stamp = service.get("last_updated")
         fps = camera.get("camera_fps")
         expected = camera.get("expected_fps")
         if not (_metric(stamp) and _metric(fps) and _metric(expected) and expected > 0):
             points.clear()
+            samples.clear()
             continue
-        if target != expected or points and not 0 < stamp - points[-1][0] <= 120:
+        if (
+            target != expected
+            or samples
+            and (
+                not 0 < stamp - samples[-1][0] <= 120
+                or camera.get("capture_pid") != samples[-1][1].get("capture_pid")
+            )
+        ):
+            samples.clear()
+        # The watchdog can survive a decoder restart and retain its counters.
+        if not samples or camera.get("ffmpeg_pid") != samples[-1][1].get("ffmpeg_pid"):
             points.clear()
+        samples.append((stamp, camera))
         target = expected
         points.append((stamp, fps))
     if not points or not 0 <= now - points[-1][0] <= 120 or target is None:
@@ -1034,9 +1072,11 @@ def _camera_trend(history: list[Row], name: str, now: float) -> Row:
     return dict(
         expectedFps=target,
         trendSamples=len(points),
+        reconnectMinutes=_counter_minutes(samples, "reconnects_last_hour", 11),
+        stallMinutes=_counter_minutes(samples, "stalls_last_hour", 101),
         lowFpsMinutes=0
         if margin <= 0
-        else round(-margin / slope / 60, 1)
+        else max(0.1, round(-margin / slope / 60, 1))
         if slope < 0
         else None,
     )

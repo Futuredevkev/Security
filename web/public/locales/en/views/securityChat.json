@@ -154,6 +154,8 @@
     "expectedFps": "Expected FPS",
     "trendSamples": "Trend samples",
     "lowFpsMinutes": "Minutes to low FPS",
+    "reconnectMinutes": "Minutes to 11 reconnects in an hour",
+    "stallMinutes": "Minutes to 101 stalls in an hour",
     "previousRate": "Previous cases per recorded hour",
     "currentRate": "Current cases per recorded hour",
     "queueDepth": "Pending jobs",
@@ -315,6 +317,6 @@
     "evaluation": "Evaluation",
     "unknown": "Unknown"
   },
-  "trendNote": "Minutes to 80% of configured FPS at the recent median slope. Requires five samples. Check the stream and processor load.",
+  "trendNote": "Projections use the median rate of change over at least five samples. Low FPS means 80% of the configured rate. Hourly counter projections stop at 60 minutes. Zero means the threshold has been reached. Check the stream and processor load.",
   "placementNote": "Hypothetical coverage in pixels on a single plane. Check range and obstacles on site."
 }
