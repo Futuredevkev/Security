@@ -8,6 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 from frigate.security_alerts.config import SecurityAlertsConfig
+from frigate.security_alerts.habits import WeeklyReference
 from frigate.security_alerts.learning import StateLab
 from frigate.security_alerts.store import IncidentRepository
 from local_ai import Health
@@ -101,6 +102,41 @@ class TestStateLab(TestCase):
         self.lab.review("1000", 1000, "revoked", "unknown", "withdrawn")
         self.assertEqual(self.lab.predict(crop(190)), "unknown")
         self.assertFalse(self.lab.repo.rows("SELECT * FROM jobs"))
+
+    def test_weekly(self) -> None:
+        """Compare reverse-order incremental corrections with a complete replay."""
+        repo = self.lab.repo
+        now = 1800000000
+        repo.clock = lambda: now
+        current = WeeklyReference(repo, "gate", "door", "opening", 1)
+        replay = WeeklyReference(repo, "gate", "door", "opening", 2)
+        self.assertEqual(current.compare(now, 10)["status"], "learning")
+        for week in range(1, 12):
+            stamp = now - week * 604800
+            current.update(stamp, 1, 500, reviewed=True, covered=3600)
+            current.update(
+                stamp, 2, 10, reviewed=week != 2, covered=0 if week == 3 else 3600
+            )
+            current.update(stamp, 1, 500, reviewed=True, covered=3600)
+        for week in reversed(range(1, 12)):
+            replay.update(
+                now - week * 604800,
+                2,
+                10,
+                reviewed=week != 2,
+                covered=0 if week == 3 else 3600,
+            )
+        for value, status in ((10, "usual"), (50, "anomaly"), (None, "unknown")):
+            result = current.compare(now, value)
+            self.assertEqual((result["samples"], result["status"]), (9, status))
+            self.assertEqual(
+                result | {"source": ""}, replay.compare(now, value) | {"source": ""}
+            )
+        current.exception(now, now + 60, "maintenance", "admin/reviewer")
+        self.assertEqual(current.compare(now, 50)["status"], "exception")
+        now += 3600
+        self.assertEqual(current.compare(now - 3600, 50)["status"], "anomaly")
+        self.assertFalse(repo.rows("SELECT * FROM jobs"))
 
     def test_drift(self) -> None:
         """Use fresh adjudications to withdraw a model that loses coverage."""

@@ -311,3 +311,26 @@ spec lint baseline remains 20 errors in 49 files. Standalone package,
 backup, restore and prior session rejection passed on schema 013.
 No model weights, real commerce, media authorization, deployment or
 field validation. No change to Frigate or the customer portal API.
+
+## 07 Adaptive analysis, partial local implementation
+
+Parent fb344fc8b555b40f5eff822bba220018c2006cc0. See the
+[design, operating limits, measurements, failures and withdrawal](adaptive.md).
+Do not advance on the basis of this checkpoint. Stage 07 still owns
+the open local gaps. After completion, 08 owns combined workload replay
+and 09 owns operational verification across the full catalog.
+
+|Scope|Implementation and executable evidence|Remaining boundary|
+|---|---|---|
+|A|frigate/security_alerts/habits.py, test_learning.test_weekly|Reviewed aggregate caller only|
+|B|sensors/quality.py, sensors.test_quality and test_learning|No authorized end-to-end correction UI|
+|C|frigate/security_alerts/learning.py, test_local_detector, test_learning|Synthetic states and one marker only|
+|D|StateLab.change and monitor, test_learning|Manual lab calls, no production restore|
+|A01|commercial/insights/forecast.py, commercial.tests.test_forecast|Current corrections, incomplete historical provenance|
+|A02, A07|commercial/insights/service_capacity.py, test_forecast, admin.spec.ts|Reviewed snapshots, no live queue or shift validation|
+|A03, A08|frigate/security_alerts/coverage.py, test_adaptive_coverage|Offline only, no editor or PTZ integration|
+|A04|frigate/api/security_chat.py, test_security_chat.test_storage|Storage only|
+|A05|commercial/insights/report.py, Insights.tsx, test_insights.test_access_rates|Sampled access rates only|
+|A06|commercial/campaigns.py, test_staff_chat.Projections.test_campaign|Observed qualification, no causal or margin estimate|
+|A09|security_chat.py, test_security_chat.test_zone_matrix|Recording and signal only|
+|A10|security_chat.py, test_security_chat.test_patterns|Confirmed case counts, no exposure-adjusted rates|

@@ -236,3 +236,41 @@ errors. Validate finite telemetry and separate the datetime window
 from epoch values. Three focused Linux tests passed after correction,
 including malformed storage. Focused mypy passed for security_chat,
 coverage and learning. No new routes, dependencies or WebSocket topics.
+
+## A weekly reference and remaining integration risks
+
+WeeklyReference in frigate/security_alerts/habits.py accepts reviewed
+hourly aggregates with explicit coverage and exclusion flags. Revisions
+replace an hour or store a tombstone. Later reads use at most twelve
+weeks, matching local weekday and hour, with the median and three scaled
+median absolute deviations (one unit floor). Holidays and ambiguous
+hours are excluded. In test_learning.test_weekly, eleven out-of-order
+weeks with one incomplete and one unreviewed yielded nine samples.
+Replaying corrected history matched the incremental state. A spike from
+10 to 50 was exceptional for 60 seconds and then anomalous again.
+The four test_learning tests passed together. The helper has no product
+ingestion or UI. The caller must supply trusted aggregates and identities.
+Use only disposable stores until automated erasure and review are in place.
+
+## Cross-cutting review
+
+Initial host snapshot was Ryzen 5 7600X, 15,893,668 KiB RAM with
+2,615,712 KiB free, RTX 4060 with 5,277 MiB free, 15.31 GiB free disk.
+Neither a free-memory guarantee nor a capacity rating. No generative
+inference or NVDEC changes. No images built. Anonymous customer access
+and physical controls have no new routes. No production authorization.
+Cold conversion and local inference used the existing runtime. The NVR
+recording motion_heatmap is a 16 by 16 pixel-motion grid, separate from
+the Insights crossing map and sampled rates. Never project it into staff
+traffic or infer a person from a sensor.
+
+The package from 3a25640db passed zip validation. The commercial
+restoration rehearsal passed on schema 013 including old session denial
+and a frozen ledger. The disposable backup was 1,028,096 bytes. These
+tests do not establish recovery of an active NVR lab on a new host.
+Stage 07 remains open. The remaining work includes authorized review
+and lifecycle UI, protected source adapters and correction provenance,
+per-installation quotas, background expiration, measured queue feedback,
+full matrix and editor integration, plan calibration, model restore
+quarantine, branch change audit, independent workload saturation and
+complete security browser checks. Keep all laboratory paths isolated.
