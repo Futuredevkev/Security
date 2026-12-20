@@ -445,7 +445,7 @@ class Lab:
             if export:
                 self.repo.audit("", "export", actor)
             return self.repo.rows(
-                """SELECT (SELECT site FROM owner) AS site,a.identity,a.area,a.device,a.capability,json_extract(a.payload,'$.state') AS signal,a.received,a.observed,a.verdict,a.priority,a.version,a.incident,i.state,
+                """SELECT (SELECT site FROM owner) AS site,a.identity,a.area,a.device,a.capability,json_extract(a.payload,'$.state') AS signal,json_extract(a.payload,'$.value') AS value,json_extract(a.payload,'$.unit') AS unit,a.received,a.observed,a.verdict,a.priority,a.version,a.incident,i.state,
                 EXISTS(SELECT 1 FROM evidence v WHERE v.incident=i.id) AS video
                 FROM readings a LEFT JOIN incidents i ON i.id=a.incident WHERE (? IS NULL OR a.area=?) ORDER BY a.n DESC LIMIT 200""",
                 area,

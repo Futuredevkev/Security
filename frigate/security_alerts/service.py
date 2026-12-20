@@ -2,13 +2,15 @@
 
 import json
 import logging
+import os
 import queue
 import shutil
 import threading
 import time
 from collections.abc import Callable, Mapping
 from functools import partial
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import requests
 
@@ -31,6 +33,9 @@ from .config import Rule, SecurityAlertsConfig
 from .policy import CameraHealthWatchdog, Clock, SecurityPolicyEngine
 from .store import IncidentRepository, Record
 
+if TYPE_CHECKING:
+    from sensors.bridge import Bridge
+
 logger = logging.getLogger(__name__)
 
 
@@ -50,6 +55,14 @@ class SecurityService(Communicator):
         self.broker = broker
         self.clock = clock
         self.repo = IncidentRepository(path, config, clock)
+        self.sensors: Bridge | None = None
+        if os.getenv("FRIGATE_SENSOR_BRIDGE") == "1":
+            try:
+                from sensors import bridge
+
+                self.sensors = bridge.Bridge(Path(path).parent, set(cameras), clock)
+            except Exception as exc:
+                logger.error("Sensor integration unavailable (%s)", type(exc).__name__)
         self.policy = SecurityPolicyEngine(config, clock)
         self.watch = CameraHealthWatchdog(config.offline_threshold_seconds, clock)
         self.watch.failed.update(self.repo.load("outages", []))
@@ -76,6 +89,8 @@ class SecurityService(Communicator):
 
     def publish(self, topic: str, payload: Any, retain: bool = False) -> None:
         """Bound memory and never block Frigate's publisher on network or disk."""
+        if self.sensors and not retain and topic.endswith("/motion"):
+            self.sensors.motion(topic, payload)
         if topic in ("events", "tracked_object_update") or topic.endswith(
             ("/motion", "/audio/yell", "/audio/shatter", "/audio/glass")
         ):
@@ -94,6 +109,8 @@ class SecurityService(Communicator):
             "events": (self.consume, 0.2),
             "health": (self.health, 2.0),
         }
+        if self.sensors:
+            tasks["sensors"] = (self.sensors.work, 0.25)
         if self.config.telegram and not self.config.dry_run:
             tasks["callbacks"] = (self.poll, 1.0)
         for name in ["verify", *self.channels]:
@@ -137,6 +154,8 @@ class SecurityService(Communicator):
             with self.repo.transaction():
                 self.repo.save("running", False)
             self.repo.db.close()
+            if self.sensors:
+                self.sensors.close()
 
     def consume(self) -> None:
         """Evaluate occupancy and audio outside the publishing thread."""
