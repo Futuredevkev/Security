@@ -18,7 +18,7 @@ from pydantic import Field
 from local_ai import Domain, Failure, Plan, Planner, Scope
 
 from . import campaigns, incentives, orders, sales
-from .insights import forecast
+from .insights import forecast, modules
 from .loyalty import Loyalty
 from .models import Identifier, Input
 from .order_rules import policy, require
@@ -139,11 +139,16 @@ def _access(service: Service, store: Store, session: Session, q: Question) -> Ro
         "SELECT currency,timezone FROM organizations WHERE id=?", (org,)
     ).fetchone()
     tools = []
+    controls: Row = {}
     if role in ("owner", "manager", "admin"):
+        controls = modules.controls(
+            store, org, branch, modules.installed(service.settings, branch)
+        )
+        paused = {k for k, v in controls.items() if v["paused"]}
         tools.extend(["sales", "why", "trial"])
-        if branch in service.settings.queues:
+        if branch in service.settings.queues and "capacity" not in paused:
             tools.append("capacity")
-        if branch in service.settings.forecasts:
+        if branch in service.settings.forecasts and "forecast" not in paused:
             tools.append("forecast")
             if service.settings.forecasts[branch].hour is not None:
                 if (
@@ -157,7 +162,10 @@ def _access(service: Service, store: Store, session: Session, q: Question) -> Ro
             tools.extend(["repeat", "expiry"])
             if role != "admin":
                 tools.append("budget")
-                if branch in service.settings.campaign_outcomes:
+                if (
+                    branch in service.settings.campaign_outcomes
+                    and "outcomes" not in paused
+                ):
                     tools.append("outcomes")
         if service.settings.insights and service.settings.insights.business_hour == 0:
             tools.append("flow")
@@ -195,6 +203,7 @@ def _access(service: Service, store: Store, session: Session, q: Question) -> Ro
         currency=info[0],
         zone=info[1],
         grants=restrictions,
+        controls=controls if role == "owner" else {},
         history=hashlib.sha256(session.csrf.encode()).hexdigest(),
         policy=rules["stamp"],
     )
@@ -782,6 +791,7 @@ def answer(
                 q.branch_id,
             )
     out["scope"] = {
-        k: access[k] for k in ("org", "branch", "register", "tools", "history", "role")
+        k: access[k]
+        for k in ("org", "branch", "register", "tools", "history", "role", "controls")
     }
     return out

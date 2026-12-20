@@ -79,6 +79,102 @@ class Weekly(SalesFixture):
             403,
         )
 
+    def test_read_pressure(self) -> None:
+        """Measure independent staff sessions and concurrent reads with recovery."""
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        from commercial.tests.test_api import PASSWORD
+
+        config = self.config.model_copy(
+            update={"forecasts": {self.branch_id: Forecast()}}
+        )
+        users = [self.login(settings=config)]
+        for i in range(1, 4):
+            name = f"analyst{i}"
+            self.change(
+                "users",
+                username=name,
+                role="manager",
+                branch_id=self.branch_id,
+                password=PASSWORD,
+            )
+            users.append(self.login(name, settings=config))
+        for count in (1, 2, 4):
+            start = time.monotonic()
+            for i in range(8):
+                ask(users[i % count], self.branch_id, "Net sales forecast")
+            print(
+                "Serial users", count, round(1000 * (time.monotonic() - start) / 8, 2)
+            )
+        for count in (1, 2, 4, 8):
+            gate = Barrier(count)
+
+            def read(i: int) -> int:
+                gate.wait(timeout=10)
+                return (
+                    users[i % len(users)]
+                    .post(
+                        ROOT + "sales/ask",
+                        json=dict(
+                            branch_id=self.branch_id,
+                            conversation="b" * 32,
+                            question="Net sales forecast",
+                        ),
+                    )
+                    .status_code
+                )
+
+            with ThreadPoolExecutor(max_workers=count) as pool:
+                statuses = list(pool.map(read, range(count)))
+            self.assertIn(200, statuses)
+            self.assertTrue(set(statuses) <= {200, 503})
+            print("Concurrent reads", count, "backpressure", statuses.count(503))
+        ask(users[0], self.branch_id, "Net sales forecast")
+
+    def test_pause(self) -> None:
+        """Owner pauses survive fresh sessions, retries and stale requests."""
+        branch = self.branch_id
+        settings = self.config.model_copy(update={"forecasts": {branch: Forecast()}})
+        owner = self.login(settings=settings)
+        data = dict(branch_id=branch, module="forecast", paused=True, version=0)
+        endpoint = ROOT + "sales/analysis"
+        key = {"Idempotency-Key": str(uuid4())}
+        self.assertEqual(
+            self.desk.post(endpoint, json=data, headers=key).status_code, 403
+        )
+        for _ in range(2):
+            self.assertEqual(
+                owner.post(endpoint, json=data, headers=key).status_code, 200
+            )
+        other = self.login(settings=settings)
+        ask(other, branch, "Net sales forecast", 403, evidence=True)
+        self.assertTrue(
+            ask(other, branch, "")["scope"]["controls"]["forecast"]["paused"]
+        )
+        self.assertEqual(
+            other.post(
+                endpoint, json=data, headers={"Idempotency-Key": str(uuid4())}
+            ).status_code,
+            409,
+        )
+        with self.db.transaction() as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT count(*) FROM audit WHERE action='pauseAnalysis' AND branch_id=?",
+                    (branch,),
+                ).fetchone()[0],
+                1,
+            )
+        data.update(paused=False, version=1)
+        self.assertEqual(
+            other.post(
+                endpoint, json=data, headers={"Idempotency-Key": str(uuid4())}
+            ).status_code,
+            200,
+        )
+        ask(other, branch, "Net sales forecast")
+
     def test_hour(self) -> None:
         """Reconcile sold orders with sales without adding counts or money twice."""
         branch = self.branch_id

@@ -173,6 +173,8 @@
     "remove": "Retirar consentimiento y borrar plantilla de prueba"
   },
   "actions": {
+    "pauseAnalysis": "Pausar análisis de sucursal",
+    "resumeAnalysis": "Reanudar análisis de sucursal",
     "staff": {
       "sales": "Consulta del personal · ¿Cuánto vendimos?",
       "why": "Consulta del personal · ¿Por qué vendimos menos?",
@@ -1125,6 +1127,12 @@
     "f_lowPosts": "Estimación inferior de puestos",
     "f_highPosts": "Estimación superior de puestos",
     "f_missingMinutes": "Minutos de atención faltantes en el pico",
+    "settings": "Ajustes de análisis de la sucursal",
+    "settingNote": "Solo el titular puede cambiar estas estimaciones. La grabación, las operaciones y las campañas siguen sin cambios. Cada cambio queda en la auditoría.",
+    "rates": "Tasas de entradas por muestra",
+    "enableModule": "Reanudar {{name}}",
+    "pauseModule": "Pausar {{name}}",
+    "reloadModules": "Recargar ajustes",
     "f_queueEnd": "Fila estimada",
     "f_overMinutes": "Minutos sobre el límite",
     "f_firstOver": "Primer minuto sobre el límite",

@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
-import { api, code, useRead } from "./api";
+import { api, code, useRead, useWrite } from "./api";
 import { ErrorNotice, Loading } from "./Common";
 import { type Scope, useMoney } from "./salesApi";
 
 type Row = Record<string, number | string | null>;
 type Reply = {
   scope: {
+    controls?: Record<string, { version: number; paused: boolean }>;
     tools: string[];
     history: string;
     branch: string;
@@ -75,6 +76,8 @@ type Props = Scope & { openReport?: (period: ReportWindow) => void };
 export default function StaffChat(scope: Props) {
   const { session, branch_id, register_id } = scope;
   const [seed] = useState(uid);
+  const { t } = useTranslation();
+  const owner = useWrite(session.csrf);
   const menu = useRead<Reply>("sales/ask", 0, {
     csrf: session.csrf,
     body: JSON.stringify({
@@ -89,12 +92,53 @@ export default function StaffChat(scope: Props) {
     ".",
   );
   return (
-    <Conversation
-      key={slot}
-      {...scope}
-      slot={slot}
-      tools={menu.data.scope.tools}
-    />
+    <>
+      {session.role === "owner" &&
+        Object.keys(menu.data.scope.controls ?? {}).length > 0 && (
+          <details className="panel space-y-2 print:hidden">
+            <summary>{t("ask.settings")}</summary>
+            <p>{t("ask.settingNote")}</p>
+            <ErrorNotice error={owner.error} />
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(menu.data.scope.controls ?? {}).map(
+                ([module, control]) => (
+                  <Button
+                    key={module}
+                    variant="outline"
+                    disabled={owner.busy}
+                    onClick={() =>
+                      owner.write(
+                        "sales/analysis",
+                        {
+                          branch_id,
+                          module,
+                          version: control.version,
+                          paused: !control.paused,
+                        },
+                        menu.refresh,
+                      )
+                    }
+                  >
+                    {t(
+                      control.paused ? "ask.enableModule" : "ask.pauseModule",
+                      { name: t("ask." + module) },
+                    )}
+                  </Button>
+                ),
+              )}
+              {owner.error && (
+                <Button onClick={menu.refresh}>{t("ask.reloadModules")}</Button>
+              )}
+            </div>
+          </details>
+        )}
+      <Conversation
+        key={slot}
+        {...scope}
+        slot={slot}
+        tools={menu.data.scope.tools}
+      />
+    </>
   );
 }
 

@@ -461,3 +461,31 @@ and reports counts per recorded hour only for seven fully recorded
 matching hours, at most four groups. The fixture yielded 0.286 for
 the current week and unknown for the incomplete comparison. A recording
 denominator does not certify sensor exposure or useful detection.
+
+## Commercial owner controls and scale
+
+Schema 014 adds analysis_policy, an empty keyed table with four
+possible rows per organization and branch. The compound primary key
+serves both the branch menu and per-module decisions. Migration cannot
+install sources or initiate work. Installed modules retain their
+deployment settings. The Sales owner opens Staff assistant and Branch
+analysis settings to pause or resume forecasts, capacity, campaign
+outcomes or sampled access rates independently. Versioned POST
+sales/analysis uses the administrative transaction, current owner and
+CSRF, retry receipt and immutable audit. The staff question catalog
+cannot call this command. Forecast pause also withdraws forecast-based
+staffing. A rate pause suppresses cell aggregation on reports and
+exports. Ordinary crossing totals and register functions remain available.
+The operator still configures thresholds and approved inputs offline.
+
+Run python -m unittest commercial.tests.test_forecast. Six tests passed,
+including retry without a second audit event, stale version refusal,
+cashier denial, a new owner session and evidence denial after pause.
+Eight serial reads rotating through one, two and four users averaged
+16.47, 18.01 and 19.42 ms. Bursts of one, two, four and eight returned
+zero, zero, two and six busy responses. Recovery passed. The two
+existing staff reader slots are process-wide. These observations do
+not establish fairness across branches or a production capacity.
+The staff browser tests passed all six combinations, including owner
+pause and resume, with the actual staff API. Commercial lint, both
+bundles, locale checks and strict mypy (86 files) passed.

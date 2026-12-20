@@ -83,6 +83,8 @@ def history(
     timezone: str,
     hour: int,
     export: int = 0,
+    *,
+    rates: bool = True,
 ) -> Row:
     """Compare only matched local evidence slots with unchanged access revisions."""
     zone = ZoneInfo(timezone)
@@ -152,7 +154,13 @@ def history(
                 version,
             )
             signatures[current].update(repr(signature).encode())
-        if not current and w.access_id and not w.calibration and w.days % 7 == 0:
+        if (
+            rates
+            and not current
+            and w.access_id
+            and not w.calibration
+            and w.days % 7 == 0
+        ):
             cell = f"{local.weekday()}-{local.hour}"
             if cell not in baseline:
                 baseline[cell] = Totals()
@@ -165,7 +173,7 @@ def history(
             if ts != last:
                 slots += 1
                 last = ts
-            if w.access_id and not w.calibration:
+            if rates and w.access_id and not w.calibration:
                 revisions.add(version)
                 cell = f"{local.weekday()}-{local.hour}"
                 if cell not in cells:

@@ -1255,6 +1255,11 @@ test("adaptive staff questions use measured queues and abstain on missing weeks"
   await selectTill(page);
   await button(page, "Staff assistant").click();
   const article = page.getByRole("article");
+  await page.getByText("Branch analysis settings", { exact: true }).click();
+  await button(page, "Pause Net sales forecast").click();
+  await expect(button(page, "Net sales forecast")).toHaveCount(0);
+  await page.getByText("Branch analysis settings", { exact: true }).click();
+  await button(page, "Resume Net sales forecast").click();
   await button(page, "Net sales forecast").click();
   await expect(article).toContainText("comparable shifts");
   await button(page, "Simulate another register").focus();

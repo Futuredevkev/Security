@@ -34,6 +34,7 @@ from . import (
 )
 from .customer_inputs import Read, Write
 from .db import DatabaseBusy, InvalidDatabase
+from .insights import modules
 from .insights.access import Access
 from .insights.export import Exports
 from .insights.occupancy import Anchor
@@ -256,6 +257,11 @@ def create_app(settings: Settings, *, staff_planner: Planner | None = None) -> F
     def change_customer(body: Write, session: _Auth, key: _Key) -> Row:
         """Perform one voluntary customer operation."""
         return customers.execute(service, session, body, str(key))
+
+    @api.post("/sales/analysis")
+    def change_analysis(body: modules.Change, session: _Auth, key: _Key) -> Row:
+        """Pause or resume an installed branch projection as its owner."""
+        return modules.change(service, session, body, str(key))
 
     @api.post("/sales/ask")
     async def ask(request: Request, body: staff_chat.Question, session: _Auth) -> Row:

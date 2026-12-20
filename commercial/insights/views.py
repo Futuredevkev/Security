@@ -3,6 +3,7 @@
 from ..runtime import Runtime
 from ..service import Refusal, Service, Session
 from ..store import Row, Store
+from .modules import controls
 from .report import Window, history
 
 
@@ -58,6 +59,12 @@ def report(
             organization["timezone"],
             limits.business_hour,
             limits.export_rows if export else 0,
+            rates=bool(
+                window.access_id
+                and not controls(store, org, device["branch_id"], ["rates"])["rates"][
+                    "paused"
+                ]
+            ),
         )
         if export:
             return result

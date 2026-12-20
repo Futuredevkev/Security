@@ -28,6 +28,7 @@ _MIGRATIONS = tuple(
         "011_orders.sql",
         "012_campaigns.sql",
         "013_incentives.sql",
+        "014_analysis.sql",
     )
 )
 _BUSY_SECONDS = 1.0

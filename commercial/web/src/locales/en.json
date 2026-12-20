@@ -173,6 +173,8 @@
     "remove": "Withdraw consent and delete test template"
   },
   "actions": {
+    "pauseAnalysis": "Pause branch analysis",
+    "resumeAnalysis": "Resume branch analysis",
     "staff": {
       "sales": "Staff read · How much did we sell?",
       "why": "Staff read · Why did sales fall?",
@@ -1125,6 +1127,12 @@
     "f_lowPosts": "Lower station estimate",
     "f_highPosts": "Upper station estimate",
     "f_missingMinutes": "Station minutes missing at peak",
+    "settings": "Branch analysis settings",
+    "settingNote": "Only the owner can change these estimates. Recording, transactions and campaigns continue unchanged. Each change appears in the audit.",
+    "rates": "Sampled entry rates",
+    "enableModule": "Resume {{name}}",
+    "pauseModule": "Pause {{name}}",
+    "reloadModules": "Reload settings",
     "f_queueEnd": "Projected queue",
     "f_overMinutes": "Minutes over limit",
     "f_firstOver": "First minute over limit",
