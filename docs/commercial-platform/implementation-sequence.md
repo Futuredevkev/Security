@@ -257,3 +257,22 @@ Commercial discovery passed 143 tests, focused browser checks passed 30
 and the isolated NVR checks passed 93. The inherited NVR specification
 lint still reports 20 errors in 49 files. Full campaign review remains
 slower than the checkout target at 10000 profiles. No field acceptance.
+
+## 04 Local inference and resources
+
+Parent 7bd058a4298760685a3c656e5d61c1af58a3d359. See the
+[local planner contract, lab measurements and recovery](local-ai.md).
+Ship local_ai.py with either application. Keep disabled pending an
+approved offline runtime, weights, isolation and resource qualification.
+
+05 reuses the manager chat role and admin authority. 06 binds the staff
+service independently. Use Planner.probe and propose with separate
+Scope, permission, health and audit callbacks. Share only the local
+provider and admission locks. Never execute model text. Both stages
+should reuse commercial.tests.test_local_ai and commercial.tests.ai_load
+and add domain evidence, history, denial and question fixtures.
+
+All five synthetic recording windows passed with real CPU detection.
+Language selection was simulated. The Linux retry passed 177 directed
+tests after a sensor subprocess timeout under load. The existing NVR
+spec lint failure remains 20 errors in 49 files. No field acceptance.
