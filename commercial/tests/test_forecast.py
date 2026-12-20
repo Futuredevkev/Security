@@ -130,6 +130,28 @@ class Weekly(SalesFixture):
         with self.assertRaises(ValueError):
             QueueSample.model_validate(peak.model_dump() | {"opening_waiting": 1})
 
+    def test_exact_queue_limit(self) -> None:
+        """A fractional rate reaching the limit exactly must not trigger a crossing."""
+        now = int(time.time())
+        sample = QueueSample(
+            end=now,
+            stations=1,
+            capacity=8,
+            waiting=3,
+            opening_waiting=0,
+            arrivals=[1] * 3,
+            served=[0] * 3,
+            abandoned=[0] * 3,
+            limit=4,
+            complete=True,
+        )
+        current, extra = sample.scenarios(now)
+        self.assertEqual((current["queueEnd"], current["waitMinutes"]), (4, 30))
+        self.assertEqual((current["overMinutes"], current["firstOver"]), (0, None))
+        self.assertEqual((extra["queueEnd"], extra["waitMinutes"]), (2, 8))
+        longer = sample.model_copy(update={"horizon": 16}).scenarios(now)[0]
+        self.assertEqual((longer["overMinutes"], longer["firstOver"]), (1, 16))
+
     def test_post_history(self) -> None:
         """Replay a peak and a closure without giving the predictor actual staffing."""
         now = int(time.time())

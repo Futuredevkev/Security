@@ -1136,3 +1136,13 @@ forecast tests passed. A later exclusion retained the original 400
 minor unit baseline error. A schedule change, missing history or a
 known closure withheld the estimate. Strict mypy passed on 86 files,
 along with Ruff, locale parity and Prettier on the edited catalogs.
+
+### A02 exact limits
+
+Weekly.test_exact_queue_limit reproduced a false alarm with one arrival
+every five minutes, eight services per hour and three waiting. At minute
+15 the old projection reported five waiting and 31 minutes. Rational
+rates through the final rounding give four and 30. The first crossing
+is minute 16. Another station gives two and eight. The same calculation
+applies to replay and staffing bounds. All nine forecast tests, Ruff and
+strict commercial mypy passed. Pause capacity to withdraw the estimate.

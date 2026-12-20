@@ -1,5 +1,6 @@
 """Aggregate service scenarios, independent of employee and customer records."""
 
+from fractions import Fraction
 from math import ceil
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -94,15 +95,18 @@ class QueueSample(BaseModel):
         active = False
         next_warning = 0
         hits = misses = false = 0
-        errors: list[float] = []
-        naive: list[float] = []
+        errors: list[Fraction] = []
+        naive: list[Fraction] = []
         for i, incoming in enumerate(net):
             actual = pending + incoming - self.served[i]
             if i >= 2:
-                throughput = self.capacity * planned[i] / 60
+                throughput = Fraction(self.capacity * planned[i], 60)
                 # Score the recommendation only after seeing actual staffing and waits.
                 needed = ceil(
-                    (max(0, sum(net[:i]) / (5 * i)) + pending / self.target)
+                    (
+                        Fraction(max(0, sum(net[:i])), 5 * i)
+                        + Fraction(pending, self.target)
+                    )
                     * 60
                     / self.capacity
                 )
@@ -114,7 +118,9 @@ class QueueSample(BaseModel):
                     short_slots += int(short)
                     exceeded += int(over)
                     short_exceeded += int(short and over)
-                estimate = max(0.0, pending + sum(net[:i]) / i - throughput * 5)
+                estimate = max(
+                    Fraction(0), pending + Fraction(sum(net[:i]), i) - throughput * 5
+                )
                 if self.waits is not None and throughput:
                     errors.append(abs(estimate / throughput - self.waits[i]))
                     naive.append(abs(pending / throughput - self.waits[i]))
@@ -181,8 +187,8 @@ class QueueSample(BaseModel):
         def needed(entries: int) -> int:
             return ceil(
                 (
-                    entries * shift.queue_share_pct / 100
-                    + shift.opening_backlog * 60 / self.target
+                    Fraction(entries * shift.queue_share_pct, 100)
+                    + Fraction(shift.opening_backlog * 60, self.target)
                 )
                 / capacity
             )
@@ -209,10 +215,10 @@ class QueueSample(BaseModel):
         if not self.complete or not 0 <= now - self.end <= 300:
             return []
         minutes = len(self.arrivals) * 5
-        demand = [
-            (a - b) / 5 for a, b in zip(self.arrivals, self.abandoned, strict=True)
-        ]
-        rate = max(0, sum(demand) / len(demand))
+        # Keep counts integral until the final rounding. A binary approximation
+        # at the queue limit can otherwise create a spurious extra minute.
+        demand = [a - b for a, b in zip(self.arrivals, self.abandoned, strict=True)]
+        rate = Fraction(max(0, sum(demand)), minutes)
         rows: list[Row] = []
         for stations in (self.stations, self.stations + 1):
             row: Row = dict(
@@ -230,9 +236,9 @@ class QueueSample(BaseModel):
             rows.append(row)
             if self.capacity is None:
                 continue
-            throughput = stations * self.capacity / 60
+            throughput = Fraction(stations * self.capacity, 60)
             future = [
-                max(0, self.waiting + (rate - throughput) * i)
+                max(Fraction(0), self.waiting + (rate - throughput) * i)
                 for i in range(1, self.horizon + 1)
             ]
             over = [i for i, n in enumerate(future, 1) if n > self.limit]
@@ -249,7 +255,9 @@ class QueueSample(BaseModel):
             ):
                 # Require stable throughput and clear initial backlog within target.
                 row[key] = ceil(
-                    (max(0, bound) + self.waiting / self.target) * 60 / self.capacity
+                    (Fraction(max(0, bound), 5) + Fraction(self.waiting, self.target))
+                    * 60
+                    / self.capacity
                 )
         reference = self._replay()
         rows[0].update(reference)
