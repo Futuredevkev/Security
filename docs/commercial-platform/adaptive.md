@@ -489,3 +489,53 @@ not establish fairness across branches or a production capacity.
 The staff browser tests passed all six combinations, including owner
 pause and resume, with the actual staff API. Commercial lint, both
 bundles, locale checks and strict mypy (86 files) passed.
+
+## Concurrent recording replay
+
+With the cached Linux images and offline commercial environment, run
+python frigate/test/adaptive_replay.py from the root. Invoking the
+module with -m instead imports the NVR on the host and fails on the
+standalone environment. Requires Docker Compose with port reset support,
+nvidia-smi and the existing security-local-frigate:latest test image.
+The runner selects a unique temporary project, internal synthetic NVR,
+unpublished broker and disconnected CPU worker. Do not supply real data.
+Two identical synthetic 640 by 480 sources at 10 FPS recording, 5 FPS
+OpenVINO CPU detection, 2 CPU and 3 GiB NVR limits. Worker limit one
+CPU and 1 GiB. The pinned reference recorder runs beside the branch
+ASGI readers with temporary databases, not a rebuilt recorder image.
+
+The first cold start took 160 seconds. The staff workload in the
+combined window failed on a fractional projection. Corrected the
+staff output contract. On repeat, cold start took 61 seconds. The
+security window showed 0.1 skipped FPS on both sources. Later cumulative
+segment checks showed offsets from -1.575 to +1.574 seconds, despite
+zero frame-count discrepancies. Worker shutdown exceeded 70 seconds.
+The temporary project was removed. These are failed runs. Attribution
+to a single cause is unproven. The new runner names the disposable
+worker and limits cleanup to the current project. Sessions renew
+between windows. A further replay kept identical camera quotas.
+
+The next run took 88 seconds to health. Each probe sampled 30 seconds
+and verified finalized segments with ffprobe. Reads ran 42 seconds
+per applicable window. Timings below are warm p50/p95/p99 in ms.
+
+|Window|Security|Staff|Register read|Mean NVR CPU cores|Finalized frames A/B|
+|---|---|---|---|---|---|
+|Off|None|None|None|0.327|2700/2800|
+|Security|6.30/8.43/10.26|None|None|0.324|3100/3100|
+|Staff|None|14.49/22.71/26.67|10.73/16.48/19.63|0.355|3500/3500|
+|Both|6.15/8.06/9.55|13.52/18.75/21.60|10.05/14.90/16.62|0.311|4000/4000|
+|Training|6.25/7.89/8.92|13.95/19.89/23.31|10.05/14.14/16.23|0.306|4400/4400|
+|Recovery|None|None|None|0.298|4800/4800|
+
+All six probes returned zero. No sampled skips, drops, offsets or
+frame discrepancies. The sources finalize independently. Each ended
+with 48 segments, 480 seconds and 14081936 bytes in temporary storage.
+NVR cgroup samples ranged from 891641856 to 971710464 bytes. GPU
+free memory at window boundaries ranged from 5480 to 5609 MiB.
+First security request 442.19 ms, staff 13.45 ms. Seven synthetic
+training calls at most 74.98 ms each, excluding preparation. There
+was no language provider or first token. No continuous queue depth
+trace, physical write latency or field capacity claim. The commercial
+schema 014 controls and sensor extension were verified separately
+after this replay. A successful repeat cannot erase the earlier failure.
