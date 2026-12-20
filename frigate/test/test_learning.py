@@ -1,0 +1,115 @@
+"""Synthetic-only temporal evaluation of local state candidates."""
+
+import tempfile
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+
+import numpy as np
+
+from frigate.security_alerts.config import SecurityAlertsConfig
+from frigate.security_alerts.learning import StateLab
+from frigate.security_alerts.store import IncidentRepository
+from local_ai import Health
+
+
+def crop(value: int) -> np.ndarray:
+    """Build a deterministic three-channel gate crop."""
+    return np.full((48, 48, 3), value, dtype=np.uint8)
+
+
+class TestStateLab(TestCase):
+    def setUp(self) -> None:
+        """Create a disposable installation with no active dispatch."""
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "lab.db"
+        self.healthy = True
+        self.restart()
+
+    def restart(self) -> None:
+        """Reopen only the local incident store."""
+        repo = IncidentRepository(str(self.path), SecurityAlertsConfig())
+        self.addCleanup(repo.db.close)
+        self.lab = StateLab(
+            repo,
+            "gate",
+            "day",
+            "admin/reviewer",
+            lambda: Health(True, True, self.healthy, True, True),
+        )
+
+    def batch(self, base: int, shift: int = 0) -> None:
+        """Add two independent examples of each state with an omission."""
+        for i, (value, label) in enumerate(
+            ((30, "closed"), (190, "open"), (120, "unknown"))
+        ):
+            for j in range(2):
+                stamp = base + i * 10 + j
+                self.lab.review(
+                    str(stamp),
+                    stamp,
+                    "omission" if i == 1 else "correct",
+                    label,
+                    "synthetic",
+                    crop(value + shift + j),
+                )
+
+    def test_cycle(self) -> None:
+        """Reject ties, restore after interrupted activation, invalidate revoked examples."""
+        for base in (1000, 2000, 3000):
+            self.batch(base)
+        self.lab.review("doubt", 3050, "uncertain", "open", "occluded", crop(0))
+        self.healthy = False
+        with self.assertRaises(InterruptedError):
+            self.lab.train(1500, 2500)
+        self.healthy = True
+        first = self.lab.train(1500, 2500)
+        item = self.lab.snapshot()["models"][first]
+        self.assertNotIn("doubt", item["manifest"])
+        self.assertEqual(item["score"]["correct"], 6)
+        self.assertEqual(item["reference"]["correct"], 2)
+        with self.assertRaises(ValueError):
+            self.lab.change(first, "activate")
+        self.lab.change(first, "approve")
+        self.lab.change(first, "activate")
+        self.batch(4000)
+        loser = self.lab.train(2500, 3500)
+        with self.assertRaises(ValueError):
+            self.lab.change(loser, "approve")
+        self.assertEqual(self.lab.snapshot()["active"], first)
+        for base in (5000, 6000, 7000, 8000, 9000, 10000, 11000):
+            self.batch(base, 20)
+        second = self.lab.train(9500, 10500)
+        self.lab.change(second, "approve")
+        with (
+            patch.object(self.lab.repo, "audit", side_effect=OSError),
+            self.assertRaises(OSError),
+        ):
+            self.lab.change(second, "activate")
+        self.lab.repo.db.close()
+        self.restart()
+        self.assertEqual(self.lab.snapshot()["active"], first)
+        self.lab.change(second, "activate")
+        self.assertEqual(self.lab.predict(crop(210)), "open")
+        with self.lab.repo.transaction():
+            data = self.lab.snapshot()
+            data["models"][second]["artifact"]["format"] = 7
+            self.lab.repo.save(self.lab.key, data)
+        self.restart()
+        self.assertEqual(self.lab.predict(crop(210)), "unknown")
+        self.assertEqual(self.lab.predict(crop(190)), "open")
+        self.lab.change(first, "rollback")
+        self.lab.review("1000", 1000, "revoked", "unknown", "withdrawn")
+        self.assertEqual(self.lab.predict(crop(190)), "unknown")
+        self.assertFalse(self.lab.repo.rows("SELECT * FROM jobs"))
+
+    def test_boundaries(self) -> None:
+        """Prevent cross-view reads and training without evidence."""
+        with self.assertRaises(PermissionError):
+            StateLab(self.lab.repo, "gate", "day", "viewer", self.lab.health)
+        self.batch(1000)
+        other = StateLab(
+            self.lab.repo, "gate", "night", "admin/reviewer", self.lab.health
+        )
+        self.assertFalse(other.snapshot()["reviews"])
+        with self.assertRaises(ValueError):
+            self.lab.train(1500, 2500)

@@ -103,6 +103,9 @@ def history(
         AND (? IS NULL OR f.access_id=?) ORDER BY ts,f.access_id,f.version LIMIT 220001"""
     groups: dict[str, Totals] = {}
     heat: dict[str, int] = {}
+    cells: dict[str, Totals] = {}
+    minutes: dict[str, int] = {}
+    revisions: set[int] = set()
     totals = [Totals(), Totals()]
     signatures = [hashlib.sha256(), hashlib.sha256()]
     last = None
@@ -156,6 +159,13 @@ def history(
             if ts != last:
                 slots += 1
                 last = ts
+            if w.access_id and not w.calibration:
+                revisions.add(version)
+                cell = f"{local.weekday()}-{local.hour}"
+                if cell not in cells:
+                    cells[cell] = Totals()
+                cells[cell].add(values)
+                minutes[cell] = minutes.get(cell, 0) + 5
             if entries or exits:
                 key = f"{local.weekday()}-{local.hour}"
                 heat[key] = heat.get(key, 0) + entries
@@ -175,6 +185,19 @@ def history(
         summary=totals[1].result() if slots else None,
         previous=totals[0].result() if matched else None,
         heat=heat,
+        access_rates={
+            key: dict(
+                minutes=minutes[key],
+                entriesPerHour=round(60 * values["entries"] / minutes[key], 2),
+                dwell=values["dwell_seconds"] if values["samples"] >= 5 else None,
+            )
+            for key, cell in cells.items()
+            if len(revisions) == 1
+            and minutes[key] >= 60
+            and (values := cell.result())["entries"] is not None
+            and values["entries"] >= 5
+            and not any(values[k] for k in ("late", "gaps", "incomplete", "ambiguous"))
+        },
         coverage="unknown",
         evidence_slots=slots,
     )

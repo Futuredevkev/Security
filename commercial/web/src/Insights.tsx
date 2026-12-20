@@ -63,6 +63,10 @@ export interface Report {
   items: (Metrics & { period: string })[];
   total: number;
   heat: Record<string, number>;
+  access_rates: Record<
+    string,
+    { minutes: number; entriesPerHour: number; dwell: number | null }
+  >;
 }
 export function Insights({ session }: { session: Session }) {
   const { t } = useTranslation();
@@ -282,6 +286,58 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
                 <Calibration key={query} metrics={data.summary} />
               )}
               <Heat heat={data.heat} />
+              {access_id && calibration !== "true" && (
+                <div className="panel overflow-x-auto">
+                  <table className="w-full text-left">
+                    <caption>{t("flow.rateNote")}</caption>
+                    <thead>
+                      <tr>
+                        {["day", "minutes", "rate", "dwell_seconds"].map(
+                          (k) => (
+                            <th key={k} scope="col">
+                              {t("flow." + k)}
+                            </th>
+                          ),
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(data.access_rates).map(([key, cell]) => {
+                        const [day, hour] = key.split("-").map(Number);
+                        return (
+                          <tr key={key}>
+                            <th scope="row">
+                              {new Date(2024, 0, day + 1, hour).toLocaleString(
+                                i18n.language,
+                                { weekday: "short", hour: "numeric" },
+                              )}
+                            </th>
+                            <td>{cell.minutes}</td>
+                            <td>
+                              <meter
+                                min={0}
+                                max={Math.max(
+                                  1,
+                                  ...Object.values(data.access_rates).map(
+                                    (v) => v.entriesPerHour,
+                                  ),
+                                )}
+                                value={cell.entriesPerHour}
+                                aria-label={t("flow.rate")}
+                              />{" "}
+                              {format(cell.entriesPerHour)}
+                            </td>
+                            <td>{format(cell.dwell)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {!Object.keys(data.access_rates).length && (
+                    <p>{t("flow.unknown")}</p>
+                  )}
+                </div>
+              )}
               <div className="panel min-w-0">
                 <Table>
                   <caption className="mb-3 text-left font-semibold">

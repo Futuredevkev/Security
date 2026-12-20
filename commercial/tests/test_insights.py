@@ -291,6 +291,33 @@ class Insights(AdministrationFixture):
             )
             self.assertIs(conn.row_factory, sqlite3.Row)
 
+    def test_access_rates(self) -> None:
+        """Keep sparse, ambiguous and multi-access data out of sampled rates."""
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        start = int(
+            datetime(2026, 1, 3, 12, tzinfo=ZoneInfo("America/Montevideo")).timestamp()
+        )
+        with self.db.transaction(write=True) as conn:
+            conn.executemany(
+                """INSERT INTO flow_bucket(organization_id,installation_id,access_id,version,ts,entries,samples,dwell_seconds) VALUES(?,?,?,1,?,2,1,30)""",
+                [
+                    (self.org, self.device, self.access, start + 300 * i)
+                    for i in range(13)
+                ],
+            )
+        query = "&days=1&end=2026-01-03"
+        self.assertFalse(self.read(query)["access_rates"])
+        query += "&access_id=" + self.access
+        self.assertEqual(
+            self.read(query)["access_rates"],
+            {"5-12": {"minutes": 60, "entriesPerHour": 24, "dwell": 30}},
+        )
+        with self.db.transaction(write=True) as conn:
+            conn.execute("UPDATE flow_bucket SET late=1 WHERE ts=?", (start,))
+        self.assertFalse(self.read(query)["access_rates"])
+
     def test_business_day_and_matched_windows(self) -> None:
         from datetime import datetime
         from zoneinfo import ZoneInfo

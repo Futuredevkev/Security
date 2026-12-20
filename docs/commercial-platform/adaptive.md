@@ -58,3 +58,38 @@ over two cuts, a losing rising series, zero demand and denial. Strict
 commercial mypy initially rejected inferred evidence row types, then
 passed after explicit typing. Ruff, commercial build, lint and locale
 check passed. No field accuracy claim. Hourly orders and entries pending.
+
+## B, C and D offline state lab
+
+Run python3 -m unittest frigate.test.test_learning in the NVR runtime.
+Two tests passed on Python 3.11.2. StateLab is an internal synthetic
+fixture runner. It trusts its caller for the administrator identity,
+view and sequence boundaries. Do not expose it as an API. Use a disposable
+dry-run IncidentRepository and discard that fixture after testing. No
+startup hooks, production model replacement or background training.
+
+The lab stores an 8 by 8 grayscale feature array per accepted example,
+which can still carry sensitive information. Use generated crops only.
+The settings key includes camera and calibrated view, within the
+installation database. A review invalidates dependent versions. The
+journal records changes. At most 256 sequences, eight candidates and
+1 MiB of JSON per view. One process slot and four Health checks.
+The holdout scored 6/6 versus 2/6 always unknown. An equal candidate
+was rejected. Later synthetic illumination shift allowed replacement.
+An audit write error rolled back the transaction. After restart an
+incompatible format fell back to the predecessor. Explicit rollback
+and revocation left zero jobs. Two examples per label are a smoke test.
+No detector conversion, operator UI, sensor adjudication, live deployment,
+automatic drift monitor or production restore policy demonstrated.
+
+## A05 sampled access rates
+
+In Insights select one access outside calibration. The new table
+normalizes recorded entries per sampled hour by local weekday and hour
+and displays mean dwell separately. The existing heat layer counts
+entries. Neither measures pixels, queue waits or physical space.
+Mixed revisions, fewer than 60 sampled minutes or five entries and
+quality flags suppress estimates. Disable by clearing the selection.
+No retained layer. Run python -m unittest commercial.tests.test_insights
+(19 passes, including a 24 entries/hour cell withdrawn on late data).
+Commercial strict typing, build, lint and locale checks passed.
