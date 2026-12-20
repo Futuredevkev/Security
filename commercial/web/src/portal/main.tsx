@@ -151,7 +151,7 @@ function App() {
       setPages(target);
       if (!identity || body.action === "preferences")
         void i18n.changeLanguage(data.profile.language);
-      if (body.action === "preferences") {
+      if (body.action === "preferences" || body.action === "claim") {
         setMessage("saved");
       }
     } catch (err) {

@@ -15,6 +15,7 @@ import {
 } from "./salesApi";
 import { Field, ShiftForm, Purchase, RequestForm, Decisions } from "./Till";
 import Member from "./Member";
+const Campaigns = lazy(() => import("./Campaigns"));
 const Orders = lazy(() => import("./Orders"));
 const Team = lazy(() => import("./Team"));
 const Imports = lazy(() => import("./Imports"));
@@ -74,6 +75,7 @@ export default function Sales({ session }: { session: Session }) {
 
 type Overview = {
   orders?: boolean;
+  campaigns?: boolean;
   attribution?: boolean;
   shift: null | {
     id: string;
@@ -112,6 +114,9 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
       : []),
     ...(session.customers ? ["member"] : []),
     ...(session.role === "cashier" ? [] : ["review", "report", "check"]),
+    ...(session.customers && (session.role === "owner" || q.data?.campaigns)
+      ? ["campaigns"]
+      : []),
     ...(admin && session.customers ? ["program"] : []),
     ...(session.role === "owner" ? ["assign"] : []),
   ];
@@ -253,6 +258,7 @@ function Section({
   if (page === "review") return <Decisions {...desk} />;
   if (page === "history") return <RequestForm {...desk} />;
   if (frozen) return <p role="alert">{t("pos.frozen")}</p>;
+  if (page === "campaigns") return <Campaigns {...desk} />;
   if (page === "program") return <Program {...desk} />;
   if (page === "member") return <Member {...desk} />;
   if (!register_id) return <p>{t("pos.select")}</p>;

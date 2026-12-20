@@ -1,3 +1,4 @@
+import Challenges from "./Challenges";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
@@ -407,6 +408,14 @@ export function Wallet({
             account={account}
             program={program}
             send={send}
+          />
+        )}
+        {program && view.campaigns && (
+          <Challenges
+            items={view.campaigns}
+            send={send}
+            date={date}
+            currency={program.currency}
           />
         )}
         <Preferences view={view} send={send} />

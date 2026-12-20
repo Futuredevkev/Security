@@ -51,6 +51,7 @@ export type Account = {
   registers: { items: { id: string; name: string }[]; next: string | null };
 };
 export type View = {
+  campaigns?: import("./Challenges").Challenge[];
   profile: {
     number: string;
     name: string;

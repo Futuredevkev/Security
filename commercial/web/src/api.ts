@@ -137,7 +137,7 @@ export function useRead<T>(
               headers: {
                 "Content-Type": "application/json",
                 "X-CSRF-Token": csrf,
-                ...(path === "sales/orders"
+                ...(path === "sales/orders" || path === "sales/campaigns"
                   ? { "Idempotency-Key": crypto.randomUUID() }
                   : {}),
               },

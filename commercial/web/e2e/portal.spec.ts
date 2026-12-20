@@ -74,7 +74,11 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
     await page.getByLabel(en.notice).check();
     await button(en.register).click();
     await page.getByLabel(en.consent).check();
+    await page.getByLabel(en.segmentation).first().check();
     await button(en.join).click();
+    await button(en.campaign.participate).click();
+    await button(en.campaign.withdraw).click();
+    await expect(button(en.campaign.participate)).toBeVisible();
     await expect(page.getByText(en.available)).toBeVisible();
     async function checkPages(list: string) {
       const group = page.getByRole("group", { name: list, exact: true });

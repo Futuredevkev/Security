@@ -1058,3 +1058,33 @@ test("orders: separate seller and register recover a lost confirmation", async (
     await cashier.close();
   }
 });
+test("campaigns: owner simulates, approves and pauses", async ({
+  admin: page,
+}) => {
+  await salesSetup(page);
+  await selectTill(page);
+  await button(page, "Program").click();
+  await button(page, "Simulate purchase").click();
+  await button(page, "Publish program").click();
+  await expect(
+    page.getByRole("heading", { name: "Program · 1" }),
+  ).toBeVisible();
+  await button(page, "Campaigns").click();
+  await page.getByText("Campaign editor").click();
+  await page.getByLabel("Campaign name").fill("December");
+  await page.getByLabel("Local start").fill("2099-12-01");
+  await page.getByLabel("Last local day").fill("2099-12-31");
+  await button(page, "Campaign draft").click();
+  await button(page, "Simulate campaign").click();
+  await expect(page.getByText(/Budget remaining/).first()).toBeVisible();
+  await button(page, "Approve campaign").click();
+  await button(page, "Pause").click();
+  await button(page, "Resume").click();
+  await button(page, "Review ranking").click();
+  await expect(page.getByText(/Private · first/)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
+});
