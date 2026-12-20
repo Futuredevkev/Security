@@ -331,7 +331,7 @@ operational review. Local implementation gaps remain with 07.
 |A01|commercial/insights/forecast.py and commercial.tests.test_forecast|Owner, admin and manager per source permission. Two cuts MAE 0 versus 400 minor units. Pause forecast|Current corrections without full as-of ledger replay|
 |A02|service_capacity.py, Weekly.test_queue and admin.spec.ts|One crossing anticipated. Plateau four false warnings/hour. Owner pauses capacity|Manual service counts. Reject live warning use|
 |A03|coverage.py, test_adaptive_coverage and test_review_geometry|100 normal samples and 20 partial obstructions classified correctly. Admin purge or recalibrate|No automatic PTZ position, weather or field reliability|
-|A04|security_chat.py, test_storage and test_late_and_offline|Ten minutes to reserve, two to low FPS on fixture. Stop querying. No machine actions|No reliable disk-write or battery life forecast|
+|A04|security_chat.py, test_storage and test_late_and_offline|Ten minutes to reserve, two to low FPS on fixture. Stop querying. No machine actions|test_battery_projection estimates 60 minutes to 20 percent. No disk-write latency or battery lifetime claim|
 |A05|insights/report.py, Insights.tsx and test_insights.test_access_rates|24 versus 12 crossings/hour. Owner pauses rates. Same revision and whole weeks|Sampled coverage only, no physical traffic attribution|
 |A06|campaign_rules.py, campaigns.py and Projections.test_campaign|Five tickets, 300010 minor units. Suppress below five. Owner pauses outcomes|No verified exposure, margin or causal comparison. Shared purchase windows withhold both totals in test_campaign|
 |A07|service_capacity.py and Weekly.test_hour|Two stations, 90 minute deficit. Withdraw staffing input or pause capacity|test_post_history checks a closure and 15 lost station minutes against later waits. Requires reviewed aggregate inputs|
@@ -341,7 +341,7 @@ operational review. Local implementation gaps remain with 07.
 
 Schema 014 only records explicit branch pauses. Staff tools remain
 read-only and a separate owner command is audited. The standalone
-archive from 4bec2d1ed passed validation. Rehearsal restored 1036288
+archive from 6c218565a passed validation. Latest runs covered 71 NVR tests, 172 commercial tests, 69 commercial browser cases and a nine-case rebuild check. Rehearsal restored 1036288
 bytes and refused the previous session. The third six-window CPU
 recording replay passed following two failed attempts. See the
 [work log](adaptive.md) for costs, cold startup, failed offsets and

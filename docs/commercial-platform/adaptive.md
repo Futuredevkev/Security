@@ -680,3 +680,33 @@ expiration, exceptions and abstention. The latest Linux run passed
 translation extraction passed. The commercial browser run passed
 69 desktop, tablet and mobile tests in 4.9 minutes with synthetic ASGI
 fixtures. The subsequent campaign translation build is separate.
+
+### A04 bounded telemetry
+
+The detector emitter uses decimal strings for process memory.
+The projection parses those strings and requires five readings
+on a stable PID. It reports a 90 percent crossing only within
+60 minutes. Lower uptime resets disk, memory and FPS trends.
+Storage now reports next-sample free-space mean absolute error.
+The fixture measured zero MiB error on a linear decline and
+5.5 minutes to the detector threshold. This is a process share.
+Inspect memory limits and competing processes before acting.
+
+The sensor read reuses the authorized 200-item timeline, taking
+at most 12 live battery readings per channel. It needs five
+samples spanning an hour with gaps up to an hour, stable version
+and area, synchronized time and no increase. The fixture projected
+60 minutes to 20 percent. Projection stops at 24 hours. Check
+the latest synchronized status and sensor supervision. No
+remaining lifetime, physical write latency or failure is inferred.
+The read never changes a device. The 71-test Linux run passed,
+including late data, replacement, missing observations and restarts.
+Security latency p50/p95/p99 was 4.17/5.94/10.45 ms over 40 questions.
+
+The updated commercial build passed nine Playwright cases across
+three sizes for campaigns and staff questions. The NVR lifecycle
+retest passed in 25.5 seconds. The local archive produced with
+python -m commercial.deployment.package from 6c218565a passed
+python -m zipfile -t. SHA-256 was
+3afdd36812caa636f8f3e86f18aecdd4abbddd352348254762794a1972ed620c.
+The archive is a disposable verification artifact.

@@ -696,6 +696,43 @@ class SecurityChat(unittest.TestCase):
         self.db.execute_sql("INSERT INTO recordings VALUES('front',162,160,'main')")
         self.assertIsNone(security_chat._coverage("front", 100, 200)["missingSeconds"])
 
+    def test_battery_projection(self):
+        """Drop stale, late, replaced or mismatched battery readings."""
+        device = dict(
+            device="door",
+            area="main/gate",
+            capability="battery",
+            value=24,
+            unit="percent",
+            quality="synced",
+            availability="online",
+            verdict="live",
+            source_utc=9000,
+        )
+        history = [
+            dict(device, observed=9000 - i * 900, value=24 + i, version=1)
+            for i in range(5)
+        ]
+        self.assertEqual(
+            security_chat._battery(device, history)["batteryLowMinutes"], 60
+        )
+        for change in (
+            dict(verdict="late"),
+            dict(version=2),
+            dict(area="main/other"),
+            dict(value=12),
+            dict(observed=9001),
+        ):
+            rows = history.copy()
+            rows[2] = rows[2] | change
+            self.assertIsNone(security_chat._battery(device, rows)["batteryLowMinutes"])
+        self.assertIsNone(
+            security_chat._battery(device | dict(availability="offline"), history)[
+                "batteryPct"
+            ]
+        )
+        self.assertIsNone(security_chat._battery(device, [])["batteryLowMinutes"])
+
     def test_storage(self):
         """Forecast a known slope and abstain after rotation."""
         now = datetime(
@@ -720,6 +757,35 @@ class SecurityChat(unittest.TestCase):
         self.assertEqual(
             next(t for t in trend if t["camera"] == "front")["lowFpsMinutes"], 2
         )
+        for i, item in enumerate(history):
+            item["service"]["uptime"] = 600 + i * 60
+            item["detectors"] = {
+                "cpu": {"pid": 12, "mem": str(80.5 + i), "temperature": 63}
+            }
+        detector = self.ask("Storage pressure")["rows"][1]
+        self.assertEqual(
+            (detector["memoryPct"], detector["memoryPressureMinutes"]), (84.5, 5.5)
+        )
+        history[-1]["detectors"]["cpu"]["pid"] = 13
+        self.assertIsNone(
+            self.ask("Storage pressure")["rows"][1]["memoryPressureMinutes"]
+        )
+        history[-1]["detectors"]["cpu"]["mem"] = "NaN"
+        self.assertIsNone(self.ask("Storage pressure")["rows"][1]["memoryPct"])
+        history[-1]["service"]["uptime"] = 20
+        self.assertIsNone(self.ask("Storage pressure")["rows"][0]["pressureMinutes"])
+        history[-1]["service"]["uptime"] = 840
+        history.insert(
+            0,
+            dict(
+                service=dict(
+                    last_updated=now - 300,
+                    uptime=540,
+                    storage={security_chat.RECORD_DIR: dict(free=250, total=1000)},
+                )
+            ),
+        )
+        self.assertEqual(self.ask("Storage pressure")["rows"][0]["freeMaeMiB"], 0)
         history[-1]["service"]["storage"][security_chat.RECORD_DIR]["free"] = 400
         self.assertIsNone(
             self.ask("Presión de almacenamiento")["rows"][0]["pressureMinutes"]

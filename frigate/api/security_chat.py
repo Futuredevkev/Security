@@ -346,6 +346,67 @@ def _events(request: Request, body: Question, result: Row) -> None:
             )
 
 
+def _battery(device: Row, timeline: list[Row]) -> Row:
+    """Use only a contiguous run of live samples from the current device and area."""
+    from sensors.contract import METRICS
+
+    unknown = dict(batteryPct=None, batteryLowMinutes=None)
+    value = device.get("value")
+    if (
+        device.get("quality") != "synced"
+        or device.get("availability") != "online"
+        or device.get("verdict") != "live"
+        or device.get("unit") != "percent"
+        or not _metric(value)
+        or value > 100
+    ):
+        return unknown
+    samples: list[tuple[float, float]] = []
+    version = None
+    for entry in timeline[:200]:
+        if entry["device"] != device["device"] or entry["capability"] != "battery":
+            continue
+        observed = entry["observed"]
+        level = entry["value"]
+        if (
+            entry["area"] != device["area"]
+            or entry["verdict"] != "live"
+            or entry["unit"] != "percent"
+            or not _metric(observed)
+            or not _metric(level)
+            or level > 100
+        ):
+            break
+        if not samples:
+            version = entry["version"]
+            if observed != device.get("source_utc") or level != value:
+                break
+        elif (
+            version != entry["version"]
+            or not 0 < samples[-1][0] - observed <= 3600
+            or level < samples[-1][1]
+        ):
+            break
+        samples.append((observed, level))
+        if len(samples) == 12:
+            break
+    limit = METRICS["battery"][3]
+    minutes = None
+    if limit is not None and value <= limit:
+        minutes = 0.0
+    elif (
+        limit is not None
+        and len(samples) >= 5
+        and samples[0][0] - samples[-1][0] >= 3600
+    ):
+        rate = median(
+            (b[1] - a[1]) / (a[0] - b[0]) for a, b in zip(samples, samples[1:])
+        )
+        if rate > 0 and (value - limit) / rate <= 86400:
+            minutes = round((value - limit) / rate / 60, 1)
+    return dict(batteryPct=value, batteryLowMinutes=minutes)
+
+
 def _sensors(request: Request, result: Row, check: Callable[[], None]) -> None:
     sites = sensor_console.visible_sites(request)
     if not sites:
@@ -368,13 +429,7 @@ def _sensors(request: Request, result: Row, check: Callable[[], None]) -> None:
                 {
                     **source,
                     **(
-                        dict(
-                            batteryPct=d.get("value")
-                            if d.get("unit") == "percent"
-                            and d.get("quality") == "synced"
-                            and d["availability"] == "online"
-                            else None
-                        )
+                        _battery(d, status["timeline"])
                         if d["capability"] == "battery"
                         else {}
                     ),
@@ -455,9 +510,63 @@ def _metric(value: object) -> TypeGuard[float]:
     )
 
 
+def _since_restart(history: list[Row]) -> list[Row]:
+    """Limit trend calculation to the latest uninterrupted uptime sequence."""
+    samples = history[-30:]
+    last = None
+    for i in reversed(range(len(samples))):
+        item = samples[i]
+        service = item.get("service") if isinstance(item, dict) else None
+        uptime = service.get("uptime") if isinstance(service, dict) else None
+        if last is not None and (not _metric(uptime) or uptime > last):
+            return samples[i + 1 :]
+        last = uptime if _metric(uptime) else None
+    return samples
+
+
+def _detector_trend(history: list[Row], key: str, pid: object) -> Row:
+    """Estimate process memory pressure only for a single continuous PID."""
+    points: list[tuple[float, float]] = []
+    for item in history:
+        service = item.get("service") if isinstance(item, dict) else None
+        detectors = item.get("detectors") if isinstance(item, dict) else None
+        detector = detectors.get(key) if isinstance(detectors, dict) else None
+        if (
+            not isinstance(detector, dict)
+            or not isinstance(service, dict)
+            or detector.get("pid") != pid
+        ):
+            points.clear()
+            continue
+        stamp = service.get("last_updated")
+        value = detector.get("mem")
+        if isinstance(value, str) and re.fullmatch(
+            r"[0-9]{1,3}(?:[.][0-9]{1,4})?", value
+        ):
+            value = float(value)
+        if not _metric(stamp) or not _metric(value) or value > 100:
+            points.clear()
+            continue
+        if points and not 0 < stamp - points[-1][0] <= 120:
+            points.clear()
+        points.append((stamp, value))
+    memory = points[-1][1] if points else None
+    minutes = None
+    if memory is not None and _metric(pid) and pid > 0 and len(points) >= 5:
+        slope = median(
+            (b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(points, points[1:])
+        )
+        if memory >= 90:
+            minutes = 0.0
+        elif slope > 0 and (90 - memory) / slope <= 3600:
+            minutes = round((90 - memory) / slope / 60, 1)
+    return dict(memoryPct=memory, memoryPressureMinutes=minutes)
+
+
 def _storage(history: list[Row], result: Row, now: float) -> None:
     points: list[tuple[float, float, float]] = []
-    for item in history[-30:]:
+    history = _since_restart(history)
+    for item in history:
         service = item.get("service") if isinstance(item, dict) else None
         storage = service.get("storage") if isinstance(service, dict) else None
         disk = storage.get(RECORD_DIR) if isinstance(storage, dict) else None
@@ -492,6 +601,10 @@ def _storage(history: list[Row], result: Row, now: float) -> None:
     reserve = total / 10
     slopes = [(a[1] - b[1]) / (b[0] - a[0]) for a, b in zip(points, points[1:])]
     rate = median(slopes) if len(slopes) >= 4 else 0
+    errors = [
+        abs((median(slopes[:i]) - slopes[i]) * (points[i + 1][0] - points[i][0]))
+        for i in range(4, len(slopes))
+    ]
     minutes = (
         0
         if free <= reserve
@@ -506,6 +619,7 @@ def _storage(history: list[Row], result: Row, now: float) -> None:
             total=len(points),
             freeMiB=free,
             pressureMinutes=minutes,
+            freeMaeMiB=round(sum(errors) / len(errors), 2) if errors else None,
             full=free == 0,
             retentionUnmet=history[-1]["service"].get("retention_unmet"),
         )
@@ -516,13 +630,12 @@ def _storage(history: list[Row], result: Row, now: float) -> None:
             detector = detectors[key]
             if isinstance(detector, dict):
                 heat = detector.get("temperature")
-                memory = detector.get("mem")
                 result["rows"].append(
                     dict(
                         detector=key,
                         updated=stamp,
                         temperatureC=heat if _metric(heat) else None,
-                        memoryPct=memory if _metric(memory) else None,
+                        **_detector_trend(history, key, detector.get("pid")),
                     )
                 )
 
@@ -780,7 +893,7 @@ def _alerts(
 def _camera_trend(history: list[Row], name: str, now: float) -> Row:
     points: list[tuple[float, float]] = []
     target = None
-    for sample in history[-30:]:
+    for sample in _since_restart(history):
         service = sample.get("service") if isinstance(sample, dict) else None
         sources = sample.get("cameras") if isinstance(sample, dict) else None
         camera = sources.get(name) if isinstance(sources, dict) else None
