@@ -20,6 +20,7 @@ def collect(build: Path) -> dict[str, bytes]:
             "--format=zip",
             commit.decode(),
             "commercial",
+            "local_ai.py",
             "web/src/components/ui",
             "web/themes",
             "web/src/assets/fonts",
@@ -45,6 +46,7 @@ def collect(build: Path) -> dict[str, bytes]:
                 )
                 or name
                 in {
+                    "local_ai.py",
                     "commercial/requirements.txt",
                     "commercial/deployment/commercial.service",
                 }
