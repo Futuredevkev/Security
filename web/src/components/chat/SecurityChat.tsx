@@ -165,6 +165,8 @@ export default function SecurityChat({ back }: { back: () => void }) {
         "observed",
         "received",
         "updated",
+        "lastResumed",
+        "areaLastResumed",
         "start",
         "end",
         "split",

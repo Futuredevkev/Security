@@ -336,7 +336,7 @@ operational review. Local implementation gaps remain with 07.
 |A06|campaign_rules.py, campaigns.py and Projections.test_campaign|Five tickets, 300010 minor units. Suppress below five. Owner pauses outcomes|No verified exposure, margin or causal comparison. Overlap prevents summing|
 |A07|service_capacity.py and Weekly.test_hour|Two stations, 90 minute deficit. Withdraw staffing input or pause capacity|Aggregate staffing inputs require validation and follow-up waits|
 |A08|api/learning.py and test_review_geometry|50 point hypothetical gain after masking. Withdraw plans. Named administrator only|One calibrated image plane, no installed coverage assertion|
-|A09|security_chat.py, test_zone_matrix, test_projection_limits and test_late_and_offline|Admin plus monitor permissions. One missing channel. Remove bindings. Capped at 12 cameras|No continuous per-zone useful-vision SLA or historical recovery duration|
+|A09|security_chat.py, test_zone_matrix, test_projection_limits and test_late_and_offline|Admin plus monitor permissions. One missing channel. Remove bindings. Capped at 12 cameras|test_recording_recovery measures finalized recording resumption and overlap. No continuous useful-vision SLA|
 |A10|security_chat.py and test_patterns|Two confirmations in three reviews. 0.286 per recorded hour. Doubt removes recurrence. Evidence rechecks ownership|No sequence-level holdout forecast or validated opportunity model|
 
 Schema 014 only records explicit branch pauses. Staff tools remain

@@ -568,3 +568,16 @@ Missing or stale sensor data cannot establish protection. Reviewed
 incident counts use recorded hours and omit comparisons on gaps.
 A doubtful correction withdraws the recurrence. No operational
 threshold, notification, detector or device state changed.
+
+### A09 recording continuity
+
+The query now merges overlapping files per camera before counting
+simultaneous views in a verified site, partition and sensor zone.
+Only matched views returned by the bounded report contribute. The
+fixture in test_recording_recovery measures a 30-second camera gap,
+40 seconds of simultaneous absence, 25 seconds of redundancy and
+resumption at second 150. A different site cannot fill the gap.
+Trailing absence may include segments awaiting finalization.
+Reversed timestamps or truncation invalidate the aggregate. All 66
+focused tests, mypy on the changed API, Ruff, ESLint on the changed
+component and extraction of 2669 translation keys passed.

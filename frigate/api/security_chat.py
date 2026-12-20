@@ -181,7 +181,37 @@ def session_revision(request: Request, review: str = "") -> str:
     ).hexdigest()
 
 
-def _coverage(name: str, start: float, end: float) -> Row:
+def _continuity(edges: dict[float, int], start: float, end: float) -> Row:
+    """Measure union and overlap of finalized recordings from distinct views."""
+    active = 0
+    last = start
+    missing = redundant = longest = running = 0.0
+    recovered = None
+    for stamp in sorted(set(edges) | {end}):
+        duration = stamp - last
+        if not active:
+            missing += duration
+            running += duration
+            longest = max(longest, running)
+        elif active >= 2:
+            redundant += duration
+        active += edges.get(stamp, 0)
+        if active and running and stamp < end:
+            recovered = stamp
+            running = 0
+        last = stamp
+    return dict(
+        missingSeconds=round(missing, 3),
+        longestGapSeconds=round(longest, 3),
+        trailingGapSeconds=round(running, 3),
+        lastResumed=recovered,
+        redundantSeconds=round(redundant, 3),
+    )
+
+
+def _coverage(
+    name: str, start: float, end: float, edges: dict[float, int] | None = None
+) -> Row:
     # Peewee stubs retain the model type after tuples() and dicts().
     segments = cast(
         list[tuple[float, float]],
@@ -198,19 +228,57 @@ def _coverage(name: str, start: float, end: float) -> Row:
             .tuples()
         ),
     )
-    cursor = start
-    gap = 0.0
-    for left, right in segments[:5000]:
-        gap += max(0, left - cursor)
-        cursor = max(cursor, right)
-    return dict(
+    result = dict(
         camera=name,
         segments=min(len(segments), 5000),
-        missingSeconds=round(gap + max(0, end - cursor), 3)
-        if len(segments) <= 5000
-        else None,
         limited=len(segments) > 5000,
+        missingSeconds=None,
     )
+    if result["limited"] or end <= start:
+        return result
+    cursor = start
+    points: dict[float, int] = {}
+    for left, right in segments:
+        if not _metric(left) or not _metric(right) or right <= left:
+            return result
+        left = max(left, cursor)
+        right = min(right, end)
+        if right <= left:
+            continue
+        points[left] = points.get(left, 0) + 1
+        points[right] = points.get(right, 0) - 1
+        cursor = right
+    if edges is not None:
+        edges.update(points)
+    stats = _continuity(points, start, end)
+    del stats["redundantSeconds"]
+    return {**result, **stats}
+
+
+def _area_recordings(
+    rows: list[Row], timelines: dict[str, dict[float, int]], start: float, end: float
+) -> None:
+    """Combine only the returned views of the same verified monitor area."""
+    groups: dict[tuple[str, str], list[Row]] = {}
+    for row in rows:
+        if "site" in row:
+            groups.setdefault((row["site"], row["area"]), []).append(row)
+    for group in groups.values():
+        if any(row["missingSeconds"] is None for row in group):
+            continue
+        points: dict[float, int] = {}
+        for row in group:
+            for stamp, delta in timelines[row["camera"]].items():
+                points[stamp] = points.get(stamp, 0) + delta
+        stats = _continuity(points, start, end)
+        for row in group:
+            row.update(
+                areaViews=len(group),
+                areaMissingSeconds=stats["missingSeconds"],
+                redundantSeconds=stats["redundantSeconds"],
+                areaLastResumed=stats["lastResumed"],
+                areaTrailingSeconds=stats["trailingGapSeconds"],
+            )
 
 
 def _events(request: Request, body: Question, result: Row) -> None:
@@ -727,7 +795,7 @@ def _area_status(
         if (
             not binding
             or not binding.verified
-            or name not in settings.views
+            or settings.views.get(name) != binding.zone
             or binding.site not in visible
         ):
             continue
@@ -864,6 +932,7 @@ def _read(
             if kind == Read.COVERAGE
             else {}
         )
+        timelines: dict[str, dict[float, int]] = {}
         for name in result["cameras"]:
             check()
             camera = request.app.frigate_config.cameras[name]
@@ -873,7 +942,9 @@ def _read(
                 else {}
             )
             if kind == Read.COVERAGE:
-                summary = _coverage(name, result["start"], result["end"])
+                summary = _coverage(
+                    name, result["start"], result["end"], timelines.setdefault(name, {})
+                )
                 missing = summary["missingSeconds"]
                 zones = sorted(camera.zones)
                 result["limited"] |= len(zones) > 8 or summary["limited"]
@@ -922,6 +993,11 @@ def _read(
                     updated=updated or None,
                     zones=", ".join(camera.zones)[:256],
                 )
+            )
+        if areas:
+            check()
+            _area_recordings(
+                result["coverage"], timelines, result["start"], result["end"]
             )
     if kind in (Read.EVENTS, Read.SIMILAR):
         check()

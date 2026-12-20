@@ -515,6 +515,41 @@ class SecurityChat(unittest.TestCase):
             self.assertEqual(row["coveredPct"], 0)
             self.assertIsNone(row["verifiedVision"])
 
+    def test_recording_recovery(self):
+        """Count overlapping files once and isolate unrelated monitor areas."""
+        self.db.execute_sql("DELETE FROM recordings")
+        self.db.connection().executemany(
+            "INSERT INTO recordings VALUES(?,?,?,'main')",
+            [
+                ("front", 90, 120),
+                ("front", 105, 115),
+                ("front", 150, 180),
+                ("rear", 110, 130),
+                ("rear", 155, 170),
+                ("other", 100, 200),
+            ],
+        )
+        timelines = {}
+        rows = []
+        for name in ("front", "rear", "other"):
+            timelines[name] = {}
+            row = security_chat._coverage(name, 100, 200, timelines[name])
+            row.update(site="west" if name != "other" else "east", area="main/gate")
+            rows.append(row)
+        security_chat._area_recordings(rows, timelines, 100, 200)
+        front, rear, other = rows
+        self.assertEqual(front["longestGapSeconds"], 30)
+        self.assertEqual(front["trailingGapSeconds"], 20)
+        self.assertEqual(front["lastResumed"], 150)
+        self.assertEqual(front["areaViews"], 2)
+        self.assertEqual(front["areaMissingSeconds"], 40)
+        self.assertEqual(rear["redundantSeconds"], 25)
+        self.assertEqual(rear["areaLastResumed"], 150)
+        self.assertEqual(other["areaMissingSeconds"], 0)
+        self.assertIsNone(other["areaLastResumed"])
+        self.db.execute_sql("INSERT INTO recordings VALUES('front',162,160,'main')")
+        self.assertIsNone(security_chat._coverage("front", 100, 200)["missingSeconds"])
+
     def test_storage(self):
         """Forecast a known slope and abstain after rotation."""
         now = datetime(
