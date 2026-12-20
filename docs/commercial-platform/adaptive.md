@@ -751,3 +751,26 @@ stress case. Degenerate polygons are invalid. Limit the plan to
 32 Mi pixel-footprint combinations. The Linux suite passed 72 tests
 after this change, plus focused mypy, Ruff, lint, extraction and
 the E2E production build.
+
+### A01 posting reconciliation
+
+Daily and hourly forecasts now compare gross sales and refunds
+separately against at most 2000 shift postings per day. Both require
+the local shift timezone and posting timestamps within the shift.
+The historical cut uses signed postings, excluding the later mutable
+refund balance of an original ticket. Changing gross and refunds by
+one each leaves the net unchanged but invalidates the test sample.
+Check exceptional calendar dates manually. Historical snapshots of
+the configured exclusions and schedule are unavailable. The last
+commercial discovery run passed all 172 tests in 112.639 seconds.
+The staff bank p50/p95/p99 was 16.84/22.57/23.50 ms.
+
+Combined Linux regression on Python 3.11 passed 278 tests in
+49.696 seconds, including the detector, classification, media,
+proxy, WebSocket, stop-camera-watch, chat approval, similar objects,
+sensors, security, learning and geometry suites. The security bank
+took 5.75/7.95/13.25 ms at p50/p95/p99. Ruff checked and verified
+formatting on all 36 changed Python sources. Strict commercial
+mypy passed on 86 files. The 20 NVR spec lint errors match the
+parent line for line after removing the fixture directory prefix
+and summary. They are in unchanged settings specs.

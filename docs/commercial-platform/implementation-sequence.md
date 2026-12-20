@@ -328,7 +328,7 @@ operational review. Local implementation gaps remain with 07.
 |B|api/learning.py, test_security_chat.test_review_operations, sensors.test_quality|Named admin review and revocation. Combined sensitivity 0.833 versus 0.667, false rate doubled. Keep baseline|No automatic sensor truth or field calibration. test_trial simulates an 80% gate. One false and one correct alert removed. No independent field validation|
 |C|security_alerts/learning.py, test_local_detector and test_learning|6/6 synthetic states versus 2/6 baseline. Eight marker boxes and four negatives on CPU. Retire lab model|No operational corpus, licensed general detector fine-tuning or field accuracy|
 |D|review_policy.py, ReviewLab.tsx, test_learning.test_backup_quarantine, review-lab.spec.ts|One local slot, explicit approval, rollback and restored shadow. Purge before uninstall|test_quota_reduction covers a smaller quota and exact expiration. Installer must change generation. No automatic clone recognition|
-|A01|commercial/insights/forecast.py and commercial.tests.test_forecast|Owner, admin and manager per source permission. Two cuts MAE 0 versus 400 minor units. Pause forecast|Current corrections without full as-of ledger replay|
+|A01|commercial/insights/forecast.py and commercial.tests.test_forecast|Owner, admin and manager per source permission. Two cuts MAE 0 versus 400 minor units. Pause forecast|Gross and refunds checked separately against shift postings. No historical snapshots of exclusions or schedules|
 |A02|service_capacity.py, Weekly.test_queue and admin.spec.ts|One crossing anticipated. Plateau four false warnings/hour. Owner pauses capacity|Manual service counts. Reject live warning use|
 |A03|coverage.py, test_adaptive_coverage and test_review_geometry|100 normal samples and 20 partial obstructions classified correctly. Admin purge or recalibrate|Twenty simulated rain samples stable. Mask changes invalidate calibration. No automatic PTZ position or field reliability|
 |A04|security_chat.py, test_storage and test_late_and_offline|Ten minutes to reserve, two to low FPS on fixture. Stop querying. No machine actions|test_battery_projection estimates 60 minutes to 20 percent. No disk-write latency or battery lifetime claim|
@@ -341,7 +341,7 @@ operational review. Local implementation gaps remain with 07.
 
 Schema 014 only records explicit branch pauses. Staff tools remain
 read-only and a separate owner command is audited. The standalone
-archive from 6c218565a passed validation. Latest runs covered 73 NVR tests including CPU conversion, 172 commercial tests, 69 commercial browser cases and a nine-case rebuild check. Rehearsal restored 1036288
+archive from 6c218565a passed validation. Latest runs covered 278 combined NVR and sensor tests including CPU conversion, 172 commercial tests, 69 commercial browser cases and subsequent nine-case and six-case rebuild checks. Rehearsal restored 1036288
 bytes and refused the previous session. The third six-window CPU
 recording replay passed following two failed attempts. See the
 [work log](adaptive.md) for costs, cold startup, failed offsets and

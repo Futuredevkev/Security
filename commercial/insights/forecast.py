@@ -130,26 +130,38 @@ def project(
         ):
             break
         row = sql(
-            """SELECT gross-refunds FROM sales_day WHERE organization_id=? AND branch_id=?
+            """SELECT gross,refunds FROM sales_day WHERE organization_id=? AND branch_id=?
                   AND currency=? AND day=?""",
             (*keys, currency, day.isoformat()),
         ).fetchone()
-        daily = row[0] if row else 0
-        if hour is None:
-            evidence.append(dict(day=day.isoformat(), net=daily))
-            continue
-        if not any(s[4] <= left and s[0] >= right for s in shifts):
+        gross, refunds = (row[0], row[1]) if row else (0, 0)
+        daily = gross - refunds
+        if hour is not None and not any(s[4] <= left and s[0] >= right for s in shifts):
             break
         marks = ",".join("?" for _ in shifts)
         postings = sql(
-            f"""SELECT e.ts,e.amount,o.id FROM sales_entry e INDEXED BY sales_till
+            f"""SELECT e.ts,e.amount,o.id,e.timezone,e.shift_id FROM sales_entry e INDEXED BY sales_till
             LEFT JOIN mobile_order o ON o.sale=e.id AND o.org=e.organization_id AND o.branch=e.branch_id AND o.state='sold'
             WHERE e.shift_id IN ({marks}) AND e.organization_id=? AND e.branch_id=? AND e.currency=?
             AND e.day=? AND e.action IN ('purchase','refund','void') LIMIT 2001""",
             (*(s[5] for s in shifts), *keys, currency, day.isoformat()),
         ).fetchall()
-        if len(postings) > 2000 or sum(r[1] for r in postings) != daily:
+        # Reconstruct cash flow by posting date. A later refund changes the
+        # ticket's refunded field but must never rewrite an earlier forecast cut.
+        bounds = {s[5]: (s[4], s[0]) for s in shifts}
+        if (
+            len(postings) > 2000
+            or sum(max(0, r[1]) for r in postings) != gross
+            or sum(max(0, -r[1]) for r in postings) != refunds
+            or any(
+                r[3] != scope["zone"] or not bounds[r[4]][0] <= r[0] <= bounds[r[4]][1]
+                for r in postings
+            )
+        ):
             break
+        if hour is None:
+            evidence.append(dict(day=day.isoformat(), net=daily))
+            continue
         value = sum(
             (r[1] if tool == "forecast" else int(r[2] is not None))
             for r in postings

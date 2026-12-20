@@ -344,13 +344,14 @@ class Weekly(SalesFixture):
             for week, net in enumerate([100, 100, 900, 100, 100, 100], 1):
                 day = target - timedelta(weeks=week)
                 stamp = int(day.timestamp())
+                shift = uuid4().hex
                 db.execute(
                     "INSERT INTO sales_shift VALUES(?,?,?,?,?,?,?,?,0,0,?,0)",
                     (
                         org,
                         branch,
                         self.register,
-                        uuid4().hex,
+                        shift,
                         user,
                         stamp,
                         "UYU",
@@ -362,6 +363,28 @@ class Weekly(SalesFixture):
                     "INSERT INTO sales_day(organization_id,branch_id,currency,day,gross,refunds) VALUES(?,?,?,?,?,?)",
                     (org, branch, "UYU", day.date().isoformat(), net + 10, 10),
                 )
+                for index, (action, amount) in enumerate(
+                    (("purchase", net + 10), ("refund", -10))
+                ):
+                    db.execute(
+                        """INSERT INTO sales_entry(seq,organization_id,branch_id,id,actor_id,register_id,shift_id,action,ts,day,timezone,currency,amount,cash,payments,items)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,'UYU',?,?,'{}','[]')""",
+                        (
+                            100 + 2 * week + index,
+                            org,
+                            branch,
+                            uuid4().hex,
+                            user,
+                            self.register,
+                            shift,
+                            action,
+                            stamp + index,
+                            day.date().isoformat(),
+                            str(zone),
+                            amount,
+                            amount,
+                        ),
+                    )
         reply = ask(client, branch, "Pronóstico de ventas netas")
         score = reply["rows"][0]
         self.assertEqual(
@@ -372,3 +395,9 @@ class Weekly(SalesFixture):
             len(ask(client, branch, question, evidence=True)["evidence"]), 6
         )
         self.assertFalse(ask(client, branch, question, currency="USD")["rows"])
+        with self.db.transaction(write=True) as db:
+            db.execute(
+                "UPDATE sales_day SET gross=gross+1,refunds=refunds+1 WHERE branch_id=? AND day=?",
+                (branch, day.date().isoformat()),
+            )
+        self.assertFalse(ask(client, branch, question)["rows"])
