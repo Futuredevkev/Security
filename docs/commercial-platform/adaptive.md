@@ -610,3 +610,21 @@ boundary and allowed a purge. Linux reran 68 tests successfully.
 The latest bounded segment measurements were 4.12/6.22/14.48 ms
 at 10/1000/5001 segments. Security questions took 4.44/6.57/9.75 ms
 at p50/p95/p99. The updated web production build passed.
+
+### A02 and A07 planned and observed staffing
+
+QueueSample accepts paired planned_posts and open_posts arrays for
+the same consecutive five-minute intervals as arrivals. Zero means
+a closed station group. Positive service during closure is invalid.
+Use complete=false for occlusion, gaps or unreviewed counts. Never
+derive attendance from a camera. The first two slots initialize
+demand. Subsequent predictions use prior demand and the plan.
+Actual open stations and waits score the result after each interval.
+The historical test observed 15 missing station minutes and two
+target misses in three scored intervals. Only one coincided with
+fewer stations than projected. Holding the observations fixed and
+changing the actual staffing did not alter the predicted wait error.
+Remove both arrays to return to constant staffing. The owner can
+pause capacity analysis. Ruff, strict mypy, locale checks, lint
+and staff and portal builds passed. The NVR review browser retest
+also passed in 23.1 seconds.

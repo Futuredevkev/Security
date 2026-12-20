@@ -79,6 +79,42 @@ class Weekly(SalesFixture):
             403,
         )
 
+    def test_post_history(self) -> None:
+        """Replay a peak and a closure without giving the predictor actual staffing."""
+        now = int(time.time())
+        sample = QueueSample(
+            end=now,
+            stations=1,
+            waiting=8,
+            arrivals=[5, 5, 10, 6, 5],
+            served=[5, 5, 5, 0, 7],
+            abandoned=[0, 0, 0, 1, 0],
+            planned_posts=[1, 1, 2, 2, 2],
+            open_posts=[1, 1, 1, 0, 2],
+            waits=[0, 0, 6, 10, 4],
+            capacity=60,
+            complete=True,
+        )
+        settings = self.config.model_copy(update={"queues": {self.branch_id: sample}})
+        result = ask(
+            self.login(settings=settings), self.branch_id, "Required stations"
+        )["rows"][0]
+        self.assertEqual(result["absentPostMinutes"], 15)
+        self.assertEqual(result["waitChecks"], 3)
+        self.assertEqual(result["overTarget"], 2)
+        self.assertEqual(result["shortOverTarget"], 1)
+        full = sample.model_copy(update={"open_posts": sample.planned_posts}).scenarios(
+            now
+        )[0]
+        self.assertEqual(full["absentPostMinutes"], 0)
+        self.assertEqual(full["waitMae"], result["waitMae"])
+        self.assertFalse(sample.model_copy(update={"complete": False}).scenarios(now))
+        for history in (None, [1, 1, 1], [1, 1, 0, 1, 1]):
+            with self.assertRaises(ValueError):
+                QueueSample.model_validate(
+                    sample.model_dump() | {"open_posts": history}
+                )
+
     def test_read_pressure(self) -> None:
         """Measure independent staff sessions and concurrent reads with recovery."""
         from concurrent.futures import ThreadPoolExecutor

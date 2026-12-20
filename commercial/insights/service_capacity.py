@@ -36,6 +36,8 @@ class QueueSample(BaseModel):
     cooldown: int = Field(default=10, ge=5, le=60)
     recovery: int = Field(default=1, ge=1, le=10000)
     staffing: Staffing | None = None
+    planned_posts: list[int] | None = Field(default=None, min_length=3, max_length=12)
+    open_posts: list[int] | None = Field(default=None, min_length=3, max_length=12)
     waits: list[int] | None = Field(default=None, min_length=3, max_length=12)
 
     @model_validator(mode="after")
@@ -50,12 +52,24 @@ class QueueSample(BaseModel):
             )
         ):
             raise ValueError("Invalid wait series or recovery band")
+        for posts in (self.planned_posts, self.open_posts):
+            if posts is not None and (
+                len(posts) != len(self.arrivals)
+                or any(not 0 <= n <= 100 for n in posts)
+            ):
+                raise ValueError("Invalid station history")
+        if (self.planned_posts is None) != (self.open_posts is None):
+            raise ValueError("Incomplete station history")
         pending = self.waiting
-        for incoming, served, lost in zip(
-            self.arrivals[::-1], self.served[::-1], self.abandoned[::-1], strict=True
+        for incoming, served, lost, available in zip(
+            self.arrivals[::-1],
+            self.served[::-1],
+            self.abandoned[::-1],
+            (self.open_posts or [self.stations] * len(self.served))[::-1],
+            strict=True,
         ):
             if not all(0 <= n <= 10000 for n in (incoming, served, lost)) or (
-                served and not self.stations
+                served and not available
             ):
                 raise ValueError("Invalid count")
             pending += served + lost - incoming
@@ -69,7 +83,9 @@ class QueueSample(BaseModel):
             return {}
         net = [a - b for a, b in zip(self.arrivals, self.abandoned, strict=True)]
         pending = self.waiting + sum(self.served) - sum(net)
-        throughput = self.capacity * self.stations / 60
+        planned = self.planned_posts or [self.stations] * len(net)
+        opened = self.open_posts or planned
+        short_minutes = exceeded = short_exceeded = short_slots = evaluated = 0
         active = False
         next_warning = 0
         hits = misses = false = 0
@@ -78,6 +94,21 @@ class QueueSample(BaseModel):
         for i, incoming in enumerate(net):
             actual = pending + incoming - self.served[i]
             if i >= 2:
+                throughput = self.capacity * planned[i] / 60
+                # Score the recommendation only after seeing actual staffing and waits.
+                needed = ceil(
+                    (max(0, sum(net[:i]) / (5 * i)) + pending / self.target)
+                    * 60
+                    / self.capacity
+                )
+                short_minutes += 5 * max(0, planned[i] - opened[i])
+                if self.waits is not None:
+                    evaluated += 1
+                    short = opened[i] < needed
+                    over = self.waits[i] > self.target
+                    short_slots += int(short)
+                    exceeded += int(over)
+                    short_exceeded += int(short and over)
                 estimate = max(0.0, pending + sum(net[:i]) / i - throughput * 5)
                 if self.waits is not None and throughput:
                     errors.append(abs(estimate / throughput - self.waits[i]))
@@ -98,6 +129,17 @@ class QueueSample(BaseModel):
                     next_warning = i * 5 + self.cooldown
             pending = actual
         return dict(
+            **(
+                dict(
+                    absentPostMinutes=short_minutes,
+                    waitChecks=evaluated,
+                    belowRange=short_slots if evaluated else None,
+                    overTarget=exceeded if evaluated else None,
+                    shortOverTarget=short_exceeded if evaluated else None,
+                )
+                if self.open_posts is not None
+                else {}
+            ),
             replayMinutes=(len(net) - 2) * 5,
             leadMinutes=5 if hits else None,
             precisionPct=round(100 * hits / (hits + false)) if hits + false else None,
