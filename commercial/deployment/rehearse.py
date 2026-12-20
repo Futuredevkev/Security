@@ -80,7 +80,7 @@ class Rehearsal(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             Database(snapshot).restore(restored)
         with Database(restored).transaction() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 12)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 13)
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
             for table, expected in (
@@ -88,6 +88,7 @@ class Rehearsal(unittest.TestCase):
                 ("sales_freeze", 1),
                 ("sessions", 0),
                 ("synthetic_template", 0),
+                ("incentive_event", 0),
             ):
                 self.assertEqual(
                     db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], expected

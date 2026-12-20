@@ -237,3 +237,23 @@ implementation can reuse the synthetic order fixtures and review the
 period and tie tests independently. Assistant integration and combined
 workload acceptance remain separate. Restore only to a fresh database and
 check post-snapshot activity independently before resuming.
+
+## 03 Team periods and incentives
+
+Parent fff2f4efdaa0aeea7dc1d1712cb249409e10284c. See the
+[staff guide, access matrix and H1 through H8 evidence](team-incentives.md).
+Schema 013 adds isolated rehearsal events. Keep Team off outside synthetic
+trials. The original Team, order proposal and customer program retain their
+own rules. No new Frigate route, model, device, payroll or external action.
+
+Stage 06 may use only authenticated list and view projections from
+team/incentives. Honor the actor, source time, rule, approval history,
+incomplete fees and absent comparisons. Never forward commands from model
+output. Reuse Incentives.test_combined and test_late for independent
+amounts and reversals. Retain the sales freeze after restore until all
+later receipts and staff decisions have been checked separately.
+
+Commercial discovery passed 143 tests, focused browser checks passed 30
+and the isolated NVR checks passed 93. The inherited NVR specification
+lint still reports 20 errors in 49 files. Full campaign review remains
+slower than the checkout target at 10000 profiles. No field acceptance.
