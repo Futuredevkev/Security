@@ -309,3 +309,17 @@ the access filter withdraws the comparison. In test_access_rates the
 same 12 clean slots one week apart showed 12 to 24 crossings per hour
 and 45 to 30 seconds inside. A late slot hid the estimate. That result
 does not measure checkout waiting or establish why flow changed.
+
+## A06 opt-ins and redemption
+
+In Projections.test_campaign, five synthetic members made five purchases
+totaling 300010 minor units. An identical receipt initially tripped
+the existing duplicate protection. Use distinct amounts and keep the
+guard enabled. A pending erasure brought the cohort to four and the
+staff evidence refresh withheld the report. Recheck opt-ins and awards
+against active membership and segmentation. No awards means an unknown
+redemption percentage. A redeemed slot uses its pinned planned cost.
+An opt-in is not exposure. Budget is not realized cost. There is no
+joined impression log or randomized comparison in this installation.
+Never sum qualifying totals across overlapping promotions. Disable
+campaign_outcomes for the branch to remove the projection.

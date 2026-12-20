@@ -467,7 +467,7 @@ function Conversation({
 }
 
 const moneyKeys =
-  "estimate lowNet highNet lastNet mae baselineMae bias gross refunds fee remaining net average delta volume basket timing credited target gap amount individual group cap fixed threshold previous priorCredit share budget allocated left".split(
+  "estimate lowNet highNet lastNet mae baselineMae bias gross refunds fee remaining net average delta volume basket timing credited target gap amount individual group cap fixed threshold previous priorCredit share budget allocated redemptionBudget left".split(
     " ",
   );
 const times = "first stop hour expires".split(" ");

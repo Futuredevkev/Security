@@ -91,6 +91,7 @@ def scores(
         OR EXISTS(SELECT 1 FROM campaign_interval WHERE campaign=:cid AND e.seq>first_seq
         AND (last_seq IS NULL OR e.seq<=last_seq)))
       AND l.segmentation=1 AND c.active=1 AND m.active=1
+      AND (:analysis=0 OR NOT EXISTS(SELECT 1 FROM portal_request WHERE customer_id=c.id))
       AND (:audience!='birthday' OR l.birthday_month=cast(substr(e.day,6,2) AS INTEGER))
       AND (:audience!='inactive' OR EXISTS(SELECT 1 FROM sales_entry h WHERE h.branch_id=e.branch_id
         AND h.member_id=l.member_id AND h.action='purchase' AND h.ts<:first AND h.amount>h.refunded
@@ -102,6 +103,7 @@ def scores(
             branch=loyalty.scope[1],
             currency=loyalty.currency,
             ref=r.metric == "referrals",
+            analysis=observed is not None,
             start=max(start, first),
             stop=stop,
             first=first,

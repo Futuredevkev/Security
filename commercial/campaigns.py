@@ -193,11 +193,32 @@ def budget(engine: Loyalty, cid: str, *, outcomes: bool = False) -> Row:
     if outcomes:
         if len(values) < 5 or engine.held or _limits(engine)["blocked"]:
             return dict(provisional=True, rows=[], warnings=["private"])
-        awards, redeemed = engine.conn.execute(
-            """SELECT count(*),count(*) FILTER (WHERE state='redeemed')
-            FROM campaign_award WHERE campaign=? AND state!='corrected'""",
-            (cid,),
-        ).fetchone()
+        # Opt-in aliases are not impressions. Count only still-consenting members.
+        participants = engine.conn.execute(
+            """SELECT count(*) FROM campaign_alias a
+            JOIN loyalty_link l ON l.customer_id=a.customer
+            JOIN customer c ON c.id=l.customer_id
+            JOIN loyalty_member m ON m.id=l.member_id
+            WHERE a.campaign=? AND l.organization_id=? AND l.branch_id=?
+            AND l.segmentation=1 AND m.active=1 AND c.active=1
+            AND NOT EXISTS(SELECT 1 FROM portal_request WHERE customer_id=c.id)""",
+            (cid, *engine.scope),
+        ).fetchone()[0]
+        by_slot = engine.conn.execute(
+            """SELECT slot,count(*),count(*) FILTER (WHERE state='redeemed')
+            FROM campaign_award a
+            WHERE campaign=? AND state!='corrected'
+            AND EXISTS(SELECT 1 FROM loyalty_link l
+                JOIN customer c ON c.id=l.customer_id JOIN loyalty_member m ON m.id=l.member_id
+                WHERE l.member_id=a.member AND l.organization_id=? AND l.branch_id=?
+                AND l.segmentation=1 AND c.active=1 AND m.active=1
+                AND NOT EXISTS(SELECT 1 FROM portal_request WHERE customer_id=c.id))
+            GROUP BY slot""",
+            (cid, *engine.scope),
+        ).fetchall()
+        awards = sum(item[1] for item in by_slot)
+        redeemed = sum(item[2] for item in by_slot)
+        redemption_budget = sum(r.prizes[slot].cost * n for slot, _, n in by_slot)
         return dict(
             provisional=row["state"] != "closed" or values != plan["scores"],
             rows=[
@@ -206,6 +227,9 @@ def budget(engine: Loyalty, cid: str, *, outcomes: bool = False) -> Row:
                     first=max(first, row["effective"] or first),
                     stop=stop,
                     qualified=len(values),
+                    participants=participants if participants >= 5 else None,
+                    redemptionBudget=redemption_budget,
+                    redemptionPct=round(100 * redeemed / awards) if awards else None,
                     awards=awards,
                     redeemed=redeemed,
                     allocated=r.budget - plan["remaining"],

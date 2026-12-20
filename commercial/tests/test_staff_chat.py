@@ -639,3 +639,42 @@ class Projections(TestCase):
             self.assertIn("private", hidden["warnings"])
             ask(analyst, south, q, 403, subject=cid)
         ask(lab.staff, south, "Campaign budget", 403, subject=cid)
+        from commercial.tests.test_portal import LOGIN
+
+        for n in range(4):
+            lab.portal.cookies.clear()
+            lab.invitation = lab.staff_action("invite")["code"]
+            with patch.dict(LOGIN, number=f"{n + 1:016d}"):
+                lab.enroll()
+                lab.call("join", version=1, confirmed=True, segmentation=True)
+                lab.call("participate", campaign=cid)
+                code = lab.call("present")["code"]
+                preview = lab.staff_action("preview", amount=60001 + n, code=code)
+                lab.staff_action(
+                    "purchase",
+                    amount=60001 + n,
+                    expected_points=6,
+                    code=code,
+                    version=preview["version"],
+                    program_version=1,
+                    payments={"cash": 60001 + n},
+                )
+        outcome = ask(
+            analyst, lab.branch_id, "Campaign outcomes", subject=cid, evidence=True
+        )["rows"][0]
+        self.assertEqual(
+            (outcome["net"], outcome["tickets"], outcome["participants"]),
+            (300010, 5, 5),
+        )
+        self.assertIsNone(outcome["redemptionPct"])
+        self.assertEqual(outcome["redemptionBudget"], 0)
+        with lab.db.transaction(write=True) as conn:
+            conn.execute(
+                "INSERT INTO portal_request SELECT id,organization_id,branch_id,? FROM customer WHERE organization_id=? AND branch_id=? LIMIT 1",
+                (int(time.time()), lab.org, lab.branch_id),
+            )
+        self.assertFalse(
+            ask(
+                analyst, lab.branch_id, "Campaign outcomes", subject=cid, evidence=True
+            )["rows"]
+        )
