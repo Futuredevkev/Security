@@ -798,3 +798,34 @@ seconds and restore took 0.0324 seconds. No runtime dependency
 or lockfile change. The six-window recording measurements predate
 the later refinements. No repeat on a field installation or real
 language model is implied.
+
+## Six-window repeat on 52c3b61c8
+
+Ran python -u frigate/test/adaptive_replay.py with the same offline
+profile after the review, telemetry and forecast changes. Cold health
+took 52.254 seconds, before worker readiness and a 55-second warmup.
+All six probes returned zero. Values below are p50/p95/p99 in ms,
+NVR CPU cores and cumulative finalized frames for each camera.
+
+|Window|Security|Staff|Overview|CPU|Frames per camera|
+|---|---|---|---|---|---|
+|Off|None|None|None|0.304|1800|
+|Security|6.20/7.82/8.87|None|None|0.304|2100|
+|Staff|None|13.50/17.45/21.68|9.95/13.66/15.72|0.300|2600|
+|Both|6.21/8.11/10.11|13.85/18.12/21.35|10.10/13.95/17.14|0.306|3000|
+|Training|6.19/7.69/8.26|13.90/17.65/20.45|10.13/13.72/15.98|0.297|3400|
+|Recovery|None|None|None|0.336|3900|
+
+All 42 samples reported zero skips and drops. Each camera ended at
+39 finalized segments, 390 seconds and 11441573 bytes. All measured
+gaps and frame discrepancies were zero. NVR memory ranged from
+929210368 to 1010073600 bytes. Available GPU memory at the boundaries
+was 5835 to 5876 MiB. First security request 341.90 ms, first staff
+request 12.85 ms. The slowest of six training calls took 139.48 ms
+including repository work, above the earlier 74.98 ms maximum.
+No isolated compute breakdown was collected. A 100 ms end-to-end
+training guarantee would be unsupported. No language provider ran.
+The harness exited successfully and its project containers, networks
+and volumes were absent after teardown. This repeat supersedes the
+earlier timing caveat for the current branch. It uses the pinned
+reference recorder and two synthetic sources only.
