@@ -136,7 +136,21 @@
     "trendSamples": "Trend samples",
     "lowFpsMinutes": "Minutes to low FPS",
     "previousRate": "Previous cases per recorded hour",
-    "currentRate": "Current cases per recorded hour"
+    "currentRate": "Current cases per recorded hour",
+    "queueDepth": "Pending jobs",
+    "queueLag": "Queue delay (s)",
+    "batteryPct": "Last synchronized battery (%)",
+    "expectedSignals": "Configured sensor channels",
+    "healthySignals": "Online synchronized channels",
+    "missingSignals": "Offline channels",
+    "retentionUnmet": "Retention target missed",
+    "detector": "Detector",
+    "temperatureC": "Temperature (°C)",
+    "memoryPct": "Process memory (%)",
+    "previousReviewed": "Previous reviewed cases",
+    "currentReviewed": "Current reviewed cases",
+    "previousShare": "Previous confirmed share (%)",
+    "currentShare": "Current confirmed share (%)"
   },
   "matches": "Visual similarity is a hypothesis. It cannot establish identity.",
   "code": {
@@ -164,7 +178,7 @@
     "false_alarm": "False alarm",
     "confirmed_threat": "Confirmed threat"
   },
-  "patternNote": "Resolved, confirmed incidents by local hour. At least two in either seven-day period. Check recording gaps and rule changes before comparing counts.",
+  "patternNote": "Resolved, confirmed incidents by local hour. At least two in either seven-day period. Check recording gaps and rule changes before comparing counts. Shares use resolved reviews. Rates require seven complete recorded hours and are limited to the first four groups. Small counts are uncertain.",
   "storageNote": "Recording volume, last 30 samples at most. Median consumption to 10% free space requires five consecutive samples. Cleanup resets the estimate. Check retention and writes.",
   "matrixNote": "Last hour of finalized main recordings per camera. Zones on the same camera share the same recording. Verify masks, useful view and detection on site. A live signal or a contact cannot prove recording.",
   "lab": {

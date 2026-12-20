@@ -33,6 +33,39 @@ class TestCoverage(TestCase):
         self.assertEqual(guard.inspect(view, image, 9), "stable")
         self.assertTrue(guard.frozen)
 
+    def test_frame_budget(self) -> None:
+        """Replay stationary texture, highlights and simulated partial obstruction."""
+        from time import perf_counter
+
+        rng = np.random.default_rng(13)
+        image = rng.integers(30, 210, (128, 128), dtype=np.uint8)
+        view = View("gate", "fixed", "day", 2)
+        guard = ImageCheck(view, image)
+        false = missed = 0
+        start = perf_counter()
+        for tick in range(120):
+            sample = image.copy()
+            if tick % 3 == 0:
+                sample[:12, :12] = 250
+            elif tick % 3 == 1:
+                sample += 15
+            if tick >= 100:
+                sample[:64] = 0
+            status = guard.inspect(view, sample, tick * 5)
+            false += int(tick < 100 and status != "stable")
+            missed += int(tick >= 100 and status != "partial")
+        print(
+            "Image ms/sample",
+            round(1000 * (perf_counter() - start) / 120, 3),
+            "false",
+            false,
+            "missed",
+            missed,
+        )
+        self.assertEqual((false, missed), (0, 0))
+        self.assertTrue(guard.frozen)
+        self.assertEqual(ImageCheck(view, image).inspect(view, image, 605), "stable")
+
     def test_plan(self) -> None:
         """Compare two footprints with a private strip and a lost source."""
 

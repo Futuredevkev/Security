@@ -276,8 +276,34 @@ class SecurityChat(unittest.TestCase):
             )
             self.assertEqual(reply.json(), expected)
         self.lab.now += 10000
+        import json
+
+        settings = self.lab.root / "coverage.json"
+        os.environ["FRIGATE_REVIEW_POLICY"] = str(settings)
+        settings.write_text(
+            json.dumps(
+                dict(
+                    generation="lab",
+                    views={"front": "gate"},
+                    bindings={
+                        "front": dict(
+                            site="west",
+                            zone="gate",
+                            partition="main",
+                            sensor_zone="front",
+                            verified=True,
+                        )
+                    },
+                )
+            )
+        )
+        matrix = self.ask("Zone coverage")["coverage"]
+        self.assertEqual([r["missingSignals"] for r in matrix if "site" in r], [1])
+        self.assertFalse(any("site" in r for r in matrix if r["camera"] != "front"))
         rows = self.ask("Sensors")["rows"]
-        entries = [r for r in rows if r["site"] == "west" and r["device"] == "entrance"]
+        entries = [
+            r for r in rows if r["site"] == "west" and r.get("device") == "entrance"
+        ]
         self.assertEqual(
             [r["verdict"] for r in entries if "received" in r], ["live", "late"]
         )
@@ -381,6 +407,7 @@ class SecurityChat(unittest.TestCase):
             },
         )
         settings.write_text(json.dumps(config))
+        session = self.ask("")["revision"]
         self.assertEqual(run("read", 4)["habit"]["status"], "anomaly")
         self.assertEqual(run("exception", 4)["habit"]["status"], "exception")
         self.lab.now += 3601
@@ -456,6 +483,8 @@ class SecurityChat(unittest.TestCase):
         call("rollback", version=version, confirmed=True)
         self.assertEqual(state["active"], version)
         settings.write_text(json.dumps(policy | dict(generation="restored")))
+        call("read", 403)
+        menu = self.ask("")
         call("read")
         self.assertTrue(state["paused"])
         self.assertIsNone(state["active"])
@@ -528,7 +557,11 @@ class SecurityChat(unittest.TestCase):
             self.lab.now = datetime(
                 2026, 12, 18, 12, minute, tzinfo=ZoneInfo(self.config.ui.timezone)
             ).timestamp()
-            key = repo.detect("front", "gate", "intrusion", "high")
+            key = repo.detect(
+                "front", "gate", "intrusion", "high", "2-b" if minute == 1 else ""
+            )
+            if minute == 1:
+                corrected = key
             repo.transition(key, "notified")
             if decision:
                 repo.transition(key, decision, "admin/alex")
@@ -545,10 +578,39 @@ class SecurityChat(unittest.TestCase):
             rows = self.ask(q)["rows"]
             self.assertIsNone(rows[0]["previousRate"])
             self.assertEqual(rows[0]["currentRate"], 0.286)
+            self.assertEqual(rows[0]["event"], "2-b")
+            self.assertEqual(
+                (rows[0]["currentReviewed"], rows[0]["currentShare"]), (3, 66.7)
+            )
             self.assertEqual(
                 [(r["camera"], r["currentCases"], r["previousCases"]) for r in rows],
                 [("front", 2, 0)],
             )
+
+        import json
+
+        from frigate.api import security_alerts
+
+        self.app.include_router(security_alerts.router)
+        settings = self.lab.root / "rules.json"
+        settings.write_text(
+            json.dumps(dict(generation="lab", views=dict(front="gate")))
+        )
+        os.environ["FRIGATE_REVIEW_POLICY"] = str(settings)
+        response = self.client.post(
+            "/security-alerts/learning",
+            json=dict(
+                camera="front",
+                session=self.ask("")["revision"],
+                revision=0,
+                action="review",
+                sequence=corrected,
+                decision="uncertain",
+                reason="insufficient evidence",
+            ),
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertFalse(self.ask("Recurring incidents")["rows"])
 
     def test_quality(self):
         """Count historical decisions even after incident resolution."""
@@ -665,6 +727,43 @@ class SecurityChat(unittest.TestCase):
             ).status_code,
             403,
         )
+
+    def test_projection_limits(self):
+        """Increase source count and segment history independently."""
+        camera = self.config.cameras["front"]
+        self.config.cameras = {"front": camera}
+        for count in (1, 12, 24):
+            self.config.cameras.update({f"view{i}": camera for i in range(count - 1)})
+            before = time.monotonic()
+            answer = self.ask("Zone coverage")
+            self.assertEqual(len(answer["coverage"]), min(count, 12))
+            self.assertEqual(answer["limited"], count > 12)
+            print(
+                "Projection cameras",
+                count,
+                round(1000 * (time.monotonic() - before), 2),
+            )
+        self.config.cameras = {"front": camera}
+        end = int(self.ask("Zone coverage")["end"])
+        for count in (10, 1000, 5001):
+            with self.db.atomic():
+                self.db.execute_sql("DELETE FROM recordings")
+                self.db.connection().executemany(
+                    "INSERT INTO recordings VALUES('front',?,?,'main')",
+                    [
+                        (end - 3600 + i * 0.5, end - 3599.5 + i * 0.5)
+                        for i in range(count)
+                    ],
+                )
+            before = time.monotonic()
+            answer = self.ask("Zone coverage")
+            print(
+                "Projection segments",
+                count,
+                round(1000 * (time.monotonic() - before), 2),
+            )
+            self.assertEqual(answer["limited"], count > 5000)
+            self.assertEqual(answer["coverage"][0]["coveredPct"] is None, count > 5000)
 
     def test_backpressure(self):
         """Bound active reads and recover after overload."""

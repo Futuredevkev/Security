@@ -371,14 +371,12 @@ class SecurityService(Communicator):
                 ok = False
             self.sample("wan_offline", ok)
         if (
-            self.config.dry_run
-            and os.getenv("FRIGATE_REVIEW_POLICY")
-            and self.clock() >= self.next_review_cleanup
-        ):
+            self.review_references or os.getenv("FRIGATE_REVIEW_POLICY")
+        ) and self.clock() >= self.next_review_cleanup:
             from .review_policy import maintain, policy
 
             self.next_review_cleanup = self.clock() + 300
-            settings = policy()
+            settings = policy() if self.config.dry_run else None
             for key, ref in list(self.review_references.items()):
                 if (
                     not settings

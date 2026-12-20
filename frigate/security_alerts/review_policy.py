@@ -35,10 +35,21 @@ class HourSeries(Settings):
     verified: bool = False
 
 
+class AreaBinding(Settings):
+    """Verified association between a camera zone and its monitor station."""
+
+    site: Name
+    zone: Name
+    partition: Name
+    sensor_zone: Name
+    verified: bool = False
+
+
 class ReviewPolicy(Settings):
     """One deployment generation, isolated camera views and bounded disk use."""
 
     hours: dict[Name, HourSeries] = Field(default_factory=dict, max_length=16)
+    bindings: dict[Name, AreaBinding] = Field(default_factory=dict, max_length=16)
     plans: dict[Name, Projection] = Field(default_factory=dict, max_length=16)
     samples: dict[Name, Name] = Field(default_factory=dict, max_length=16)
     generation: Name

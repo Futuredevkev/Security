@@ -181,6 +181,49 @@ class TestStateLab(TestCase):
         self.assertEqual(current.compare(now - 3600, 50)["status"], "anomaly")
         self.assertFalse(repo.rows("SELECT * FROM jobs"))
 
+    def test_temporal_spikes(self) -> None:
+        """Replay changing levels, gaps and excluded spikes over 52 weeks."""
+        repo = self.lab.repo
+        reference = WeeklyReference(repo, "gate", "door", "activity", 1)
+        clock = 1800000000
+        repo.clock = lambda: clock
+        detected = false = static_false = covered = spikes = 0
+        for week in range(52):
+            clock += 604800
+            value = 10 + week // 8
+            spike = week in (16, 26, 36, 46)
+            missing = week % 13 == 4
+            actual = value + 30 * int(spike)
+            result = reference.compare(clock, None if missing else actual)
+            if week >= 12 and not missing:
+                covered += 1
+                spikes += int(spike)
+                flagged = result["status"] == "anomaly"
+                detected += int(spike and flagged)
+                false += int(not spike and flagged)
+                static_false += int(not spike and actual > 12)
+            clock += 3600
+            reference.update(
+                clock - 3600,
+                1,
+                actual,
+                reviewed=not spike,
+                covered=0 if missing else 3600,
+            )
+            clock -= 3600
+        print(
+            "Weekly spikes",
+            detected,
+            spikes,
+            "false",
+            false,
+            static_false,
+            "covered",
+            covered,
+        )
+        self.assertEqual(detected, spikes)
+        self.assertLess(false, static_false)
+
     def test_drift(self) -> None:
         """Use fresh adjudications to withdraw a model that loses coverage."""
         for base in (1000, 2000, 3000):

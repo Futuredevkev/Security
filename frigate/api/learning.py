@@ -357,7 +357,7 @@ def _operate(
 
     def check() -> None:
         if (
-            session_revision(request) != body.session
+            session_revision(request, settings.digest()) != body.session
             or body.camera not in request.app.frigate_config.cameras
             or body.camera not in svc.cameras
             or settings != policy()
@@ -393,13 +393,8 @@ def _operate(
     action = body.action
     projection = None
     try:
-        if (
-            action != "read"
-            or svc.clock() >= svc.next_review_cleanup
-            or svc.repo.load("review_policy") != settings.digest()
-        ):
-            maintain(svc.repo, settings)
-            svc.next_review_cleanup = svc.clock() + 300
+        # Expired examples must not survive in a response between maintenance ticks.
+        maintain(svc.repo, settings)
         state = lab.snapshot()
         if action != "read" and body.revision != state["revision"]:
             raise BlockingIOError

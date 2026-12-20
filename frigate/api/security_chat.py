@@ -139,7 +139,7 @@ def interpret(question: str, cameras: Row) -> tuple[Read, list[str], str]:
     return kind, all_names, ""
 
 
-def session_revision(request: Request) -> str:
+def session_revision(request: Request, review: str = "") -> str:
     """Check live authority and return an opaque binding to this session."""
     actor = security_alerts.operator(request)
     config = request.app.frigate_config
@@ -168,7 +168,14 @@ def session_revision(request: Request) -> str:
         raise HTTPException(403)
     return hashlib.sha256(
         json.dumps(
-            [actor, token, session, cameras, sensor_console.visible_sites(request)],
+            [
+                actor,
+                token,
+                session,
+                cameras,
+                sensor_console.visible_sites(request),
+                review,
+            ],
             sort_keys=True,
         ).encode()
     ).hexdigest()
@@ -284,10 +291,25 @@ def _sensors(request: Request, result: Row, check: Callable[[], None]) -> None:
         check()
         status = sensor_console.sensor_status(request, site["id"])
         source = dict(site=site["id"], mode=site["mode"])
+        if result["kind"] == Read.SENSORS:
+            result["rows"].append(
+                dict(**source, queueDepth=status["depth"], queueLag=status["lag"])
+            )
         if result["kind"] == Read.SENSORS or site["role"] != "installer":
             result["rows"].extend(
                 {
                     **source,
+                    **(
+                        dict(
+                            batteryPct=d.get("value")
+                            if d.get("unit") == "percent"
+                            and d.get("quality") == "synced"
+                            and d["availability"] == "online"
+                            else None
+                        )
+                        if d["capability"] == "battery"
+                        else {}
+                    ),
                     **{
                         key: d[key]
                         for key in (
@@ -417,8 +439,24 @@ def _storage(history: list[Row], result: Row, now: float) -> None:
             freeMiB=free,
             pressureMinutes=minutes,
             full=free == 0,
+            retentionUnmet=history[-1]["service"].get("retention_unmet"),
         )
     )
+    detectors = history[-1].get("detectors")
+    if isinstance(detectors, dict):
+        for key in sorted(detectors)[:8]:
+            detector = detectors[key]
+            if isinstance(detector, dict):
+                heat = detector.get("temperature")
+                memory = detector.get("mem")
+                result["rows"].append(
+                    dict(
+                        detector=key,
+                        updated=stamp,
+                        temperatureC=heat if _metric(heat) else None,
+                        memoryPct=memory if _metric(memory) else None,
+                    )
+                )
 
 
 def _recorded_rate(
@@ -446,6 +484,22 @@ def _recorded_rate(
     return round(count / 7, 3)
 
 
+def _evidence(case: Row, result: Row) -> str | None:
+    event = case.get("event")
+    valid = (
+        event
+        and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", event)
+        and Event.select()
+        .where(
+            Event.id == event,
+            Event.camera == case["camera"],
+            Event.camera.in_(result["cameras"]),
+        )
+        .exists()
+    )
+    return str(event) if valid else None
+
+
 def _alerts(
     request: Request, result: Row, now: datetime, check: Callable[[], None]
 ) -> None:
@@ -461,19 +515,21 @@ def _alerts(
         window_start = now - timedelta(days=14)
         split = now - timedelta(days=7)
         cases = repo.rows(
-            """SELECT i.id,i.created,i.data FROM incidents i
+            """SELECT i.id,i.created,i.data,
+                (SELECT action FROM journal WHERE incident=i.id AND ts<?
+                 AND action IN ('confirmed_threat','false_alarm') ORDER BY seq DESC LIMIT 1) AS decision
+            FROM incidents i
             WHERE i.created>=? AND i.created<? AND i.state='resolved'
-            AND (SELECT action FROM journal WHERE incident=i.id AND ts<?
-                AND action IN ('confirmed_threat','false_alarm') ORDER BY seq DESC LIMIT 1)='confirmed_threat'
-            ORDER BY i.created LIMIT 501""",
-            window_start.timestamp(),
+            ORDER BY i.created,i.id LIMIT 501""",
             now.timestamp(),
+            window_start.timestamp(),
             now.timestamp(),
         )
         if len(cases) > 500:
             result.update(limited=True, status="unknown")
             return
         counts: dict[tuple[str, str, str, int, bool], list[int]] = {}
+        latest: dict[tuple[str, str, str, int, bool], Row] = {}
         from frigate.security_alerts.review_policy import policy
 
         settings = policy() if svc.config.dry_run else None
@@ -491,7 +547,7 @@ def _alerts(
                         excluded.add(sequence)
         for case in cases:
             check()
-            if case["id"] in excluded:
+            if case["id"] in excluded or case["decision"] is None:
                 continue
             data = json.loads(case["data"])
             if data["camera"] not in result["cameras"] or data["category"] == "test":
@@ -504,9 +560,14 @@ def _alerts(
                 hour,
                 data["dry_run"],
             )
-            pair = counts.setdefault(key, [0, 0])
-            pair[int(case["created"] >= split.timestamp())] += 1
-        for (camera, zone, rule, hour, dry), (before, after) in sorted(counts.items()):
+            pair = counts.setdefault(key, [0, 0, 0, 0])
+            index = int(case["created"] >= split.timestamp())
+            pair[index + 2] += 1
+            if case["decision"] == "confirmed_threat":
+                pair[index] += 1
+                latest[key] = data
+        for key, (before, after, prior, current) in sorted(counts.items()):
+            camera, zone, rule, hour, dry = key
             if max(before, after) < 2:
                 continue
             if len(result["rows"]) >= 20:
@@ -522,6 +583,11 @@ def _alerts(
                     start=window_start.timestamp(),
                     split=split.timestamp(),
                     end=now.timestamp(),
+                    event=_evidence(latest[key], result),
+                    previousReviewed=prior,
+                    currentReviewed=current,
+                    previousShare=round(100 * before / prior, 1) if prior else None,
+                    currentShare=round(100 * after / current, 1) if current else None,
                     previousCases=before,
                     currentCases=after,
                     previousRate=_recorded_rate(camera, hour, split, before, check)
@@ -583,18 +649,6 @@ def _alerts(
     for item in items[:20]:
         check()
         case = repo.get(item["id"])
-        event = case.get("event")
-        valid = (
-            event
-            and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", event)
-            and Event.select()
-            .where(
-                Event.id == event,
-                Event.camera == case["camera"],
-                Event.camera.in_(result["cameras"]),
-            )
-            .exists()
-        )
         result["rows"].append(
             dict(
                 incident=case["id"],
@@ -604,7 +658,7 @@ def _alerts(
                 state=case["state"],
                 observed=case["created"],
                 simulation=case["dry_run"],
-                event=event if valid else None,
+                event=_evidence(case, result),
             )
         )
         history = repo.rows(
@@ -652,6 +706,67 @@ def _camera_trend(history: list[Row], name: str, now: float) -> Row:
         if slope < 0
         else None,
     )
+
+
+def _area_status(
+    request: Request, cameras: list[str], check: Callable[[], None]
+) -> dict[tuple[str, str], Row]:
+    from frigate.security_alerts.review_policy import policy
+
+    settings = policy()
+    rows: dict[tuple[str, str], Row] = {}
+    if not settings or not settings.bindings:
+        return rows
+    allowed = sensor_console._allowed(request)
+    visible = {
+        s["id"] for s in sensor_console.visible_sites(request) if s["mode"] == "monitor"
+    }
+    snapshots: dict[str, Row] = {}
+    for name in cameras:
+        binding = settings.bindings.get(name)
+        if (
+            not binding
+            or not binding.verified
+            or name not in settings.views
+            or binding.site not in visible
+        ):
+            continue
+        station = allowed.get(binding.site)
+        if not station or name not in station.config.cameras:
+            continue
+        check()
+        site = binding.site
+        if site not in snapshots:
+            snapshots[site] = sensor_console.sensor_status(request, site)
+        devices = snapshots[site]["devices"]
+        area = f"{binding.partition}/{binding.sensor_zone}"
+        if not any(
+            d["device"] == station.config.cameras[name]
+            and d["area"] == area
+            and d["capability"] == "video"
+            for d in devices
+        ):
+            continue
+        points = [
+            d
+            for d in devices
+            if d["area"] == area and d["capability"] not in ("video", "battery")
+        ]
+        rows[name, binding.zone] = dict(
+            site=site,
+            area=area,
+            expectedSignals=len(points),
+            healthySignals=sum(
+                d["availability"] == "online"
+                and d.get("quality") == "synced"
+                and d["state"] not in ("fault", "tamper", "offline")
+                for d in points
+            ),
+            missingSignals=sum(d["availability"] == "offline" for d in points),
+        )
+    if settings != policy():
+        raise HTTPException(403)
+    return rows
 
 
 def _review_summary(
@@ -744,6 +859,11 @@ def _read(
         updated = stats.get("service", {}).get("last_updated", 0)
         result["limited"] |= len(result["cameras"]) > 12
         result["cameras"] = result["cameras"][:12]
+        areas = (
+            _area_status(request, result["cameras"], check)
+            if kind == Read.COVERAGE
+            else {}
+        )
         for name in result["cameras"]:
             check()
             camera = request.app.frigate_config.cameras[name]
@@ -761,6 +881,7 @@ def _read(
                     result["coverage"].append(
                         dict(
                             **summary,
+                            **areas.get((name, zone), {}),
                             zone=zone,
                             recording=camera.record.enabled,
                             signalNow=metrics["camera_fps"] > 0
@@ -810,13 +931,19 @@ def _read(
 
 async def answer(request: Request, body: Question) -> Row:
     """Bind one read to a live session and cancel on disconnect or grant loss."""
+    from frigate.security_alerts.review_policy import policy
+
     cancelled = False
-    revision = session_revision(request)
+    settings = (
+        await asyncio.to_thread(policy) if os.getenv("FRIGATE_REVIEW_POLICY") else None
+    )
+    binding = settings.digest() if settings else ""
+    revision = session_revision(request, binding)
 
     def check() -> None:
         if cancelled:
             raise HTTPException(499)
-        if session_revision(request) != revision or (
+        if session_revision(request, binding) != revision or (
             body.revision and body.revision != revision
         ):
             raise HTTPException(403)
@@ -825,9 +952,6 @@ async def answer(request: Request, body: Question) -> Row:
     if len(body.question.encode()) > 768:
         raise HTTPException(422)
     if not body.question:
-        from frigate.security_alerts.review_policy import policy
-
-        settings = policy()
         views = []
         if settings:
             for comm in request.app.dispatcher.comms:
@@ -904,7 +1028,7 @@ async def answer(request: Request, body: Question) -> Row:
                 Path(directory),
                 lambda s, p: (
                     s == scope
-                    and session_revision(request) == revision
+                    and session_revision(request, binding) == revision
                     and p == Plan.EVENTS
                 ),
                 health,
@@ -950,6 +1074,8 @@ async def answer(request: Request, body: Question) -> Row:
                 check()
                 await asyncio.wait([task], timeout=0.1)
             output = await task
+            if settings and await asyncio.to_thread(policy) != settings:
+                raise HTTPException(403)
             check()
             output["dataRevision"] = hashlib.sha256(
                 json.dumps(

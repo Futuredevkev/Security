@@ -539,3 +539,32 @@ was no language provider or first token. No continuous queue depth
 trace, physical write latency or field capacity claim. The commercial
 schema 014 controls and sensor extension were verified separately
 after this replay. A successful repeat cannot erase the earlier failure.
+
+## Review checkpoint after the six-window replay
+
+Linux Python 3.11 ran 65 focused security and learning tests and
+206 regression tests including media authorization, classification
+and detection. These suites overlap. The first regression setup lacked
+the migration directory. Mounting the migrations in the disposable
+working directory fixed four missing-table errors. The second isolated
+Chromium run passed the ASGI review lifecycle including reload,
+keyboard, contrast, English, Spanish and three widths in 1.4 minutes.
+
+The 40 security questions took 4.23/6.51/9.69 ms at p50/p95/p99.
+Queries for 1/12/24 cameras took 8.95/6.30/6.43 ms with a 12-camera
+cap. At 10/1000/5001 overlapping recording segments, coverage took
+4.93/7.24/11.75 ms and returned unknown above the 5000-row budget.
+The weekly fixture detected all four spikes within the observed
+hour in 37 eligible slots across 52 weeks. The static threshold
+produced 23 false alerts versus zero. The image fixture averaged
+0.369 ms per sample, with zero false warnings on 100 normal frames
+and 20 of 20 partial masks detected at the next five-second sample.
+These measurements describe fixtures on this host.
+
+Changing the protected review policy invalidates existing review
+sessions. Sensor counts require a verified match on site, zone,
+partition, sensor zone and video channel plus monitor authority.
+Missing or stale sensor data cannot establish protection. Reviewed
+incident counts use recorded hours and omit comparisons on gaps.
+A doubtful correction withdraws the recurrence. No operational
+threshold, notification, detector or device state changed.

@@ -312,25 +312,37 @@ backup, restore and prior session rejection passed on schema 013.
 No model weights, real commerce, media authorization, deployment or
 field validation. No change to Frigate or the customer portal API.
 
-## 07 Adaptive analysis, partial local implementation
+## 07 Adaptive analysis and supervised models
 
-Parent fb344fc8b555b40f5eff822bba220018c2006cc0. See the
-[design, operating limits, measurements, failures and withdrawal](adaptive.md).
-Do not advance on the basis of this checkpoint. Stage 07 still owns
-the open local gaps. After completion, 08 owns combined workload replay
-and 09 owns operational verification across the full catalog.
+Parent fb344fc8b555b40f5eff822bba220018c2006cc0. Local checkpoint on
+codex/adaptive-learning. See [operation, measurement and withdrawal](adaptive.md).
+This supersedes the interim status at c2ab18fef. The following evidence
+uses synthetic inputs and offline integrations. Stage 07 remains open.
+Do not treat this entry as authorization for deployment or advancement.
+08 owns combined replay after completion and 09 owns the final independent
+operational review. Local implementation gaps remain with 07.
 
-|Scope|Implementation and executable evidence|Remaining boundary|
-|---|---|---|
-|A|frigate/security_alerts/habits.py, test_learning.test_weekly|Reviewed aggregate caller only|
-|B|sensors/quality.py, sensors.test_quality and test_learning|No authorized end-to-end correction UI|
-|C|frigate/security_alerts/learning.py, test_local_detector, test_learning|Synthetic states and one marker only|
-|D|StateLab.change and monitor, test_learning|Manual lab calls, no production restore|
-|A01|commercial/insights/forecast.py, commercial.tests.test_forecast|Current corrections, incomplete historical provenance|
-|A02, A07|commercial/insights/service_capacity.py, test_forecast, admin.spec.ts|Reviewed snapshots, no live queue or shift validation|
-|A03, A08|frigate/security_alerts/coverage.py, test_adaptive_coverage|Offline only, no editor or PTZ integration|
-|A04|frigate/api/security_chat.py, test_security_chat.test_storage|Storage only|
-|A05|commercial/insights/report.py, Insights.tsx, test_insights.test_access_rates|Sampled access rates only|
-|A06|commercial/campaigns.py, test_staff_chat.Projections.test_campaign|Observed qualification, no causal or margin estimate|
-|A09|security_chat.py, test_security_chat.test_zone_matrix|Recording and signal only|
-|A10|security_chat.py, test_security_chat.test_patterns|Confirmed case counts, no exposure-adjusted rates|
+|ID|Owner and executable evidence|Measured effect, scope and withdrawal|Unverified or absent|
+|---|---|---|---|
+|A|security_alerts/habits.py, test_learning.test_temporal_spikes and test_security_chat.test_review_geometry|Four spikes in 37 covered slots, zero false versus 23 static. Admin removes hours or records a one-hour exception|Automatic reviewed aggregates, independent seasonal validation|
+|B|api/learning.py, test_security_chat.test_review_operations, sensors.test_quality|Named admin review and revocation. Combined sensitivity 0.833 versus 0.667, false rate doubled. Keep baseline|No automatic sensor truth or field calibration. Threshold adjustment trials incomplete|
+|C|security_alerts/learning.py, test_local_detector and test_learning|6/6 synthetic states versus 2/6 baseline. Eight marker boxes and four negatives on CPU. Retire lab model|No operational corpus, licensed general detector fine-tuning or field accuracy|
+|D|review_policy.py, ReviewLab.tsx, test_learning.test_backup_quarantine, review-lab.spec.ts|One local slot, explicit approval, rollback and restored shadow. Purge before uninstall|Installer must change generation. No automatic clone recognition|
+|A01|commercial/insights/forecast.py and commercial.tests.test_forecast|Owner, admin and manager per source permission. Two cuts MAE 0 versus 400 minor units. Pause forecast|Current corrections without full as-of ledger replay|
+|A02|service_capacity.py, Weekly.test_queue and admin.spec.ts|One crossing anticipated. Plateau four false warnings/hour. Owner pauses capacity|Manual service counts. Reject live warning use|
+|A03|coverage.py, test_adaptive_coverage and test_review_geometry|100 normal samples and 20 partial obstructions classified correctly. Admin purge or recalibrate|No automatic PTZ position, weather or field reliability|
+|A04|security_chat.py, test_storage and test_late_and_offline|Ten minutes to reserve, two to low FPS on fixture. Stop querying. No machine actions|No reliable disk-write or battery life forecast|
+|A05|insights/report.py, Insights.tsx and test_insights.test_access_rates|24 versus 12 crossings/hour. Owner pauses rates. Same revision and whole weeks|Sampled coverage only, no physical traffic attribution|
+|A06|campaign_rules.py, campaigns.py and Projections.test_campaign|Five tickets, 300010 minor units. Suppress below five. Owner pauses outcomes|No verified exposure, margin or causal comparison. Overlap prevents summing|
+|A07|service_capacity.py and Weekly.test_hour|Two stations, 90 minute deficit. Withdraw staffing input or pause capacity|Aggregate staffing inputs require validation and follow-up waits|
+|A08|api/learning.py and test_review_geometry|50 point hypothetical gain after masking. Withdraw plans. Named administrator only|One calibrated image plane, no installed coverage assertion|
+|A09|security_chat.py, test_zone_matrix, test_projection_limits and test_late_and_offline|Admin plus monitor permissions. One missing channel. Remove bindings. Capped at 12 cameras|No continuous per-zone useful-vision SLA or historical recovery duration|
+|A10|security_chat.py and test_patterns|Two confirmations in three reviews. 0.286 per recorded hour. Doubt removes recurrence. Evidence rechecks ownership|No sequence-level holdout forecast or validated opportunity model|
+
+Schema 014 only records explicit branch pauses. Staff tools remain
+read-only and a separate owner command is audited. The standalone
+archive from 4bec2d1ed passed validation. Rehearsal restored 1036288
+bytes and refused the previous session. The third six-window CPU
+recording replay passed following two failed attempts. See the
+[work log](adaptive.md) for costs, cold startup, failed offsets and
+interpretation limits. No production weights or equipment were used.

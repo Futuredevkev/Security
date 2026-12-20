@@ -136,7 +136,21 @@
     "trendSamples": "Muestras de tendencia",
     "lowFpsMinutes": "Minutos hasta FPS bajos",
     "previousRate": "Casos previos por hora grabada",
-    "currentRate": "Casos actuales por hora grabada"
+    "currentRate": "Casos actuales por hora grabada",
+    "queueDepth": "Trabajos pendientes",
+    "queueLag": "Demora de cola (s)",
+    "batteryPct": "Última batería sincronizada (%)",
+    "expectedSignals": "Canales de sensores configurados",
+    "healthySignals": "Canales en línea sincronizados",
+    "missingSignals": "Canales desconectados",
+    "retentionUnmet": "Objetivo de retención incumplido",
+    "detector": "Detector",
+    "temperatureC": "Temperatura (°C)",
+    "memoryPct": "Memoria del proceso (%)",
+    "previousReviewed": "Casos revisados previos",
+    "currentReviewed": "Casos revisados actuales",
+    "previousShare": "Confirmados previos (%)",
+    "currentShare": "Confirmados actuales (%)"
   },
   "matches": "La similitud visual es una hipótesis. No identifica personas.",
   "code": {
@@ -164,7 +178,7 @@
     "false_alarm": "Falsa alarma",
     "confirmed_threat": "Amenaza confirmada"
   },
-  "patternNote": "Incidentes cerrados y confirmados por hora local. Al menos dos en alguno de los períodos de siete días. Revisá cortes de grabación y cambios de reglas antes de comparar.",
+  "patternNote": "Incidentes cerrados y confirmados por hora local. Al menos dos en alguno de los períodos de siete días. Revisá cortes de grabación y cambios de reglas antes de comparar. Los porcentajes usan revisiones resueltas. Las tasas requieren siete horas grabadas completas y se limitan a los primeros cuatro grupos. Los conteos pequeños son inciertos.",
   "storageNote": "Volumen de grabaciones, hasta 30 muestras. La mediana de consumo hasta el 10 % libre requiere cinco muestras consecutivas. La limpieza reinicia el cálculo. Revisá retención y escritura.",
   "matrixNote": "Última hora de grabaciones principales finalizadas por cámara. Las zonas de una cámara comparten grabación. Verificá máscaras, visión útil y detección en el local. La señal o un contacto no prueban grabación.",
   "lab": {
