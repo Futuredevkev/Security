@@ -537,6 +537,8 @@ function Result({
             timeZone: "UTC",
           })
         : v;
+    if (key === "trialImproved")
+      return label(v ? "betterReplay" : "retainReplay");
     if (times.includes(key)) return time(v);
     if (moneyKeys.includes(key)) return money(v, d.currency);
     return v.toLocaleString(i18n.language);

@@ -77,6 +77,8 @@ class TestStateLab(TestCase):
         with self.assertRaises(ValueError):
             self.lab.change(loser, "approve")
         self.assertEqual(self.lab.snapshot()["active"], first)
+        with self.assertRaisesRegex(ValueError, "Fresh holdout"):
+            self.lab.train(2600, 3600)
         for base in (5000, 6000, 7000, 8000, 9000, 10000, 11000):
             self.batch(base, 20)
         second = self.lab.train(9500, 10500)

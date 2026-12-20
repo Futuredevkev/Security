@@ -79,6 +79,48 @@ class Weekly(SalesFixture):
             403,
         )
 
+    def test_independent_queue_replay(self) -> None:
+        """A wider margin can suppress false crossings but also miss short peaks."""
+        now = int(time.time())
+
+        def stream(incoming: list[int], start: int) -> QueueSample:
+            return QueueSample(
+                end=now,
+                opening_waiting=start,
+                stations=1,
+                capacity=60,
+                waiting=start + sum(incoming) - 5 * len(incoming),
+                arrivals=incoming,
+                served=[5] * len(incoming),
+                abandoned=[0] * len(incoming),
+                complete=True,
+            )
+
+        plateau = stream([6, 6, 5, 5, 5], 6).scenarios(now)[0]
+        self.assertEqual(
+            (plateau["falsePerHour"], plateau["trialFalsePerHour"]), (4, 0)
+        )
+        self.assertFalse(plateau["trialImproved"])
+        edge = stream([6, 6, 6], 6).scenarios(now)[0]
+        self.assertEqual((edge["replayHits"], edge["trialMissed"]), (1, 1))
+        self.assertFalse(edge["trialImproved"])
+        peak = stream([9, 9, 10], 0)
+        client = self.login(
+            settings=self.config.model_copy(update={"queues": {self.branch_id: peak}})
+        )
+        for question in ("Required stations", "Simular otra caja"):
+            replay = ask(client, self.branch_id, question)["rows"][0]
+            self.assertEqual(
+                (
+                    replay["trialHits"],
+                    replay["trialPrecisionPct"],
+                    replay["trialSensitivityPct"],
+                ),
+                (1, 100, 100),
+            )
+        with self.assertRaises(ValueError):
+            QueueSample.model_validate(peak.model_dump() | {"opening_waiting": 1})
+
     def test_post_history(self) -> None:
         """Replay a peak and a closure without giving the predictor actual staffing."""
         now = int(time.time())

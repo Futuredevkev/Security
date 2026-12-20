@@ -256,6 +256,16 @@ class StateLab:
                 for label in _LABELS
             ):
                 raise ValueError("Need independent examples of each state")
+            # A losing candidate consumes its test window too. Revising labels
+            # or deleting a dependent version must not reopen that holdout.
+            evaluated = max(
+                [
+                    state.get("evaluatedThrough", 0),
+                    *(m["cutoff"] for m in state["models"].values()),
+                ]
+            )
+            if any(row["stamp"] <= evaluated for row in test):
+                raise ValueError("Fresh holdout required")
             centers = {
                 label: [
                     median(column)
@@ -298,6 +308,7 @@ class StateLab:
             )
             if version in state["models"]:
                 raise ValueError("Already evaluated")
+            state["evaluatedThrough"] = max(r["stamp"] for r in test)
             state["models"][version] = dict(
                 status="shadow" if passed else "rejected",
                 manifest=list(manifest),

@@ -829,3 +829,22 @@ The harness exited successfully and its project containers, networks
 and volumes were absent after teardown. This repeat supersedes the
 earlier timing caveat for the current branch. It uses the pinned
 reference recorder and two synthetic sources only.
+
+## Follow-up after 995447032
+
+A02 now accepts opening_waiting independently of the current balance.
+The input must reconcile with arrivals, completed service and departures.
+Only an independently supplied opening count enables the additional
+margin comparison. The existing reference still issues four false
+warnings per hour in the plateau fixture. A candidate using the
+configured recovery width above the limit reduced those to zero
+but missed one of one short peaks. It caught the larger crossing.
+Keep the reference and never dispatch either replay as a live alarm.
+Remove opening_waiting to withdraw the comparison.
+
+The model registry now advances its last evaluated timestamp on
+rejection as well as acceptance. A changed split cannot reuse the
+failed holdout even if a correction revokes the model. The next
+evaluation needs new test sequences. Ran eight forecast tests,
+72 Linux security and learning tests, strict commercial mypy,
+Ruff, locale validation and both commercial builds successfully.

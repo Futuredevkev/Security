@@ -24,6 +24,7 @@ class QueueSample(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     end: int = Field(gt=0, lt=2**53)
     stations: int = Field(ge=0, le=100)
+    opening_waiting: int | None = Field(default=None, ge=0, le=10000)
     waiting: int = Field(ge=0, le=10000)
     arrivals: list[int] = Field(min_length=3, max_length=12)
     served: list[int] = Field(min_length=3, max_length=12)
@@ -75,14 +76,18 @@ class QueueSample(BaseModel):
             pending += served + lost - incoming
             if pending < 0:
                 raise ValueError("Inconsistent queue")
+        if self.opening_waiting is not None and pending != self.opening_waiting:
+            raise ValueError("Opening queue does not reconcile")
         return self
 
-    def _replay(self) -> Row:
+    def _replay(self, margin: int = 0) -> Row:
         # Predict one interval ahead before incorporating its arrivals or waits.
         if self.capacity is None:
             return {}
         net = [a - b for a, b in zip(self.arrivals, self.abandoned, strict=True)]
-        pending = self.waiting + sum(self.served) - sum(net)
+        pending = self.opening_waiting
+        if pending is None:
+            pending = self.waiting + sum(self.served) - sum(net)
         planned = self.planned_posts or [self.stations] * len(net)
         opened = self.open_posts or planned
         short_minutes = exceeded = short_exceeded = short_slots = evaluated = 0
@@ -118,7 +123,8 @@ class QueueSample(BaseModel):
                 warning = (
                     not active
                     and i * 5 >= next_warning
-                    and pending <= self.limit < estimate
+                    and pending <= self.limit
+                    and self.limit + margin < estimate
                 )
                 crossing = pending <= self.limit < actual
                 hits += int(warning and crossing)
@@ -140,6 +146,9 @@ class QueueSample(BaseModel):
                 if self.open_posts is not None
                 else {}
             ),
+            replayHits=hits,
+            replayFalse=false,
+            replayMissed=misses,
             replayMinutes=(len(net) - 2) * 5,
             leadMinutes=5 if hits else None,
             precisionPct=round(100 * hits / (hits + false)) if hits + false else None,
@@ -235,5 +244,22 @@ class QueueSample(BaseModel):
                 row[key] = ceil(
                     (max(0, bound) + self.waiting / self.target) * 60 / self.capacity
                 )
-        rows[0].update(self._replay())
+        reference = self._replay()
+        rows[0].update(reference)
+        if reference and self.opening_waiting is not None:
+            candidate = self._replay(self.recovery)
+            rows[0].update(
+                trialMargin=self.recovery,
+                trialFalse=candidate["replayFalse"],
+                trialHits=candidate["replayHits"],
+                trialMissed=candidate["replayMissed"],
+                trialFalsePerHour=candidate["falsePerHour"],
+                trialPrecisionPct=candidate["precisionPct"],
+                trialSensitivityPct=candidate["sensitivityPct"],
+                trialImproved=int(
+                    candidate["replayHits"]
+                    and candidate["replayMissed"] <= reference["replayMissed"]
+                    and candidate["replayFalse"] < reference["replayFalse"]
+                ),
+            )
         return rows
