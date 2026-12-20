@@ -65,7 +65,14 @@ class Rules(Input):
         )
 
 
-def scores(loyalty: Loyalty, r: Rules, start: int, cid: str) -> dict[str, int]:
+def scores(
+    loyalty: Loyalty,
+    r: Rules,
+    start: int,
+    cid: str,
+    *,
+    observed: dict[str, int] | None = None,
+) -> dict[str, int]:
     """Count each retained purchase once. Visits never qualify."""
     first, stop, _ = r.window(loyalty.zone)
     rows = loyalty.conn.execute(
@@ -114,6 +121,9 @@ def scores(loyalty: Loyalty, r: Rules, start: int, cid: str) -> dict[str, int]:
             previous = day
         if r.metric == "average" and count < r.sample:
             continue
+        if observed is not None:
+            observed["tickets"] = observed.get("tickets", 0) + count
+            observed["net"] = observed.get("net", 0) + spend
         result[member] = dict(
             spend=spend,
             days=len(days),

@@ -1,12 +1,14 @@
 """Forward validation and staff authorization with synthetic shifts."""
 
 import sqlite3
+import time
 from contextlib import closing
 from datetime import datetime, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from commercial.insights.forecast import evaluate
+from commercial.insights.service_capacity import QueueSample
 from commercial.models import Forecast
 from commercial.tests.test_sales import SalesFixture
 from commercial.tests.test_staff_chat import ask
@@ -19,6 +21,40 @@ class Weekly(SalesFixture):
         self.assertIsNone(evaluate([0] * 8, 4)["weightedPct"])
         with self.assertRaises(ValueError):
             evaluate([0] * 5, 4)
+
+    def test_queue(self) -> None:
+        """Compare a known backlog without treating entries as a queue."""
+        now = int(time.time())
+        sample = QueueSample(
+            end=now,
+            stations=1,
+            waiting=10,
+            arrivals=[7] * 3,
+            served=[5] * 3,
+            abandoned=[1] * 3,
+            capacity=60,
+            complete=True,
+        )
+        config = self.config.model_copy(update={"queues": {self.branch_id: sample}})
+        client = self.login(settings=config)
+        for question in ("Simular otra caja", "Required stations"):
+            current, extra = ask(client, self.branch_id, question)["rows"]
+            self.assertEqual(
+                (current["queueEnd"], current["overMinutes"], extra["queueEnd"]),
+                (13, 15, 0),
+            )
+            self.assertEqual(current["maxStations"], 4)
+        self.assertFalse(sample.scenarios(now + 301))
+        self.assertNotIn(
+            "waitMinutes",
+            sample.model_copy(update={"capacity": None}).scenarios(now)[0],
+        )
+        ask(
+            self.login("desk", settings=config),
+            self.branch_id,
+            "Required stations",
+            403,
+        )
 
     def test_read(self) -> None:
         """Check replay, currency, exclusions, refunds and disabled access."""

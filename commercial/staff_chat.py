@@ -27,6 +27,7 @@ from .service import Refusal, Service, Session, read_interrupted
 from .store import Row, Store
 
 Tool = Literal[
+    "capacity",
     "forecast",
     "sales",
     "why",
@@ -38,6 +39,7 @@ Tool = Literal[
     "split",
     "commission",
     "goal",
+    "outcomes",
     "budget",
     "wait",
     "motion",
@@ -46,6 +48,7 @@ Tool = Literal[
 ]
 REPORTS = {"sales", "why", "trial", "repeat", "flow"}
 PHRASES: dict[Tool, str] = {
+    "capacity": "simular otra caja|simulate another register|puestos necesarios|required stations",
     "forecast": "pronostico de ventas netas|net sales forecast",
     "sales": "sales|ventas|ventas de ayer|cuanto vendimos|cuanto vendimos ayer y como se compara con el martes pasado|how much did we sell yesterday compared with last tuesday|how much did we sell|ticket promedio|average ticket|refunds|devoluciones|y ayer|and yesterday|y hoy|and today",
     "why": "por que vendimos menos|why did sales fall|why|por que",
@@ -57,6 +60,7 @@ PHRASES: dict[Tool, str] = {
     "split": "como se repartio esta venta|how was this sale split|sale split",
     "commission": "por que cambio mi comision estimada|why did my estimated commission change|my commission",
     "goal": "que me falta para mi objetivo|how far am i from my goal|my target",
+    "outcomes": "resultados de la campana|campaign outcomes",
     "budget": "que presupuesto queda para la campana|what budget remains for the campaign|campaign budget",
     "wait": "fila|queue|tiempo en caja|checkout time|cuanto demoraron en caja|cuanto tiempo de fila|how long was the queue",
     "motion": "movimiento de video|video motion|mapa de movimiento",
@@ -133,12 +137,16 @@ def _access(service: Service, store: Store, session: Session, q: Question) -> Ro
     tools = []
     if role in ("owner", "manager", "admin"):
         tools.extend(["sales", "why", "trial"])
+        if branch in service.settings.queues:
+            tools.append("capacity")
         if branch in service.settings.forecasts:
             tools.append("forecast")
         if service.settings.customers:
             tools.extend(["repeat", "expiry"])
             if role != "admin":
                 tools.append("budget")
+                if branch in service.settings.campaign_outcomes:
+                    tools.append("outcomes")
         if service.settings.insights and service.settings.insights.business_hour == 0:
             tools.append("flow")
     restrictions = []
@@ -446,6 +454,11 @@ def _project(
     actor = service.actor(store, session, write=True, allow_seller=True)
     if tool in REPORTS:
         _report(service, store, session, q, tool, out)
+    elif tool == "capacity":
+        sample = service.settings.queues[branch]
+        out.update(source="capacity", rows=sample.scenarios(now))
+        if not out["rows"] or sample.capacity is None:
+            out["warnings"].append("needService")
     elif tool == "forecast":
         config = service.settings.forecasts[branch]
         target = datetime.fromtimestamp(
@@ -535,7 +548,7 @@ def _project(
                 )
         if len(out["rows"]) == 1:
             out["warnings"].append("unassigned")
-    elif tool == "budget":
+    elif tool in ("budget", "outcomes"):
         if not q.subject:
             out["choices"] = [
                 r[0]
@@ -551,7 +564,7 @@ def _project(
             source="campaigns",
             currency=engine.currency,
             zone=engine.zone,
-            **campaigns.budget(engine, q.subject),
+            **campaigns.budget(engine, q.subject, outcomes=tool == "outcomes"),
         )
         if engine.held or campaigns._limits(engine)["blocked"]:
             out["warnings"].append("restricted")
@@ -631,11 +644,11 @@ def answer(
     tool = interpret(q, today)
     if (
         q.evidence
-        and tool in ("budget", "commission", "goal", "split")
+        and tool in ("budget", "commission", "goal", "split", "outcomes")
         and not q.subject
     ):
         raise Refusal(422, "invalid_input")
-    if q.subject and tool not in ("commission", "goal", "budget", "split"):
+    if q.subject and tool not in ("commission", "goal", "budget", "split", "outcomes"):
         raise Refusal(422, "invalid_input")
     if tool not in ("menu", "clarify", "motion", "wait"):
         require(tool in access["tools"], 403)
@@ -680,7 +693,7 @@ def answer(
     rows = out["rows"]
     if q.evidence and rows:
         out.setdefault("evidence", rows)
-        if tool in ("commission", "goal", "split", "budget"):
+        if tool in ("commission", "goal", "split", "budget", "outcomes"):
             out["reference"] = q.subject
         elif tool == "orders":
             out["reference"] = access["shift"]

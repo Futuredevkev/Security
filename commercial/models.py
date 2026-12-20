@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from .insights.limits import Limits
+from .insights.service_capacity import QueueSample
 from .mqtt import MqttSettings
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
@@ -77,6 +78,8 @@ class Settings(Input):
     min_free_mb: int = Field(default=256, ge=1, le=1048576)
     customers: bool = False
     sales: bool = False
+    campaign_outcomes: list[Identifier] = Field(default_factory=list, max_length=128)
+    queues: dict[Identifier, QueueSample] = Field(default_factory=dict, max_length=128)
     forecasts: dict[Identifier, Forecast] = Field(default_factory=dict, max_length=128)
     synthetic_assistance: bool = False
     team: bool = False

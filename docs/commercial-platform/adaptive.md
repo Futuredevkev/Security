@@ -120,3 +120,34 @@ test_storage and test_classification_input_parity. No weights downloaded.
 The security bank reported p50/95/99 of 4.17/6.18/152.5 ms in that run.
 Web e2e:build and i18n:extract:ci passed. Lint still reports 20 inherited
 spec errors across 49 files. No spec changes.
+
+## A02, A06 and A07 staff scenarios
+
+Set queues[branch_id] to a reviewed QueueSample (end as UTC seconds,
+stations, waiting, three to twelve consecutive five-minute arrivals,
+served and abandoned arrays, optional hourly capacity per station,
+target and horizon in minutes, queue limit and complete flag). Omit
+the branch to pause. Reject incomplete or stale samples after 300 s.
+Ask Simulate another register or Puestos necesarios as a report reader.
+The queue is measured separately from entry counts. A 10-person queue
+with 7 arrivals, 5 served and 1 abandonment every five minutes yielded
+13 versus 0 after 15 minutes with one versus two stations. Capacity
+range assumes constant demand and equal stations, without scheduling.
+No live ingestion, hysteresis, validated staffing hours or wait feedback.
+
+For owner or manager add the branch to campaign_outcomes and ask
+Campaign outcomes or Resultados de la campaña. Select a campaign and
+reopen evidence to refresh. Remove the branch to withdraw. Uses the
+pinned campaign rules, qualified purchases net of posted refunds,
+allocation and redemption counts. Never sum overlapping campaigns.
+No exposure, causal lift, actual prize cost or ROI claim. Under five
+qualifying accounts the tool abstains. Positive large-cohort replay
+remains pending. Test fixture initially created the same branch twice,
+then reused it. The focused test passed after adding the opt-in gate.
+
+Run python -m unittest discover -s commercial/tests (168 passes before
+the final opt-in gate), commercial.tests.test_forecast and
+commercial.tests.test_staff_chat.Projections.test_campaign. Staff bank
+p50/95/99 was 14.63/18.68/128.02 ms. The production staff bundle and
+ASGI bridge passed the existing staff questions on desktop, tablet and
+mobile. Those browser cases do not exercise the new controls.

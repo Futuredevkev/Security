@@ -626,4 +626,16 @@ class Projections(TestCase):
         )
         self.assertEqual(official, 90)
         self.assertEqual(live["rows"][0]["left"], official)
-        ask(lab.staff, lab.branch("South"), "Campaign budget", 403, subject=cid)
+        south = lab.branch("South")
+        ask(lab.staff, lab.branch_id, "Campaign outcomes", 403, subject=cid)
+        analyst = lab.login(
+            settings=lab.config.model_copy(
+                update={"campaign_outcomes": [lab.branch_id, south]}
+            )
+        )
+        for q in ("Campaign outcomes", "Resultados de la campaña"):
+            hidden = ask(analyst, lab.branch_id, q, subject=cid, evidence=True)
+            self.assertFalse(hidden["rows"])
+            self.assertIn("private", hidden["warnings"])
+            ask(analyst, south, q, 403, subject=cid)
+        ask(lab.staff, south, "Campaign budget", 403, subject=cid)

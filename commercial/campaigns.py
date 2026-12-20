@@ -166,7 +166,7 @@ def _review_plan(engine: Loyalty, row: Row, r: Rules, values: dict[str, int]) ->
     return plan
 
 
-def budget(engine: Loyalty, cid: str) -> Row:
+def budget(engine: Loyalty, cid: str, *, outcomes: bool = False) -> Row:
     """Read the same allocation without creating a campaign review event."""
     row = engine.conn.execute(
         "SELECT * FROM campaign WHERE org=? AND branch=? AND id=?", (*engine.scope, cid)
@@ -181,8 +181,38 @@ def budget(engine: Loyalty, cid: str) -> Row:
         ).fetchone(),
         422,
     )
-    values = scores(engine, r, row["effective"] or first, cid)
+    observed: dict[str, int] = {}
+    values = scores(
+        engine,
+        r,
+        row["effective"] or first,
+        cid,
+        observed=observed if outcomes else None,
+    )
     plan = _review_plan(engine, dict(row), r, values)
+    if outcomes:
+        if len(values) < 5 or engine.held or _limits(engine)["blocked"]:
+            return dict(provisional=True, rows=[], warnings=["private"])
+        awards, redeemed = engine.conn.execute(
+            """SELECT count(*),count(*) FILTER (WHERE state='redeemed')
+            FROM campaign_award WHERE campaign=? AND state!='corrected'""",
+            (cid,),
+        ).fetchone()
+        return dict(
+            provisional=row["state"] != "closed" or values != plan["scores"],
+            rows=[
+                dict(
+                    version=row["version"],
+                    first=max(first, row["effective"] or first),
+                    stop=stop,
+                    qualified=len(values),
+                    awards=awards,
+                    redeemed=redeemed,
+                    allocated=r.budget - plan["remaining"],
+                    **observed,
+                )
+            ],
+        )
     left = plan["remaining"]
     return dict(
         provisional=row["state"] != "closed" or values != plan["scores"],
