@@ -452,6 +452,8 @@
     "unmatched": "No equivalent evidence for comparison.",
     "report": "Observed results by period",
     "empty": "No measurements for this selection.",
+    "priorRate": "Previous entries per sampled hour",
+    "priorDwell": "Previous dwell (s)",
     "rateNote": "Selected access, local weekday and hour. Rates use recorded five-minute buckets only. Requires one revision, 60 clean minutes and five entries. Dwell requires five samples and does not measure queue time.",
     "minutes": "Sampled minutes",
     "rate": "Entries per sampled hour",

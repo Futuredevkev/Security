@@ -452,6 +452,8 @@
     "unmatched": "Sin evidencia equivalente para comparar.",
     "report": "Resultados observados por período",
     "empty": "No hay mediciones para esta selección.",
+    "priorRate": "Entradas previas por hora de muestra",
+    "priorDwell": "Permanencia previa (s)",
     "rateNote": "Acceso elegido por día y hora local. Tasas sobre bloques registrados de cinco minutos. Se requiere una revisión, 60 minutos sin errores y cinco entradas. La permanencia requiere cinco muestras y no mide la espera en fila.",
     "minutes": "Minutos con muestras",
     "rate": "Entradas por hora con muestras",

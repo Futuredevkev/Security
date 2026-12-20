@@ -297,3 +297,15 @@ automated warning use. The first simultaneous load attempt exposed
 a conflict on fractional measures. The integer projection passed all
 four forecast tests and strict typing. Remove the queue key to withdraw
 all projections. No extra table, counter write or individual schedule.
+
+## A05 comparison extension
+
+Insights reuses the ordered history query. It adds at most 168 prior
+weekday/hour cells per selected access. The rate and dwell table shows
+the comparison only for whole weeks with identical slot signatures,
+a single access revision and no quality exclusions. Five entries per
+cell are required and dwell requires five duration samples. Changing
+the access filter withdraws the comparison. In test_access_rates the
+same 12 clean slots one week apart showed 12 to 24 crossings per hour
+and 45 to 30 seconds inside. A late slot hid the estimate. That result
+does not measure checkout waiting or establish why flow changed.

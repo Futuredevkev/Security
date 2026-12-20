@@ -65,7 +65,13 @@ export interface Report {
   heat: Record<string, number>;
   access_rates: Record<
     string,
-    { minutes: number; entriesPerHour: number; dwell: number | null }
+    {
+      minutes: number;
+      entriesPerHour: number;
+      dwell: number | null;
+      previousRate?: number;
+      previousDwell?: number | null;
+    }
   >;
 }
 export function Insights({ session }: { session: Session }) {
@@ -292,13 +298,18 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
                     <caption>{t("flow.rateNote")}</caption>
                     <thead>
                       <tr>
-                        {["day", "minutes", "rate", "dwell_seconds"].map(
-                          (k) => (
-                            <th key={k} scope="col">
-                              {t("flow." + k)}
-                            </th>
-                          ),
-                        )}
+                        {[
+                          "day",
+                          "minutes",
+                          "rate",
+                          "priorRate",
+                          "dwell_seconds",
+                          "priorDwell",
+                        ].map((k) => (
+                          <th key={k} scope="col">
+                            {t("flow." + k)}
+                          </th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
@@ -318,8 +329,11 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
                                 min={0}
                                 max={Math.max(
                                   1,
-                                  ...Object.values(data.access_rates).map(
-                                    (v) => v.entriesPerHour,
+                                  ...Object.values(data.access_rates).map((v) =>
+                                    Math.max(
+                                      v.entriesPerHour,
+                                      v.previousRate ?? 0,
+                                    ),
                                   ),
                                 )}
                                 value={cell.entriesPerHour}
@@ -327,7 +341,9 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
                               />{" "}
                               {format(cell.entriesPerHour)}
                             </td>
+                            <td>{format(cell.previousRate ?? null)}</td>
                             <td>{format(cell.dwell)}</td>
+                            <td>{format(cell.previousDwell ?? null)}</td>
                           </tr>
                         );
                       })}

@@ -315,6 +315,20 @@ class Insights(AdministrationFixture):
             {"5-12": {"minutes": 60, "entriesPerHour": 24, "dwell": 30}},
         )
         with self.db.transaction(write=True) as conn:
+            conn.executemany(
+                """INSERT INTO flow_bucket(organization_id,installation_id,access_id,version,ts,entries,samples,dwell_seconds) VALUES(?,?,?,1,?,1,1,45)""",
+                [
+                    (self.org, self.device, self.access, start - 604800 + 300 * i)
+                    for i in range(13)
+                ],
+            )
+        comparison = self.read(query.replace("days=1", "days=7"))["access_rates"][
+            "5-12"
+        ]
+        self.assertEqual(
+            (comparison["previousRate"], comparison["previousDwell"]), (12, 45)
+        )
+        with self.db.transaction(write=True) as conn:
             conn.execute("UPDATE flow_bucket SET late=1 WHERE ts=?", (start,))
         self.assertFalse(self.read(query)["access_rates"])
 

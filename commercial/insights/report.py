@@ -104,6 +104,7 @@ def history(
     groups: dict[str, Totals] = {}
     heat: dict[str, int] = {}
     cells: dict[str, Totals] = {}
+    baseline: dict[str, Totals] = {}
     minutes: dict[str, int] = {}
     revisions: set[int] = set()
     totals = [Totals(), Totals()]
@@ -151,6 +152,11 @@ def history(
                 version,
             )
             signatures[current].update(repr(signature).encode())
+        if not current and w.access_id and not w.calibration and w.days % 7 == 0:
+            cell = f"{local.weekday()}-{local.hour}"
+            if cell not in baseline:
+                baseline[cell] = Totals()
+            baseline[cell].add(values)
         if current:
             key = label(local, day, w.period)
             if key not in groups:
@@ -190,6 +196,19 @@ def history(
                 minutes=minutes[key],
                 entriesPerHour=round(60 * values["entries"] / minutes[key], 2),
                 dwell=values["dwell_seconds"] if values["samples"] >= 5 else None,
+                **(
+                    dict(
+                        previousRate=round(60 * old["entries"] / minutes[key], 2),
+                        previousDwell=old["dwell_seconds"]
+                        if old["samples"] >= 5
+                        else None,
+                    )
+                    if matched
+                    and key in baseline
+                    and (old := baseline[key].result())["entries"] is not None
+                    and old["entries"] >= 5
+                    else {}
+                ),
             )
             for key, cell in cells.items()
             if len(revisions) == 1
