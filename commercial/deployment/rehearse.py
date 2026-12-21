@@ -1,8 +1,11 @@
 """Run with the packaged commercial directory as the only application import."""
 
 import json
+import os
 import re
 import secrets
+import subprocess
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -13,10 +16,55 @@ from fastapi.testclient import TestClient
 
 from commercial import api, portal
 from commercial.db import Database
-from commercial.models import Settings
+from commercial.models import Forecast, Settings
 
 
 class Rehearsal(unittest.TestCase):
+    def test_previous_reader(self) -> None:
+        """Round-trip disposable data through an explicitly selected trusted build."""
+        if not (location := os.environ.get("COMMERCIAL_PREVIOUS")):
+            self.skipTest("Set COMMERCIAL_PREVIOUS to the trusted prior extraction")
+        previous = Path(location).resolve()
+        self.assertNotEqual(previous, Path.cwd())
+        root = Path(self.enterContext(TemporaryDirectory()))
+        path = root / "upgrade.db"
+        script = """
+import sys
+from pathlib import Path
+from commercial import db
+assert Path(db.__file__).resolve().parent == Path.cwd() / "commercial"
+store = db.Database(Path(sys.argv[1]))
+store.migrate()
+if sys.argv[2] == "seed":
+    with store.transaction(write=True) as c:
+        c.execute("INSERT INTO organizations(id,name) VALUES('a','Prior')")
+else:
+    with store.transaction() as c:
+        assert [r[0] for r in c.execute("SELECT name FROM organizations ORDER BY id")] == ["Prior", "Later"]
+        assert c.execute("SELECT count(*) FROM sales_freeze").fetchone()[0] == 2
+"""
+
+        def prior(file: Path, mode: str) -> None:
+            subprocess.run(
+                [sys.executable, "-B", "-c", script, str(file), mode],
+                cwd=previous,
+                env={**os.environ, "PYTHONPATH": str(previous), "PYTHONOPTIMIZE": ""},
+                check=True,
+                timeout=30,
+            )
+
+        prior(path, "seed")
+        store = Database(path)
+        store.migrate()
+        store.migrate()
+        with store.transaction(write=True) as conn:
+            conn.execute("INSERT INTO organizations(id,name) VALUES('b','Later')")
+        isolated = root / "compatible.db"
+        store.restore(isolated)
+        prior(isolated, "read")
+        with store.transaction() as conn:
+            self.assertFalse(conn.execute("SELECT 1 FROM sales_freeze").fetchone())
+
     def test_recovery(self) -> None:
         """Exercise both origins and recover a provisioned disposable database."""
         self.assertEqual(Path(api.__file__).resolve().parent, Path.cwd() / "commercial")
@@ -77,6 +125,22 @@ class Rehearsal(unittest.TestCase):
                     headers={"Idempotency-Key": str(uuid4())},
                     json={"business_id": company["id"], "name": "North"},
                 ).json()
+                settings.forecasts[branch["id"]] = Forecast()
+                cut = Database(root / "early.db")
+                Database(settings.database).backup(cut.path)
+                headers = {"Idempotency-Key": str(uuid4())}
+                for _ in range(2):
+                    paused = staff.post(
+                        "/api/v1/sales/analysis",
+                        headers=headers,
+                        json=dict(
+                            branch_id=branch["id"],
+                            module="forecast",
+                            paused=True,
+                            version=0,
+                        ),
+                    )
+                    self.assertEqual(paused.status_code, 200)
                 query = dict(
                     question="Sales", conversation=uuid4().hex, branch_id=branch["id"]
                 )
@@ -95,6 +159,8 @@ class Rehearsal(unittest.TestCase):
         start = time.monotonic()
         Database(settings.database).backup(snapshot)
         copied = time.monotonic()
+        self.assertEqual(cut.differences(snapshot)["analysis_policy"], (0, 1))
+        restoring = time.monotonic()
         Database(snapshot).restore(restored)
         print(
             "bytes",
@@ -102,7 +168,7 @@ class Rehearsal(unittest.TestCase):
             "backup seconds",
             copied - start,
             "restore seconds",
-            time.monotonic() - copied,
+            time.monotonic() - restoring,
         )
         with TestClient(
             api.create_app(settings.model_copy(update={"database": restored})),
@@ -116,6 +182,12 @@ class Rehearsal(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             Database(snapshot).restore(restored)
         with Database(restored).transaction() as db:
+            self.assertEqual(
+                tuple(
+                    db.execute("SELECT paused,version FROM analysis_policy").fetchone()
+                ),
+                (1, 1),
+            )
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 14)
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())

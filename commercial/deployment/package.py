@@ -9,6 +9,30 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 
+def _check_assets(files: dict[str, bytes], folder: str) -> None:
+    """Walk the flat Vite output, including lazy imports and CSS font URLs."""
+    prefix = folder + "/assets/"
+    html = files[folder + "/index.html"].decode()
+    pending = re.findall(r'(?:src|href)="/assets/([\w.-]+)"', html)
+    if not pending:
+        raise ValueError("Missing entry assets")
+    seen = set()
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        path = prefix + name
+        if path not in files or not files[path]:
+            raise ValueError("Missing entry or lazy asset")
+        if name.endswith((".js", ".css")):
+            pending.extend(
+                re.findall(r"[\w.-]+\.(?:js|css|woff2)\b", files[path].decode())
+            )
+    if any(k.startswith(prefix) and k[len(prefix) :] not in seen for k in files):
+        raise ValueError("Unexpected unreferenced asset")
+
+
 def collect(build: Path) -> dict[str, bytes]:
     """Read committed runtime files and both fresh Vite outputs."""
     root = Path(__file__).resolve().parents[2]
@@ -19,6 +43,7 @@ def collect(build: Path) -> dict[str, bytes]:
             "archive",
             "--format=zip",
             commit.decode(),
+            "LICENSE",
             "commercial",
             "local_ai.py",
             "web/src/components/ui",
@@ -29,6 +54,8 @@ def collect(build: Path) -> dict[str, bytes]:
     )
     files = {"REVISION": commit + b"\n"}
     with zipfile.ZipFile(io.BytesIO(tree)) as source:
+        notice = source.read("commercial/web/public/qr-license.txt")
+        files["LICENSE"] = source.read("LICENSE")
         for name in source.namelist():
             path = PurePosixPath(name)
             if name.startswith(("commercial/web/", "web/")) and not name.endswith("/"):
@@ -54,6 +81,8 @@ def collect(build: Path) -> dict[str, bytes]:
                 files[name] = source.read(name)
     for folder in ("commercial/web/dist", "commercial/web/portal/dist"):
         dist = build / folder
+        if dist.is_symlink() or not dist.resolve().is_relative_to(build.resolve()):
+            raise ValueError("Unexpected build link")
         for item in dist.rglob("*"):
             if item.is_symlink() or not item.resolve().is_relative_to(build.resolve()):
                 raise ValueError("Unexpected build link")
@@ -64,13 +93,13 @@ def collect(build: Path) -> dict[str, bytes]:
                 r"assets/[\w.-]+\.(js|css|woff2)", name
             ):
                 raise ValueError("Unexpected build artifact")
-            files[f"{folder}/{name}"] = item.read_bytes()
+            content = item.read_bytes()
+            if name == "qr-license.txt" and content != notice:
+                raise ValueError("Changed QR notice")
+            files[f"{folder}/{name}"] = content
         if f"{folder}/index.html" not in files:
             raise ValueError("Missing staff or portal build")
-        html = files[f"{folder}/index.html"].decode()
-        assets = re.findall(r'(?:src|href)="(/assets/[^"]+)"', html)
-        if not assets or any(folder + asset not in files for asset in assets):
-            raise ValueError("Missing entry assets")
+        _check_assets(files, folder)
     if "commercial/web/dist/qr-license.txt" not in files:
         raise ValueError("Missing QR notice")
     return files

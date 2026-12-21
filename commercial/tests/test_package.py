@@ -20,9 +20,13 @@ class PackageTest(unittest.TestCase):
             (dist / "index.html").write_text('<script src="/assets/main.js"></script>')
             (dist / "assets/main.js").write_bytes(b"script")
         (self.web / "dist/qr-license.txt").write_bytes(b"notice")
+        (self.web / "public").mkdir()
+        (self.web / "public/qr-license.txt").write_bytes(b"notice")
         (self.web / "package-lock.json").write_bytes(b"lock")
         tree = io.BytesIO()
         with zipfile.ZipFile(tree, "w") as source:
+            source.writestr("LICENSE", b"license")
+            source.writestr("commercial/web/public/qr-license.txt", b"notice")
             source.writestr("commercial/web/package-lock.json", b"lock")
             source.writestr("commercial/api.py", b"runtime")
             source.writestr("commercial/benchmark.py", b"fixture")
@@ -45,8 +49,24 @@ class PackageTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             package(self.root, first)
         with zipfile.ZipFile(first) as archive:
-            self.assertEqual(len(archive.namelist()), 7)
+            self.assertEqual(len(archive.namelist()), 8)
+            self.assertEqual(archive.read("LICENSE"), b"license")
             self.assertEqual(archive.read("commercial/api.py"), b"runtime")
+
+    def test_chunks_and_notices(self) -> None:
+        """Reject missing lazy assets, orphaned scripts and substituted notices."""
+        assets = self.web / "dist/assets"
+        (assets / "main.js").write_bytes(b'import("./late-001.js")')
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            collect(self.root)
+        (assets / "late-001.js").write_bytes(b"lazy")
+        (assets / "stale.js").write_bytes(b"old")
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            collect(self.root)
+        (assets / "stale.js").unlink()
+        (self.web / "dist/qr-license.txt").write_bytes(b"other")
+        with self.assertRaisesRegex(ValueError, "notice"):
+            collect(self.root)
 
     def test_reject_incomplete_or_unexpected_files(self) -> None:
         """Fail closed on stale inputs, missing chunks and extra state."""
