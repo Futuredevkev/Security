@@ -1,0 +1,26 @@
+# Independent local release validation
+
+Parent 4db84dceb2baec9ddf8707c5163773cba8669e86. The [integration map](platform-integration.md)
+remains the architecture and measurement contract. No new production
+service, store, endpoint, model or change in trust. Synthetic data only.
+
+## Preflight and decision matrix
+
+|Catalog|Existing authority and path|Independent extension and proof|Failure and reversal|
+|---|---|---|---|
+|1, 2, 5 bis A and B|Installation grants and optional routers, commercial modules and local_ai|Clean Git archives, dependency and package tests, separate origins|Reject unexpected artifacts, go back to matching source and data|
+|3, 6|Typed selector, session check, allowlisted query, authoritative rows, recheck and display|Offline banks, pressure, disconnect and denial during replay|Keep inference off|
+|4, 7 B to D|Admin evidence and corrections, separate evaluation, approval, lab pointer|Coverage, classifier parity and StateLab regression and restore|Pause, roll back pointer, withdraw calibration|
+|5, 7 A|Branch reports, projections and team scenarios|Commercial forecast, scope, controller and browser checks|Disable projections, retain observations|
+|5 bis C to H|Staff session and branch, order lease, receipt, awards and versioned decisions|Compare isolated snapshots before restore, restart and test old reader|Do not promote. Reconcile later receipts and decisions independently|
+|8|Compiled staff, portal and recorder, shared components|Bilingual keyboard and responsive exercises|Keep existing grants and shell|
+|9, 10|Installer and owner, recovery and acceptance|Separate load ramps and repeated acceptance|Lab only until field evidence exists|
+
+Preserve the paired and mixed 100/1000/10000 profile method. Require
+purchase, queue and ranking p95 below 250 ms and p99 below 1000,
+review below 750/1500 ms, zero errors, peak harness working set below
+512 MiB and checkout below 5 s. Require zero skipped or dropped frames,
+no count discrepancy and at most 1 ms segment offset. Keep at least
+90 percent of 5 fps capture and processing with active detection on
+each source. Report restart downtime separately. A restarted analysis
+worker must not interrupt recording. Retain failed runs.
