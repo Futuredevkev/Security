@@ -31,6 +31,7 @@ type ReviewActionGroupProps = {
   totalItems: number;
   onSelectAllReviews: () => void;
   onExport: (id: string) => void;
+  saveSelection: (reviewed: boolean) => Promise<void>;
   pullLatestData: () => void;
 };
 export default function ReviewActionGroup({
@@ -39,6 +40,7 @@ export default function ReviewActionGroup({
   totalItems,
   onSelectAllReviews,
   onExport,
+  saveSelection,
   pullLatestData,
 }: ReviewActionGroupProps) {
   const { t } = useTranslation(["components/dialog"]);
@@ -57,16 +59,6 @@ export default function ReviewActionGroup({
   // only a single item can be sent through the descriptions process at a time
   const showGenerateDescription =
     selectedReviews.length == 1 && canGenerateDescription(selectedReviews[0]);
-
-  const onToggleReviewed = useCallback(async () => {
-    const ids = selectedReviews.map((review) => review.id);
-    await axios.post(`reviews/viewed`, {
-      ids,
-      reviewed: !allReviewed,
-    });
-    setSelectedReviews([]);
-    pullLatestData();
-  }, [selectedReviews, setSelectedReviews, pullLatestData, allReviewed]);
 
   const onDelete = useCallback(() => {
     const ids = selectedReviews.map((review) => review.id);
@@ -239,7 +231,7 @@ export default function ReviewActionGroup({
                 : t("recording.button.markAsReviewed")
             }
             size="sm"
-            onClick={onToggleReviewed}
+            onClick={() => void saveSelection(!allReviewed)}
           >
             {allReviewed ? (
               <FaCircleXmark className="text-secondary-foreground" />

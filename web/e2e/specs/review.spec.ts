@@ -282,6 +282,57 @@ test.describe("Review select all @high @mobile", () => {
     );
   });
 
+  test("a failed review keeps the selection and retries only that alert", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+    const requests: unknown[] = [];
+    let saved = false;
+    await page.route("**/api/reviews/viewed", (route) => {
+      requests.push(route.request().postDataJSON());
+      saved = requests.length === 2;
+      return route.fulfill({ json: { success: saved } });
+    });
+    await page.route(/\/api\/review(\?|$)/, (route) =>
+      route.fulfill({
+        json: selectAllReviews.map((row, index) => ({
+          ...row,
+          has_been_reviewed: saved && index === 0,
+        })),
+      }),
+    );
+
+    await frigateApp.goto("/review");
+    const review = new ReviewPage(page, !frigateApp.isMobile);
+    await expect(review.reviewItems).toHaveCount(3);
+    const first = review.reviewItems.first();
+    if (frigateApp.isMobile) {
+      await first.locator("img").first().dispatchEvent("touchstart");
+    } else {
+      await first.click({ modifiers: ["Meta"] });
+    }
+    const selected = page.getByText(/1.*selected/i);
+    await expect(selected).toBeVisible();
+    await page.keyboard.press("r");
+    await expect(
+      page.getByText(/Could not confirm the review status/),
+    ).toBeVisible();
+    await expect(selected).toBeVisible();
+    await expect(review.reviewItems).toHaveCount(3);
+    const expected = { ids: [selectAllReviews[0].id], reviewed: true };
+    expect(requests).toEqual([expected]);
+
+    await page
+      .getByRole("button", { name: "Mark as reviewed", exact: true })
+      .click();
+    await expect(selected).toBeHidden();
+    await expect(review.reviewItems).toHaveCount(2);
+    await expect(
+      page.locator('img[src*="select-all-review-0-thumb"]'),
+    ).toHaveCount(0);
+    expect(requests).toEqual([expected, expected]);
+  });
+
   test("mobile action group selects every review item", async ({
     frigateApp,
   }) => {

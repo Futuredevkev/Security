@@ -30,7 +30,7 @@ import MotionSearchView from "@/views/motion-search/MotionSearchView";
 import { RecordingView } from "@/views/recording/RecordingView";
 import { useFrigateReviews } from "@/api/ws";
 import axios from "axios";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import useSWR from "swr";
@@ -402,23 +402,21 @@ export default function Events() {
 
   // update review items in place when a review segment ends
   const reviewUpdate = useFrigateReviews();
-  const [endedReviews, setEndedReviews] = useState(
-    new Map<string, ReviewSegment>(),
-  );
-
   useEffect(() => {
     if (reviewUpdate?.type === "end" && reviews) {
       updateSegments(
         (data) => {
           if (!data) return data;
           return data.map((seg) =>
-            seg.id === reviewUpdate.after.id ? reviewUpdate.after : seg,
+            seg.id === reviewUpdate.after.id
+              ? {
+                  ...reviewUpdate.after,
+                  has_been_reviewed: seg.has_been_reviewed,
+                }
+              : seg,
           );
         },
         { revalidate: false, populateCache: true },
-      );
-      setEndedReviews((prev) =>
-        new Map(prev).set(reviewUpdate.after.id, reviewUpdate.after),
       );
     }
     // reviews is intentionally excluded - only used to guard against
@@ -448,16 +446,17 @@ export default function Events() {
     } else {
       return current;
     }
-    // only refresh when severity or filter changes
+    // Refresh membership on explicit reloads, but keep hover-reviewed cards in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [severity, reviewFilter, showReviewed, reviewItems?.all.length]);
+  }, [severity, reviewFilter, showReviewed, reviewItems?.all.length, beforeTs]);
 
-  // overlay end_time updates onto currentItems without re-running
-  // the has_been_reviewed filter, so hover-reviewed items stay visible
+  // Keep the visible order stable while a hover marks an item reviewed,
+  // but always render the latest confirmed status and end time.
   const displayItems = useMemo(() => {
-    if (!currentItems || endedReviews.size === 0) return currentItems;
-    return currentItems.map((seg) => endedReviews.get(seg.id) ?? seg);
-  }, [currentItems, endedReviews]);
+    if (!currentItems || !reviews) return null;
+    const latest = new Map(reviews.map((item) => [item.id, item]));
+    return currentItems.flatMap((item) => latest.get(item.id) ?? []);
+  }, [currentItems, reviews]);
 
   // review summary
 
@@ -523,127 +522,78 @@ export default function Events() {
 
   // review status
 
-  const markItemsAsReviewed = useCallback(
-    async (
-      currentItems: ReviewSegment[],
-      itemsToMarkReviewed: ReviewSegment[] | undefined = undefined,
-    ) => {
-      if (currentItems.length == 0) {
-        return;
+  const pendingReviews = useRef(new Set<string>());
+  const saveReviewStatus = useCallback(
+    async (items: ReviewSegment[], reviewed: boolean) => {
+      const ids = new Set(items.map((item) => item.id));
+      if (
+        !ids.size ||
+        items.some((item) => pendingReviews.current.has(item.id))
+      ) {
+        return false;
       }
 
-      const severity = currentItems[0].severity;
-      updateSegments(
-        (data: ReviewSegment[] | undefined) => {
-          if (!data) {
-            return data;
-          }
+      ids.forEach((id) => pendingReviews.current.add(id));
+      let confirmed = false;
+      try {
+        const response = await axios.post<{ success: boolean }>(
+          "reviews/viewed",
+          {
+            ids: [...ids],
+            reviewed,
+          },
+        );
+        confirmed = response.data?.success === true;
+      } catch (error) {
+        if (!axios.isAxiosError(error)) throw error;
+      } finally {
+        ids.forEach((id) => pendingReviews.current.delete(id));
+      }
 
-          const newData = [...data];
-
-          newData.forEach((seg) => {
-            if (seg.end_time && seg.severity == severity) {
-              seg.has_been_reviewed = true;
-            }
-          });
-
-          return newData;
-        },
+      if (!confirmed) {
+        toast.error(t("reviewStatusUnconfirmed"), {
+          position: "top-center",
+          id: "review-status",
+        });
+        return false;
+      }
+      toast.dismiss("review-status");
+      await updateSegments(
+        (data) =>
+          data?.map((item) =>
+            ids.has(item.id) ? { ...item, has_been_reviewed: reviewed } : item,
+          ),
         { revalidate: false, populateCache: true },
       );
-
-      const reviewList =
-        itemsToMarkReviewed?.map((seg) => seg.id) ||
-        currentItems?.filter((seg) => seg.end_time)?.map((seg) => seg.id) ||
-        [];
-
-      if (reviewList.length > 0) {
-        await axios.post(`reviews/viewed`, {
-          ids: reviewList,
-          reviewed: true,
-        });
-        reloadData();
-
-        if (reviewSearchParams["after"] != undefined) {
-          updateSegments();
-        }
-      }
+      return true;
     },
-    [reloadData, updateSegments, reviewSearchParams],
+    [t, updateSegments],
+  );
+
+  const markItemsAsReviewed = useCallback(
+    async (items: ReviewSegment[], reviewed = true) => {
+      if (!(await saveReviewStatus(items, reviewed))) return false;
+      reloadData();
+      if (reviewSearchParams["after"] != undefined) {
+        updateSegments();
+      }
+      return true;
+    },
+    [reloadData, reviewSearchParams, saveReviewStatus, updateSegments],
   );
 
   const markItemAsReviewed = useCallback(
     async (review: ReviewSegment) => {
-      const resp = await axios.post(`reviews/viewed`, {
-        ids: [review.id],
-        reviewed: true,
-      });
-
-      if (resp.status == 200) {
-        updateSegments(
-          (data: ReviewSegment[] | undefined) => {
-            if (!data) {
-              return data;
-            }
-
-            const reviewIndex = data.findIndex((item) => item.id == review.id);
-            if (reviewIndex == -1) {
-              return data;
-            }
-
-            const newData = [
-              ...data.slice(0, reviewIndex),
-              { ...data[reviewIndex], has_been_reviewed: true },
-              ...data.slice(reviewIndex + 1),
-            ];
-
-            return newData;
-          },
-          { revalidate: false, populateCache: true },
-        );
-
-        updateSummary(
-          (data: ReviewSummary | undefined) => {
-            if (!data) {
-              return data;
-            }
-
-            const day = new Date(review.start_time * 1000);
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-
-            let key;
-            if (day.getTime() > today.getTime()) {
-              key = "last24Hours";
-            } else {
-              key = `${day.getFullYear()}-${("0" + (day.getMonth() + 1)).slice(-2)}-${("0" + day.getDate()).slice(-2)}`;
-            }
-
-            if (!Object.keys(data).includes(key)) {
-              return data;
-            }
-
-            const item = data[key];
-            return {
-              ...data,
-              [key]: {
-                ...item,
-                reviewed_alert:
-                  review.severity == "alert"
-                    ? item.reviewed_alert + 1
-                    : item.reviewed_alert,
-                reviewed_detection:
-                  review.severity == "detection"
-                    ? item.reviewed_detection + 1
-                    : item.reviewed_detection,
-              },
-            };
-          },
-          { revalidate: false, populateCache: true },
-        );
+      if (
+        !review.has_been_reviewed &&
+        (await saveReviewStatus([review], true))
+      ) {
+        // The rolling window and the camera's calendar day can overlap.
+        // Let the server resolve both, including changes from other sessions.
+        updateSummary();
       }
     },
-    [updateSegments, updateSummary],
+    [saveReviewStatus, updateSummary],
   );
 
   // selected items

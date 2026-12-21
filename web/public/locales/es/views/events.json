@@ -25,6 +25,7 @@
     "noFoundForTimePeriod": "No se encontraron eventos para este período de tiempo."
   },
   "documentTitle": "Revisión - Frigate",
+  "reviewStatusUnconfirmed": "No se pudo confirmar el estado de revisión. Actualizá la lista y volvé a intentarlo.",
   "markAsReviewed": "Marcar como revisado",
   "newReviewItems": {
     "label": "Ver nuevos elementos de revisión",

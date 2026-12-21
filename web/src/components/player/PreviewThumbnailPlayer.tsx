@@ -68,7 +68,6 @@ export default function PreviewThumbnailPlayer({
 
   const handleSetReviewed = useCallback(() => {
     if (review.end_time && !review.has_been_reviewed) {
-      review.has_been_reviewed = true;
       setReviewed(review);
     }
   }, [review, setReviewed]);

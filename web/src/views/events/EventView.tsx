@@ -115,9 +115,9 @@ type EventViewProps = {
   setSeverity: (severity: ReviewSeverity) => void;
   markItemAsReviewed: (review: ReviewSegment) => void;
   markItemsAsReviewed: (
-    currentItems: ReviewSegment[],
-    itemsToMarkReviewed?: ReviewSegment[] | undefined,
-  ) => void;
+    items: ReviewSegment[],
+    reviewed?: boolean,
+  ) => Promise<boolean>;
   onOpenRecording: (recordingInfo: RecordingStartingPoint) => void;
   motionPreviewsCamera: string | null;
   setMotionPreviewsCamera: (camera: string | null) => void;
@@ -205,6 +205,18 @@ export default function EventView({
   // review interaction
 
   const [selectedReviews, setSelectedReviews] = useState<ReviewSegment[]>([]);
+  const saveSelection = useCallback(
+    async (reviewed: boolean, items = selectedReviews) => {
+      if (await markItemsAsReviewed(items, reviewed)) {
+        // A late response must not clear a different selection.
+        setSelectedReviews((current) =>
+          current === selectedReviews ? [] : current,
+        );
+      }
+    },
+    [markItemsAsReviewed, selectedReviews],
+  );
+
   const onSelectReview = useCallback(
     (review: ReviewSegment, ctrl: boolean, detail: boolean) => {
       if (selectedReviews.length > 0 || ctrl) {
@@ -240,7 +252,6 @@ export default function EventView({
           timelineType: detail ? "detail" : undefined,
         });
 
-        review.has_been_reviewed = true;
         markItemAsReviewed(review);
       }
     },
@@ -484,6 +495,7 @@ export default function EventView({
               totalItems={currentReviewItems?.length ?? 0}
               onSelectAllReviews={onSelectAllReviews}
               onExport={exportReview}
+              saveSelection={saveSelection}
               pullLatestData={pullLatestData}
             />
           )}
@@ -511,7 +523,7 @@ export default function EventView({
             loading={severity != severityToggle}
             emptyCardData={emptyCardData}
             markItemAsReviewed={markItemAsReviewed}
-            markItemsAsReviewed={markItemsAsReviewed}
+            saveSelection={saveSelection}
             onSelectReview={onSelectReview}
             onSelectAllReviews={onSelectAllReviews}
             setSelectedReviews={setSelectedReviews}
@@ -562,10 +574,6 @@ type DetectionReviewProps = {
   loading: boolean;
   emptyCardData: EmptyCardData;
   markItemAsReviewed: (review: ReviewSegment) => void;
-  markItemsAsReviewed: (
-    currentItems: ReviewSegment[],
-    itemsToMarkReviewed?: ReviewSegment[] | undefined,
-  ) => void;
   onSelectReview: (
     review: ReviewSegment,
     ctrl: boolean,
@@ -573,6 +581,7 @@ type DetectionReviewProps = {
   ) => void;
   onSelectAllReviews: () => void;
   setSelectedReviews: (reviews: ReviewSegment[]) => void;
+  saveSelection: (reviewed: boolean, items?: ReviewSegment[]) => Promise<void>;
   pullLatestData: () => void;
 };
 function DetectionReview({
@@ -589,10 +598,10 @@ function DetectionReview({
   loading,
   emptyCardData,
   markItemAsReviewed,
-  markItemsAsReviewed,
   onSelectReview,
   onSelectAllReviews,
   setSelectedReviews,
+  saveSelection,
   pullLatestData,
 }: DetectionReviewProps) {
   const { t } = useTranslation(["views/events"]);
@@ -804,8 +813,7 @@ function DetectionReview({
           break;
         case "r":
           if (selectedReviews.length > 0 && !modifiers.repeat) {
-            markItemsAsReviewed(currentItems || [], selectedReviews);
-            setSelectedReviews([]);
+            void saveSelection(true);
             return true;
           }
           break;
@@ -913,8 +921,10 @@ function DetectionReview({
                   aria-label={t("markTheseItemsAsReviewed")}
                   variant="select"
                   onClick={() => {
-                    setSelectedReviews([]);
-                    markItemsAsReviewed(currentItems ?? []);
+                    void saveSelection(
+                      true,
+                      (currentItems ?? []).filter((item) => item.end_time),
+                    );
                   }}
                 >
                   {t("markTheseItemsAsReviewed")}
