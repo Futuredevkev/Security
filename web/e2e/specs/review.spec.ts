@@ -268,6 +268,29 @@ test.describe("Review select all @high @mobile", () => {
     await frigateApp.api.install({ reviews: selectAllReviews });
   });
 
+  test("empty recording windows report gaps despite alert thumbnails", async ({
+    frigateApp,
+  }) => {
+    const read = async (path: string) => {
+      const response = await frigateApp.page.goto("/api/" + path);
+      expect(response?.status()).toBe(200);
+      return response?.json();
+    };
+    expect(await read("genai/roles")).toEqual({});
+    expect(await read("review/activity/motion?scale=15")).toEqual([]);
+    const range = "?after=100&before=180";
+    const coverage = "front_door/recordings/coverage" + range;
+    const empty = { spans: [], codecs_compatible: true, streams: {} };
+    expect(await read(coverage)).toEqual(empty);
+    expect(await read(coverage + "&timelines=true")).toEqual({
+      ...empty,
+      timelines: { auto: [], main: [], sub: [] },
+    });
+    expect(await read("recordings/unavailable" + range)).toEqual([
+      { start_time: 100, end_time: 180 },
+    ]);
+  });
+
   test("calendar uses the requested day independently of the rolling window", async ({
     frigateApp,
   }) => {

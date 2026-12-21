@@ -198,6 +198,45 @@ export class ApiMocker {
       route.fulfill({ json: [] }),
     );
 
+    await this.page.route(/\/api\/genai\/roles(\?|$)/, (route) =>
+      route.fulfill({ json: {} }),
+    );
+    await this.page.route(/\/api\/review\/activity\/motion(\?|$)/, (route) =>
+      route.fulfill({ json: [] }),
+    );
+
+    // The default fixture has no recorded segments. A gap must span the
+    // entire requested window, even if a synthetic review thumbnail exists.
+    await this.page.route(
+      /\/api\/[^/]+\/recordings\/coverage(\?|$)/,
+      (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const timelines = params.get("timelines");
+        return route.fulfill({
+          json: {
+            spans: [],
+            codecs_compatible: true,
+            streams: {},
+            ...(["true", "1"].includes(timelines ?? "")
+              ? { timelines: { auto: [], main: [], sub: [] } }
+              : {}),
+          },
+        });
+      },
+    );
+    await this.page.route(/\/api\/recordings\/unavailable(\?|$)/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const now = Date.now() / 1000;
+      const after = Number(params.get("after") ?? now - 3600);
+      const before = Number(params.get("before") ?? now);
+      return route.fulfill({
+        json:
+          before > after
+            ? [{ start_time: Math.trunc(after), end_time: Math.trunc(before) }]
+            : [],
+      });
+    });
+
     // Recordings summary
     await this.page.route("**/api/recordings/summary**", (route) =>
       route.fulfill({ json: {} }),
