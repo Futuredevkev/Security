@@ -327,3 +327,38 @@ This checks index integrity only. Full content review remains open.
   servers and times out after 15 seconds. Inspect the pending diff.
   Continue full audit, including all unassessed rows and remaining
   Linux, visual, resilience and product gates. No production approval.
+
+## Laptop scope review at 885de6294
+
+At 885de6294f1d969087dae8ec59ff9ebe8dce5fde, merge-base --is-ancestor
+returned zero for aa063a28d, b0c13d07b, a22b9d1e3, 9700c0dd2, 087b8671e,
+afcf97583 and c944ddbaf. Origin still points to c944ddbaf. Worktree list
+retained e78ce5547, afcf97583 and 4db84dceb outside quality. No messages
+to third parties or branch publication. User updates in Uruguayan Spanish.
+The handoff records the Frigate discussion notice. The current branch
+instruction supersedes the original historical branch request. At afcf97583
+git ls-tree shows web/src/pages/Sensors.tsx and sensors/example.json.
+No difference through 885de6294 for that page, sensors or sensor_console.py.
+The first 22 mandate entries now have individual dispositions. Matrix counts
+are 1042 IDs, 958 unassessed, 53 partial, 28 complete, two out of scope
+and one external. Historical completion still requires final revalidation.
+
+885de6294 uses use-review-status.ts in Events, AnimatedEventCard and
+ReviewCard. The 15-second timeout is a client decision, not a server SLA.
+With an older API the client reports uncertainty even if the write
+succeeded. Upgrade the API first. Roll back the client first. A confirmed
+history write revalidates active review lists and summaries. Test history
+menus directly. Initial ../cards.log passed 12, failed two Live cases with
+duplicate notifications and missing MP4. Removed the redundant toaster.
+Generated a two-second VP9 test pattern locally with PyAV, no site images.
+Both Live cases passed in ../cards2.log with decoded 320x180 preview,
+uncertain response, retry and reload. Build5 passed before the toaster
+removal, vite6 rebuilt afterward. No claim of actual camera playback.
+
+At this checkpoint ../linux-full2.log and ../nvr-full.log are in progress.
+The latter runs npm run e2e -- --workers 2 --reporter=list with
+E2E_STRICT_ERRORS=1 and --output=../../nvr-full-results from web.
+Keep that source stable through completion. Inspect raw failures,
+including genuine missing fixtures vs expected test.fail self-tests.
+Use a separate copy for targeted fixes. Do not run a competing preview
+on 4173. Preserve the user's full scope and single-writer constraints.
