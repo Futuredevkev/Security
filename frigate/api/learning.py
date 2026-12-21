@@ -515,10 +515,10 @@ def _habit(
     if local.minute or local.second or not 3600 <= now - series.stamp <= 86400:
         return None
     state = lab.snapshot()
+    if state.get("paused"):
+        return None
     values = list(series.values)
     if series.rule_revision:
-        if state.get("paused"):
-            return None
         values = [None] * len(series.reviewed_weeks)
     rows = {}
     for i, value in enumerate(values):

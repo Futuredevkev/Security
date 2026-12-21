@@ -1161,3 +1161,13 @@ and 101 stalls in two with zero projection error. These thresholds
 come from stats/util.py. They do not establish a hardware fault.
 Check the stream and decoder load. Stop querying to withdraw.
 The Linux regression set passed 181 tests including the new case.
+
+## A paused hours
+
+SecurityChat.test_review_geometry reproduced a paused view returning an
+activity anomaly (50 versus 10) from installer-supplied hours. The pause
+check now covers every series before evaluation or an exception write.
+Pause and read withhold the result, resume restores the signal and purge
+leaves it unavailable. Purge does not edit installer configuration.
+Remove the corresponding hours there to withdraw the source permanently.
+The expanded Linux run passed 184 tests.

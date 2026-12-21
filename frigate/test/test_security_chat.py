@@ -432,7 +432,10 @@ class SecurityChat(unittest.TestCase):
         self.assertEqual(run("exception", 4)["habit"]["status"], "exception")
         self.lab.now += 3601
         self.assertEqual(run("read", 5)["habit"]["status"], "anomaly")
-        run("purge", 5)
+        self.assertIsNone(run("pause", 5)["habit"])
+        self.assertIsNone(run("read", 6)["habit"])
+        self.assertEqual(run("resume", 6)["habit"]["status"], "anomaly")
+        self.assertIsNone(run("purge", 7)["habit"])
         self.assertFalse(self.lab.svc.review_references)
 
     def test_masked_review(self):
