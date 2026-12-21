@@ -29,7 +29,9 @@ test.describe("Live Dashboard @critical", () => {
     }
   });
 
-  test("idle cameras display decoded test frames @mobile", async ({ frigateApp }) => {
+  test("idle cameras display decoded test frames @mobile", async ({
+    frigateApp,
+  }) => {
     await frigateApp.goto("/");
     const live = new LivePage(frigateApp.page, !frigateApp.isMobile);
     for (const name of ["front_door", "backyard", "garage"]) {

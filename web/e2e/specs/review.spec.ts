@@ -24,7 +24,9 @@ test.describe("Review — severity tabs @critical", () => {
     await expect(review.alertsTab).toHaveAttribute("data-state", "on");
   });
 
-  test("review shows the age of the latest alert @mobile", async ({ frigateApp }) => {
+  test("review shows the age of the latest alert @mobile", async ({
+    frigateApp,
+  }) => {
     await frigateApp.goto("/review");
     const page = frigateApp.page;
     const review = new ReviewPage(page, !frigateApp.isMobile);

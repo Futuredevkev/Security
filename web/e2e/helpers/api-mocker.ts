@@ -54,7 +54,9 @@ function recentReviews(): ReviewSegment[] {
   return rows.map(({ start_time, end_time, ...row }) => ({
     ...row,
     start_time: fixtureSeconds(start_time) + offset,
-    ...(end_time === null ? {} : { end_time: fixtureSeconds(end_time) + offset }),
+    ...(end_time === null
+      ? {}
+      : { end_time: fixtureSeconds(end_time) + offset }),
   }));
 }
 
