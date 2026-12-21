@@ -139,6 +139,186 @@
       "description": "Quality of Service level for MQTT publishes/subscriptions (0, 1, or 2)."
     }
   },
+  "security_alerts": {
+    "description": "Optional security incident response.",
+    "enabled": {
+      "label": "Enabled"
+    },
+    "dry_run": {
+      "label": "Dry Run"
+    },
+    "language": {
+      "label": "Language"
+    },
+    "timezone": {
+      "label": "Timezone"
+    },
+    "base_mode": {
+      "label": "Base Mode"
+    },
+    "schedules": {
+      "label": "Schedules",
+      "days": {
+        "label": "Days"
+      },
+      "start": {
+        "label": "Start"
+      },
+      "end": {
+        "label": "End"
+      },
+      "mode": {
+        "label": "Mode"
+      }
+    },
+    "holidays": {
+      "label": "Holidays"
+    },
+    "rules": {
+      "label": "Rules",
+      "camera": {
+        "label": "Camera"
+      },
+      "zone": {
+        "label": "Zone"
+      },
+      "kind": {
+        "label": "Kind"
+      },
+      "modes": {
+        "label": "Modes"
+      },
+      "severity": {
+        "label": "Severity"
+      },
+      "min_duration_seconds": {
+        "label": "Min Duration Seconds"
+      },
+      "correlation_seconds": {
+        "label": "Correlation Seconds"
+      },
+      "verify": {
+        "label": "Verify"
+      }
+    },
+    "authorized_faces": {
+      "label": "Authorized Faces"
+    },
+    "confidence": {
+      "label": "Confidence"
+    },
+    "never_suppress": {
+      "label": "Never Suppress"
+    },
+    "cooldown_seconds": {
+      "label": "Cooldown Seconds"
+    },
+    "ack_timeout_seconds": {
+      "label": "Ack Timeout Seconds"
+    },
+    "offline_threshold_seconds": {
+      "label": "Offline Threshold Seconds"
+    },
+    "disk_min_mb": {
+      "label": "Disk Min Mb"
+    },
+    "per_minute": {
+      "label": "Per Minute"
+    },
+    "timeout_seconds": {
+      "label": "Timeout Seconds"
+    },
+    "public_url": {
+      "label": "Public Url"
+    },
+    "wan_url": {
+      "label": "Wan Url"
+    },
+    "telegram": {
+      "token": {
+        "label": "Token"
+      },
+      "allowed_chat_ids": {
+        "label": "Allowed Chat Ids"
+      },
+      "allowed_user_ids": {
+        "label": "Allowed User Ids"
+      }
+    },
+    "email": {
+      "host": {
+        "label": "Host"
+      },
+      "port": {
+        "label": "Port"
+      },
+      "implicit_tls": {
+        "label": "Implicit Tls"
+      },
+      "sender": {
+        "label": "Sender"
+      },
+      "recipient": {
+        "label": "Recipient"
+      },
+      "password": {
+        "label": "Password"
+      }
+    },
+    "webhook": {
+      "url": {
+        "label": "Url"
+      },
+      "secret": {
+        "label": "Secret"
+      },
+      "header": {
+        "label": "Header"
+      }
+    },
+    "voice": {
+      "url": {
+        "label": "Url"
+      },
+      "secret": {
+        "label": "Secret"
+      },
+      "contacts": {
+        "label": "Contacts"
+      },
+      "fallback_seconds": {
+        "label": "Fallback Seconds"
+      },
+      "response_timeout_seconds": {
+        "label": "Response Timeout Seconds"
+      },
+      "immediate_critical": {
+        "label": "Immediate Critical"
+      }
+    },
+    "relay": {
+      "url": {
+        "label": "Url"
+      },
+      "secret": {
+        "label": "Secret"
+      },
+      "max_duration_seconds": {
+        "label": "Max Duration Seconds"
+      }
+    },
+    "vlm": {
+      "url": {
+        "label": "Url"
+      },
+      "secret": {
+        "label": "Secret"
+      },
+      "model": {
+        "label": "Model"
+      }
+    }
+  },
   "notifications": {
     "label": "Notifications",
     "description": "Settings to enable and control notifications for all cameras; can be overridden per-camera.",
