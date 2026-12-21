@@ -702,6 +702,37 @@ class TestHttpReview(BaseTestHttp):
             )
             assert user_review.has_been_reviewed == True
 
+    def test_review_batch_is_scoped_to_the_user_and_survives_readback(self):
+        """Check idempotent mixed batches against the database, list, and counts."""
+        now = datetime.now().timestamp()
+        first, second = "123456.first", "123457.second"
+        other = {"remote-user": "other", "remote-role": "admin"}
+        with AuthTestClient(self.app) as client:
+            for review_id in (first, second):
+                self.insert_mock_review_segment(review_id, now - 600, now - 580)
+
+            for _ in range(2):
+                response = client.post(
+                    "/reviews/viewed", json={"ids": [first, "missing", first, second]}
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.json()["success"])
+
+            self.assertEqual(UserReviewStatus.select().count(), 2)
+            response = client.post(
+                "/reviews/viewed", json={"ids": [second], "reviewed": False}
+            )
+            self.assertEqual(response.status_code, 200)
+            for headers, expected in (({}, [first]), (other, [])):
+                reviews = client.get("/review", params={"reviewed": 1}, headers=headers)
+                self.assertEqual(reviews.status_code, 200)
+                self.assertEqual([row["id"] for row in reviews.json()], expected)
+                summary = client.get("/review/summary", headers=headers)
+                self.assertEqual(summary.status_code, 200)
+                counts = summary.json()["last24Hours"]
+                self.assertEqual(counts["total_alert"], 2)
+                self.assertEqual(counts["reviewed_alert"], len(expected))
+
     def test_reviews_concurrent_insert_peewee_ignore(self):
         """Validates that on_conflict_ignore() silently skips a duplicate insert
 
