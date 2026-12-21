@@ -28,6 +28,7 @@ import { MdAutoAwesome } from "react-icons/md";
 type ReviewActionGroupProps = {
   selectedReviews: ReviewSegment[];
   setSelectedReviews: (reviews: ReviewSegment[]) => void;
+  onUnselect: () => void;
   totalItems: number;
   onSelectAllReviews: () => void;
   onExport: (id: string) => void;
@@ -37,6 +38,7 @@ type ReviewActionGroupProps = {
 export default function ReviewActionGroup({
   selectedReviews,
   setSelectedReviews,
+  onUnselect,
   totalItems,
   onSelectAllReviews,
   onExport,
@@ -136,34 +138,36 @@ export default function ReviewActionGroup({
         </AlertDialogContent>
       </AlertDialog>
 
-      <div className="absolute inset-x-2 inset-y-0 flex items-center justify-between gap-2 bg-background py-2 md:left-auto">
-        <div className="mx-1 flex items-center justify-center text-sm text-muted-foreground">
-          <div className="p-1">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-1 bg-background md:justify-end md:gap-2">
+        <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+          <div role="status" className="p-1">
             {t("selected", {
               ns: "views/events",
               count: selectedReviews.length,
             })}
           </div>
-          <div className="p-1">{"|"}</div>
-          <div
-            className="cursor-pointer p-2 text-primary hover:rounded-lg hover:bg-secondary"
-            onClick={onClearSelected}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="px-2 text-primary"
+            onClick={onUnselect}
           >
             {t("button.unselect", { ns: "common" })}
-          </div>
+          </Button>
           {isMobile && selectedReviews.length < totalItems && (
-            <>
-              <div className="p-1">{"|"}</div>
-              <div
-                className="cursor-pointer p-2 text-primary hover:rounded-lg hover:bg-secondary"
-                onClick={onSelectAllReviews}
-              >
-                {t("select_all", { ns: "views/events" })}
-              </div>
-            </>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="px-2 text-primary"
+              onClick={onSelectAllReviews}
+            >
+              {t("select_all", { ns: "views/events" })}
+            </Button>
           )}
         </div>
-        <div className="flex items-center gap-1 md:gap-2">
+        <div className="flex flex-wrap items-center gap-1 md:gap-2">
           {selectedReviews.length == 1 && (
             <Button
               className="flex items-center gap-2 p-2"

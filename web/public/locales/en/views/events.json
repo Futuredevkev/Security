@@ -53,6 +53,7 @@
   "calendarFilter": {
     "last24Hours": "Last 24 Hours"
   },
+  "selectReview": "Select review item for {{camera}} at {{time}}",
   "reviewStatusUnconfirmed": "Could not confirm the review status. Refresh the list and try again.",
   "markAsReviewed": "Mark as Reviewed",
   "markTheseItemsAsReviewed": "Mark these items as reviewed",

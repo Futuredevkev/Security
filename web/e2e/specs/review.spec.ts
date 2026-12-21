@@ -282,6 +282,33 @@ test.describe("Review select all @high @mobile", () => {
     );
   });
 
+  test("keyboard selection returns focus after clearing at 320 pixels", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+    await page.setViewportSize({ width: 320, height: 568 });
+    await frigateApp.goto("/review");
+    const review = new ReviewPage(page, !frigateApp.isMobile);
+    const select = review.reviewItems.first().getByRole("button", {
+      name: /Select review item for/i,
+    });
+    await select.focus();
+    await page.keyboard.press("Space");
+    await expect(select).toHaveAttribute("aria-pressed", "true");
+    const clear = page.getByRole("button", { name: "Unselect", exact: true });
+    const mark = page.getByRole("button", {
+      name: "Mark as reviewed",
+      exact: true,
+    });
+    await expect(clear).toBeInViewport({ ratio: 1 });
+    await expect(mark).toBeInViewport({ ratio: 1 });
+    await clear.focus();
+    await page.keyboard.press("Enter");
+    await expect(select).toHaveAttribute("aria-pressed", "false");
+    await expect(select).toBeFocused();
+    await expect(clear).toHaveCount(0);
+  });
+
   test("a failed review keeps the selection and retries only that alert", async ({
     frigateApp,
   }) => {
@@ -350,7 +377,10 @@ test.describe("Review select all @high @mobile", () => {
       timeout: 5_000,
     });
 
-    const selectAll = frigateApp.page.getByText("All", { exact: true });
+    const selectAll = frigateApp.page.getByRole("button", {
+      name: "All",
+      exact: true,
+    });
     await expect(selectAll).toBeVisible();
     await selectAll.click();
 
@@ -374,8 +404,8 @@ test.describe("Review select all @high @mobile", () => {
       timeout: 5_000,
     });
 
-    await expect(frigateApp.page.getByText("All", { exact: true })).toHaveCount(
-      0,
-    );
+    await expect(
+      frigateApp.page.getByRole("button", { name: "All", exact: true }),
+    ).toHaveCount(0);
   });
 });
