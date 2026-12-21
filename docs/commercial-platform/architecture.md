@@ -55,3 +55,69 @@ Each row records the context, alternatives, decision, risks, reversal, and trigg
 | 007 Authority | Camera roles and browser providers carry NVR privileges and state. | Match the current UI with independent sessions and commercial permissions. Maintain a second session lifecycle. | Revoke sessions and remove optional links. Consider federation only with verified mappings and revocation. |
 | 008 Offline | Independent branches can spend the same balance. Limits alone leave exposure. | Require program authority for shared redemptions. Pending accruals during outages reduce immediate availability. | Pause shared spending and reconcile. Consider preallocated reservations if outage costs justify complexity. |
 | 009 Biometrics | Security recognition may emit names and retain samples. Shared galleries create purpose and licensing risks. | Default off. Prefer voluntary one-to-one verification with isolated templates and a complete QR path. | Disable capture and verify deletion through restores. Revisit after legal, model, accuracy, and resource checks. |
+
+## Verified read paths and optional planning
+
+The phase 0 diagram above is a proposal. These paths describe the implementations
+reviewed at d22cfe56e. The security reader and staff reader use separate sessions,
+databases and permission checks. The diagram omits general Frigate model chat.
+
+```mermaid
+flowchart TD
+  A[Named administrator] --> B[POST chat/security]
+  B --> C[Verify current session and camera scope]
+  C --> D[Select a supported read]
+  D --> E[Local events, coverage, statistics or bound sensor data]
+  E --> F[Recheck session and evidence scope]
+  F --> G[Security answer with time window and limits]
+  H[Staff member] --> I[POST sales/ask]
+  I --> J[Check staff session, branch and grants]
+  J --> K[Interpret request in branch time zone]
+  K --> L[Scoped reports or projections]
+  L --> M[Recheck access for result and replay]
+  M --> N[Staff evidence with scope and limits]
+  K -. Optional sales selector .-> O[Typed plan]
+  O -. Reauthorize .-> L
+  C -->|Denied| P[Withhold data]
+  F -->|Changed| P
+  J -->|Denied| P
+  M -->|Changed| P
+```
+
+Check `frigate/api/security_chat.py` functions `session_revision` and `answer`
+against `frigate/test/test_security_chat.py`. The staff entry point in
+`commercial/api.py` delegates to `commercial/staff_chat.py`. Its `ask` function
+limits concurrent work and signals cancellation on disconnect or after eight
+seconds. The worker must cooperate with cancellation. Check permission changes
+and replay in `commercial/tests/test_staff_chat.py`. Neither path grants the
+selector authority to settle a sale, assign a commission or change recording.
+
+## Correction and rollback in the review lab
+
+```mermaid
+flowchart TD
+  A[Human correction] --> B[Check session, policy, camera and dry run]
+  B --> C[StateLab review and journal]
+  C --> D[Train with separate time windows]
+  D --> E[Evaluate candidate against baseline]
+  E -->|Accepted for comparison| F[Shadow]
+  F --> G[Explicit approval]
+  G --> H[Explicit activation]
+  H --> I[Active lab version and previous pointer]
+  I --> J[Monitor later human reviews]
+  J -->|Degradation| K[Quarantine]
+  I --> L[Request rollback]
+  L --> M{Previous retired artifact compatible?}
+  M -->|Yes| N[Restore previous, clear rollback pointer, journal change]
+  M -->|No| O[Reject change and investigate]
+  B -->|Denied| O
+```
+
+Inspect `_operate` in `frigate/api/learning.py` and `StateLab.change` in
+`frigate/security_alerts/learning.py`. Approval and activation both check
+the candidate parent. Rollback has one target and remains available while
+paused. If the target is missing, pause and inspect the journal before
+attempting a new review. The pointer belongs to the lab. It does not replace
+the recorder's detector. Exercise `test_cycle`, `test_dataset_binding` and
+`test_monitor_withdrawal` in `frigate/test/test_learning.py` with fixtures.
+Field acceptance and any live model promotion remain outside this exercise.
