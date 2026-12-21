@@ -163,3 +163,36 @@ Add specific fixtures and regression checks after the run. Verify strict
 errors, reload, delayed selection, shortcuts and failures, then complete
 all outstanding tasks above and in ../owner.txt. Do not terminate other
 projects to fix Docker. No scheduled jobs, no publication. Lab only.
+
+## Laptop historical inventory and initial browser results
+
+December 21, 2026. Fetched origin again. Clean entry at 5c5d4d983 with
+three unpublished commits above c944ddbaf. Stable remains b0c13d07b.
+At that HEAD, git diff --find-renames against aa063a28d, b0c13d07b and
+afcf97583 respectively reported 372, 364 and 71 changed files. Local
+stat and numstat logs in the parent folder use those short hashes.
+
+All 356 inventory.csv rows matched SHA256 and decoded line counts using
+git cat-file --batch with revision:path and UTF-8-sig splitlines. There
+are 161 distinct digests. The first tree comparison used UTF-8 and
+failed on the BOM. With UTF-8-sig, git ls-tree -r showed 99, 100 and
+158 Markdown paths. The index omits two symlink entries per revision
+(CLAUDE.md and .github/copilot-instructions.md with AGENTS.md as link
+text) and includes five extra transfer JSON/TXT files at afcf97583.
+This checks index integrity only. Full content review remains open.
+
+- Laptop commercial discovery completed, 187 passed in 777.113 seconds
+  (../commercial.log). Sensor run above stands separately. Docker info
+  still reports Desktop unable to start. Debian WSL starts but lacks
+  python3. No global changes.
+- ../focused.log finished in six minutes with 125 passed and 33 skipped
+  by existing suite conditions. Both Chromium profiles passed decoded
+  frames, date display, keyboard R, reload, retry and 320x568 focus
+  return. No failure screenshots. Results copied to ../focused-results.
+  Soft error mode missed four HTTP proxy gaps. Strict run ../strict1.log
+  uses E2E_STRICT_ERRORS=1 with the same four specs and two workers.
+  Inspect final results before another run. Desktop mixed IDs reported
+  three aborted POST responses despite a correct summary screenshot.
+  Read and verify response bodies. Investigate remaining WS proxy errors.
+  Next run the gated concurrent selection case staged in ../delayed.txt.
+  Preserve prior failures and keep all earlier work and restrictions open.
