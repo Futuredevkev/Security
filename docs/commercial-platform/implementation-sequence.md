@@ -365,3 +365,8 @@ The [laptop regression](adaptive.md#laptop-regression-and-browser-checks)
 passed 184 core and 271 additional tests, OpenAPI verification and
 the real review UI against an isolated API. The 20 inherited spec
 diagnostics remain unchanged. No production or field approval.
+
+## 08 Platform integration
+
+Parent e78ce5547eb04a1d4e1ac97a3f32931429220e1c. See the [ownership map
+and predeclared budgets](platform-integration.md). Verification in progress.
