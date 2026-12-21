@@ -381,6 +381,10 @@ test("Insights measurements, owner calibration, keyboard and download", async ({
   await expect(
     page.getByRole("table", { name: /Observed results/ }),
   ).toBeVisible();
+  await expect(page.getByText(/Spatial coverage is unavailable/)).toBeVisible();
+  await page
+    .getByRole("region", { name: /Entries by weekday/ })
+    .screenshot({ path: info.outputPath("temporal.png") });
   const pending = page.waitForEvent("download");
   await button(page, "Export CSV").click();
   expect((await pending).suggestedFilename()).toBe("insights.csv");

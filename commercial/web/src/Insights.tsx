@@ -267,6 +267,7 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
               </p>
             )}
           </div>
+          <p>{t("flow.spatialMissing")}</p>
           {data.summary ? (
             <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -465,7 +466,7 @@ function Calibration({ metrics }: { metrics: Metrics }) {
 }
 function Heat({ heat }: { heat: Record<string, number> }) {
   const { t, i18n } = useTranslation();
-  const max = Math.max(1, ...Object.values(heat));
+
   const hours = Array.from({ length: 24 }, (_, h) => h);
   return (
     <div
@@ -477,6 +478,7 @@ function Heat({ heat }: { heat: Record<string, number> }) {
       <table className="w-full text-center text-xs">
         <caption className="mb-4 max-w-64 text-left text-sm font-semibold">
           {t("flow.heat")}
+          <span className="block font-normal">{t("flow.scale")}</span>
         </caption>
         <thead>
           <tr>
@@ -503,10 +505,17 @@ function Heat({ heat }: { heat: Record<string, number> }) {
                     <span
                       aria-hidden
                       className="absolute inset-0.5 rounded bg-selected"
-                      style={{ opacity: n ? 0.1 + (0.22 * n) / max : 0 }}
+                      style={{
+                        opacity: n ? 0.1 + 0.22 * Math.min(n / 60, 1) : 0,
+                      }}
                     />
                     <span className="relative">
-                      {n ?? <span aria-label={t("flow.unknown")}>·</span>}
+                      {n ?? (
+                        <>
+                          <span aria-hidden>·</span>
+                          <span className="sr-only">{t("flow.unknown")}</span>
+                        </>
+                      )}
                     </span>
                   </td>
                 );
