@@ -55,3 +55,94 @@ whole deterministic requests with evidence and refusal assertions. No token
 stream or generative model accuracy is implied. No new runtime dependency,
 schema, topic or permission. Revert the optional import guard only with the
 sensor package installed. The refusal remains importable from service.
+
+## Integration checklist for operators
+
+Use the existing [architecture](architecture.md), [contracts](contracts.md),
+[role guide](interface-and-access.md), [support](support.md),
+[privacy controls](privacy.md) and [operations](operations.md).
+The original catalog continues to use the seven entries in the
+[handoff index](implementation-sequence.md). This review adds no second
+installation process. Exercise the following on disposable databases.
+
+|Journey|Authority and expected observation|Failure or reversal|
+|---|---|---|
+|A01|Branch sales days and hours to staff forecast. Compare forward cuts with prior week in test_forecast.|Pause in branch settings. Short weeks abstain.|
+|A02|Reviewed five-minute counts to queue scenario. The fixture ends at 13 or zero with an extra station.|Discard the scenario. Missing capacity cannot predict a wait.|
+|A03|Camera sample and view revision to admin image health. test_quality in test_security_chat checks reference quality.|Remove the calibration when moving the camera.|
+|A04|Emitter history to storage pressure. test_storage checks missing history, service changes and trend.|Ignore estimates across restart or loss of coverage.|
+|A05|One access revision and branch currency to hourly entries. test_flow checks coverage against receipts.|Late samples remove the comparison. Disable the layer.|
+|A06|Owner study and net receipts to campaign outcomes. Compare control and exposed cohorts separately.|Withdraw the study. Awards stay under the approved edition.|
+|A07|Queue and staffing to peak stations. test_forecast checks the four-station example.|Pause capacity. Never create a shift or change pay from an estimate.|
+|A08|Verified camera geometry to placement in security chat. test_review_geometry checks proposals.|Discard a trial. No automatic zone changes.|
+|A09|Zone, video continuity and optional station bindings to coverage. test_zone_matrix and test_recording_recovery verify gaps.|Remove bindings or withdraw the view. Missing signals remain unknown.|
+|A10|Closed episodes and periods to recurring alarms. test_patterns and test_pattern_holdout check grouping.|Remove the policy. Source incidents stay intact.|
+
+The owner enables one branch at a time and checks consent and coverage.
+The seller saves a mobile draft with two units totaling 600 UYU and
+another line of 400. An independent cashier accepts the reference once,
+records synthetic cash 300 and card 700 and checks the single receipt
+after reload. Use test_orders for two tills, expiry and competing stock.
+Use test_incentives for a 2 percent 60/40 split (12 and 8 UYU, then 9
+and 6 after a 250 return), disputes, collective work and late corrections.
+Use test_campaigns for overlapping awards, ties, claims, withdrawal and
+redemption. The manager proposes and a separate approver checks the
+current version. Keep pending work frozen after restore until the
+independent ledger matches. A direct sale requires none of these extras.
+
+For security, the installer checks authorized sites before binding an
+area. The operator acknowledges a simulated contact and closes with an
+inspection reason. Monitoring must refuse simulation even by direct POST.
+The administrator compares a held-out view, approves only a passing
+candidate, pauses, resumes and withdraws it in the lab. See
+[adaptive](adaptive.md) for retention, restore, model rollback and the
+per-view contract. No candidate changes an alarm or production detector.
+
+Extend providers through the existing role selector and capability and
+failure tests. Add a question to one typed catalog, its scoped server
+report, both locales and its reference bank. Add device profiles through
+the sensor contract, simulator and routing tests. New classifier inputs
+need parity, held-out metrics and withdrawal tests before any activation.
+Keep deterministic answers available throughout.
+
+## Browser and build evidence
+
+Use npm ci in each web root. Build commercial/web with tsc --noEmit,
+check-locales.js, Vite build and Vite build --config portal.config.ts.
+Set COMMERCIAL_PYTHON to the isolated interpreter and run Playwright
+with two workers, no retries and a 90 second case timeout. The 69
+desktop, tablet and mobile cases passed. After adding coverage and
+peak staffing assertions the three adaptive staff cases passed again
+with one worker. Eighteen clicks to a ready checkout took 141.8 to
+495.3 ms at 375, 820 and 1366 px. This measures a loaded local app.
+Staff and portal main JS were 492.40 and 352.44 kB (159.04 and
+112.63 gzip). Both use the shared visual inputs and independent origins.
+
+In web run i18n:extract:ci, tsc --noEmit and Vite build --base=/.
+Extraction found 2674 keys without changes. Use Chromium, a loopback
+preview of dist on port 4173, e2e/playwright.config.ts and
+FRIGATE_REVIEW_TEST_IMAGE from the lab compose digest. On Windows
+the temporary config used node to invoke the same Vite preview binary
+on 127.0.0.1 without npx or server reuse. Run review-lab.spec.ts
+and sensors.spec.ts on desktop with one worker, E2E_STRICT_ERRORS=1.
+The first run passed both mocked console tests but failed the extended
+ASGI test because storage received an unconfigured mock history.
+Supply an empty history to exercise missing data. All three then passed.
+The monitor POST explicitly expects 403. The ASGI bridge limits paths
+and uses the synthetic admin and site roles. Navigation shell data
+remains fixture-backed. This does not exercise a deployed reverse proxy.
+Checked keyboard, translated labels, width and theme changes including
+forced colors at 768 px, light at 1440 and dark at 375. No human screen
+reader or field usability validation.
+
+Both npm trees passed targeted ESLint and commercial Prettier. The full
+Frigate ESLint run reported one formatting warning in the temporary
+preview config only. The parent and candidate e2e/scripts/lint-specs.mjs
+outputs were identical (20 diagnostics in 50 files, all in unrelated
+settings specs, 14 missing mobile tags, five fixed waits and one vacuous
+assertion). No rule changes. Commercial strict mypy with silent imports
+passed on 86 files on both trees. Windows Frigate mypy with only the
+commercial environment produced the same 78 errors in 26 files on both
+revisions, including Linux APIs and untyped missing media dependencies.
+The commercial interpreter cannot import the Frigate test package.
+The reverse import check also runs directly via runpy without that package.

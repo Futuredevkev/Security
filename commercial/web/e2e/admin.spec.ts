@@ -557,7 +557,14 @@ async function openTill(page: Page) {
   expect((await grant).message()).toContain("Centro");
   expect((await grant).message()).toContain("operator");
   await expect(page.getByText(/Changes saved ·/)).toBeVisible();
+  const checkoutStart = performance.now();
   await button(page, "Checkout").click();
+  await expect(page.getByLabel("Opening cash")).toBeVisible();
+  const elapsed = performance.now() - checkoutStart;
+  process.stdout.write(
+    `Checkout ready ${page.viewportSize()?.width} ${elapsed.toFixed(1)} ms\n`,
+  );
+  expect(elapsed).toBeLessThan(5000);
   await page.getByLabel("Opening cash").fill("50");
   await button(page, "Open shift").click();
   await expect(page.getByText("Expected cash", { exact: false })).toBeVisible();
@@ -1269,9 +1276,17 @@ test("adaptive staff questions use measured queues and abstain on missing weeks"
   await button(page, "Resume Net sales forecast").click();
   await button(page, "Net sales forecast").click();
   await expect(article).toContainText("comparable shifts");
+  await button(page, "When do more people enter but sales fall?").click();
+  await expect(article).toContainText("twelve clean five-minute samples");
   await button(page, "Simulate another register").focus();
   await page.keyboard.press("Enter");
   await expect(article).toContainText("Projected queue");
+  await expect(
+    article
+      .getByRole("row")
+      .filter({ hasText: "Peak stations" })
+      .getByRole("cell"),
+  ).toHaveText(["4", "4"]);
   for (const name of ["Projected queue", "Projected wait (min)"]) {
     await expect(
       article

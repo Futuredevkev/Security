@@ -4,6 +4,13 @@ import { resolve } from "node:path";
 import { once } from "node:events";
 import { test, expect } from "../fixtures/frigate-test";
 
+// Chromium logs this test's explicit forbidden monitor write.
+test.use({
+  expectedErrors: [
+    /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/,
+  ],
+});
+
 test("review lifecycle with isolated ASGI @medium @mobile", async ({
   frigateApp,
 }) => {
@@ -29,6 +36,7 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
         "run",
         "--rm",
         "--pull=never",
+        "--no-healthcheck",
         "-i",
         "--network",
         "none",
@@ -62,13 +70,16 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
     );
     let tail = Promise.resolve();
     await page.route(
-      /\/api\/(chat\/security|security-alerts\/learning)$/,
+      /\/api\/(chat\/security|security-alerts\/learning|sensor-console\/[^?]+)$/,
       async (route) => {
         tail = tail.then(async () => {
           bridge.stdin.write(
             JSON.stringify({
               path: new URL(route.request().url()).pathname.slice(4),
-              body: route.request().postDataJSON(),
+              method: route.request().method(),
+              body: route.request().postData()
+                ? route.request().postDataJSON()
+                : undefined,
             }) + "\n",
           );
           await route.fulfill(JSON.parse((await lines.next()).value));
@@ -77,7 +88,46 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
       },
     );
     page.on("dialog", (dialog) => dialog.accept());
-    for (const width of [1440, 768, 390]) {
+    await frigateApp.goto("/sensors");
+    await expect(page.getByText(/Simulation · operator/)).toBeVisible();
+    await page
+      .getByRole("button", { name: "Simulate open", exact: true })
+      .first()
+      .click();
+    await page.getByRole("button", { name: /high · contact/ }).click();
+    await page
+      .getByRole("button", { name: "Acknowledge", exact: true })
+      .click();
+    await expect(page.getByText(/acknowledged/).first()).toBeVisible();
+    await page.getByLabel("Closing reason").selectOption("inspected");
+    await page.getByRole("button", { name: "Close incident" }).click();
+    await expect(
+      page.getByText("No open incidents in this view"),
+    ).toBeVisible();
+    await page
+      .getByRole("combobox", { name: "Installation" })
+      .selectOption("west");
+    await expect(
+      page.getByText(/Read-only monitoring · operator/),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /Simulate/ })).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        async () =>
+          (
+            await fetch("/api/sensor-console/west/simulate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                device: "entrance",
+                capability: "contact",
+                state: "open",
+              }),
+            })
+          ).status,
+      ),
+    ).toBe(403);
+    for (const width of [1440, 768, 375]) {
       await page.setViewportSize({ width, height: 850 });
       await page.emulateMedia({
         colorScheme: width === 1440 ? "light" : "dark",
@@ -90,6 +140,21 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
       await frigateApp.goto("/chat");
       const button = (name: RegExp) => page.getByRole("button", { name });
       await button(/Local security|Seguridad local/i).click();
+      for (const question of [
+        /^(Sensor status|Estado de sensores)$/,
+        /^(Image health|Salud de imagen)$/,
+        /^(Storage pressure|Presión de almacenamiento)$/,
+        /^(Proposed placement|Ubicación propuesta)$/,
+        /^(Recurring incidents|Incidentes recurrentes)$/,
+      ]) {
+        const suggested = button(question);
+        const label = await suggested.innerText();
+        await suggested.click();
+        await button(/^(Ask|Consultar)$/).click();
+        await expect(
+          page.locator("details[open] > summary").first(),
+        ).toContainText(label);
+      }
       await button(/^(Zone coverage|Cobertura por zona)$/).click();
       await button(/^(Ask|Consultar)$/).click();
       await expect(
@@ -139,7 +204,7 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBeTruthy();
-      if (width === 390) {
+      if (width === 375) {
         await button(/Retirar modelo activo/).click();
         await expect(
           page.getByRole("heading", { name: /Retirado ·/ }),

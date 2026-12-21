@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 from types import SimpleNamespace
 
@@ -14,6 +15,7 @@ def main() -> None:
     case = SecurityChat()
     try:
         case.setUp()
+        case.app.stats_emitter.get_stats_history.return_value = []
         case.app.include_router(security_alerts.router)
         folder = case.lab.root
         case.config.cameras["front"].zones["gate"] = SimpleNamespace(enabled=True)
@@ -44,9 +46,30 @@ def main() -> None:
         print("ready", flush=True)
         for line in sys.stdin:
             item = json.loads(line)
-            assert item["path"] in ("/chat/security", "/security-alerts/learning")
+            path = item["path"]
+            method = item.get("method", "POST")
+            incident = re.fullmatch(
+                r"/sensor-console/lab/incidents/[a-zA-Z0-9_-]+", path
+            )
+            if method == "GET":
+                assert incident or path in (
+                    "/sensor-console/sites",
+                    "/sensor-console/lab/status",
+                    "/sensor-console/west/status",
+                )
+            else:
+                assert method == "POST" and (
+                    incident
+                    or path
+                    in (
+                        "/chat/security",
+                        "/security-alerts/learning",
+                        "/sensor-console/lab/simulate",
+                        "/sensor-console/west/simulate",
+                    )
+                )
             (folder / "healthy").touch()
-            reply = case.client.post(item["path"], json=item["body"])
+            reply = case.client.request(method, path, json=item.get("body"))
             print(
                 json.dumps(dict(status=reply.status_code, json=reply.json())),
                 flush=True,

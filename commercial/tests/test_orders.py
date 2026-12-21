@@ -43,6 +43,8 @@ class OrderArchitecture(TestCase):
                 continue
             name = ".".join(path.relative_to(root.parent).with_suffix("").parts)
             package = name.rpartition(".")[0]
+            if path.stem == "__init__":
+                name = package
             graph[name] = set()
             for node in ast.walk(ast.parse(path.read_text(encoding="utf8"))):
                 if isinstance(node, ast.ImportFrom):
@@ -67,7 +69,7 @@ class OrderArchitecture(TestCase):
                         },
                         name,
                     )
-                    if module.startswith("commercial."):
+                    if module == "commercial" or module.startswith("commercial."):
                         self.assertFalse(module.startswith("commercial.tests"), name)
                         graph[name].add(module)
         list(TopologicalSorter(graph).static_order())
