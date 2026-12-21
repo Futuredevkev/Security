@@ -2776,11 +2776,48 @@ paths:
         - frigateAdminAuth: []
       x-required-role: admin
       description: '**Access:** Admin role required.'
+  /config/validate:
+    post:
+      tags:
+        - App
+      summary: Config Validate
+      description: |-
+        **Access:** Admin role required.
+
+        Check editor input without saving the file or restarting Frigate.
+      operationId: config_validate_config_validate_post
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /config/save:
     post:
       tags:
         - App
       summary: Config Save
+      description: |-
+        **Access:** Admin role required.
+
+        Save validated editor input and optionally restart Frigate.
       operationId: config_save_config_save_post
       parameters:
         - name: save_option
@@ -2810,7 +2847,6 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
-      description: '**Access:** Admin role required.'
   /config/set:
     put:
       tags:
