@@ -231,3 +231,60 @@ commercial modules together if needed, without reverting ledger data.
 |mixed|10000|list|285.73/315.39/440.84|47.58/84.7/170.23|
 |mixed|10000|ranking|371.77/485.07/553.76|84.27/203.48/300.49|
 |mixed|10000|review|290.58/448.4/557.15|167.87/336.27/489.41|
+
+## Recording and failure rehearsal
+
+Run python -u frigate/test/adaptive_replay.py from the root with the
+commercial test environment and the cached, digest-pinned lab images.
+Docker Desktop Linux, no builds or pulls, no production sources. Real
+OpenVINO CPU inference on the lab recorder, two synthetic streams of the
+same content, 10 recorded fps and 5 detection fps. The independent review
+worker runs the branch on one CPU and 1 GiB. The recorder uses the pinned
+image and existing two CPU and 3 GiB limits. No replacement recorder
+image was built. Health took 23.73 seconds. Startup and warm-up precede
+sampling. Counts include the finalized startup segments. Each row
+contains seven samples over 30 seconds. Memory is maximum sampled
+recorder cgroup usage and CPU is average recorder cores. Frame and
+byte counts are cumulative per source, not additive.
+
+|Window|MiB|CPU|Frames|Bytes|OpenVINO ms range|Security p50/p95/p99 ms|Staff p50/p95/p99 ms|
+|---|---:|---:|---:|---:|---|---|---|
+|Assistants off|1371.2|0.796|1000|2930628|21.88 to 28.27|off|off|
+|Security|1468.7|0.676|1300|3810749|21.88 to 23.70|15.22/21.79/29.28|off|
+|Staff|1471.8|0.752|1800|5280726|23.42 to 56.80|off|31/47/62.04|
+|Both|1474.9|0.795|2200|6451112|28.51 to 30.69|17.28/29.91/45.13|31/47/62.95|
+|Training|1478.3|0.785|2700|7921089|26.69 to 28.44|17.18/29.67/40.98|31/47/61.25|
+|Recovery|1482.0|0.689|3100|9091475|20.75 to 25.82|off|off|
+
+All six probes passed on the first run. Capture, processing and detection
+were 5.0 to 5.1 fps with zero reported skips and drops. Independent
+ffprobe counts had zero discrepancies and all measured offsets were
+zero. The last cut covered 310 seconds per camera. Warm distributions
+exclude the first request (security 106.07/49.68/30.76 ms and staff
+16/16/47 ms in active window order). Register overview p99 was 32 ms.
+Twelve lab fits took at most 13.67 ms each with six correct held-out
+samples. During training, role loss and a removed camera invalidated
+access. Two occupied slots returned 429 and recovered. An injected
+11 second sensor delay returned 503 while coverage reads continued.
+The next authorized sensor read returned rows. Commercial probes
+exercised invalid plans, failed and successful capability checks,
+pressure, cancellation, cross-domain contention and simulated provider
+loss and recovery outside the timed reads.
+
+The available laptop had no llama-server or ollama on PATH, Ollama
+manifest store or supplied authorized model. Keep both selectors
+unbound. No first token or dedicated GPU memory measurement exists.
+Follow the [offline enablement checks](local-ai.md) before accepting
+any weights. Probe the allowed plan and abstention, require separate
+keys, repeat both banks and the recording gates. Neither lab success
+nor synthetic timing authorizes field use.
+
+Run sensors.test_bridge in the pinned runtime. A direct run in the
+commercial environment lacked ruamel.yaml. In Linux all three passed.
+For one reading, mean authorized status plus timeline over 20 calls
+was 0.17/0.50/2.62 ms at 1/16/64 devices. Device 65 failed before
+database creation. For one device, 1/100/250 samples cost 0.17/1.02/2.75
+ms and the last result kept the newest 200. The commercial ramp
+returned 0/0/2/6 backpressure responses at 1/2/4/8 concurrent reads.
+The sensor overload fixtures retain incidents at preview saturation.
+These limits are tested rejection behavior, not a capacity promise.

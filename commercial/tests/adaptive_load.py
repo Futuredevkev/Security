@@ -4,6 +4,7 @@ import time
 from statistics import quantiles
 
 from commercial.insights.service_capacity import QueueSample
+from commercial.tests.test_local_ai import Contract
 from commercial.tests.test_sales import Sales
 from commercial.tests.test_staff_chat import ask
 
@@ -38,7 +39,13 @@ def measure() -> None:
             samples.append(
                 ((middle - before) * 1000, (time.monotonic() - middle) * 1000)
             )
+            if len(samples) == 30:
+                # Exercise simulated outage, recovery and cross-domain
+                # contention inside the recording window, outside read timings.
+                for method in ("test_probe", "test_limits", "test_concurrency"):
+                    Contract(method).debug()
             time.sleep(0.15)
+        assert len(samples) >= 30
         for k, series in zip(("staff", "overview"), zip(*samples)):
             q = quantiles(series[1:], n=100, method="inclusive")
             print(k, len(series), series[0], q[49], q[94], q[98])

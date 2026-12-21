@@ -4,11 +4,23 @@ import logging
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from statistics import quantiles
+from unittest.mock import patch
 
+from frigate.api import sensor_console
 from frigate.api.auth import create_encoded_jwt
 from frigate.test.test_learning import TestStateLab
 from frigate.test.test_security_chat import SecurityChat
+
+
+def _stall(chat: SecurityChat) -> int:
+    def delayed(*args: object) -> None:
+        time.sleep(11)
+        raise TimeoutError
+
+    with patch.object(sensor_console, "sensor_status", side_effect=delayed):
+        return chat.client.post(chat.path, json={"question": "Sensors"}).status_code
 
 
 def run() -> None:
@@ -17,6 +29,7 @@ def run() -> None:
     # Use local container storage for disposable SQLite stores.
     tempfile.tempdir = "/tmp"
     chat = SecurityChat()
+    pool = ThreadPoolExecutor(max_workers=1)
     try:
         chat.setUp()
         print("ready", flush=True)
@@ -29,6 +42,7 @@ def run() -> None:
             )
             samples = []
             training = []
+            stalled = None
             start = time.monotonic()
             cpu = time.process_time()
             while time.monotonic() - start < 42:
@@ -36,6 +50,14 @@ def run() -> None:
                 result = chat.ask("Zone coverage")
                 assert len(result["coverage"]) == 3
                 samples.append((time.monotonic() - before) * 1000)
+                if mode == "training" and len(samples) == 21:
+                    with (
+                        patch.dict(chat.config.cameras),
+                        patch.dict(chat.app.user_sessions),
+                    ):
+                        chat.test_permissions()
+                    chat.test_backpressure()
+                    stalled = pool.submit(_stall, chat)
                 if mode == "training" and len(samples) % 20 == 1:
                     case = TestStateLab()
                     try:
@@ -52,6 +74,9 @@ def run() -> None:
                     finally:
                         case.doCleanups()
                 time.sleep(0.15)
+            if mode == "training":
+                assert stalled and stalled.result(timeout=15) == 503
+                assert chat.ask("Sensors")["rows"]
             q = quantiles(samples[1:], n=100, method="inclusive")
             print(
                 mode,
@@ -65,9 +90,12 @@ def run() -> None:
                 "training",
                 len(training),
                 max(training, default=0),
+                "sensor_timeout_recovered",
+                stalled is not None,
                 flush=True,
             )
     finally:
+        pool.shutdown()
         chat.doCleanups()
 
 
