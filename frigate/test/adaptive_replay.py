@@ -80,6 +80,13 @@ def main(*, single: bool = False, endurance: bool = False) -> None:
             timeout=seconds + 330,
         ).returncode
 
+    def start_staff() -> sp.Popen[bytes]:
+        # Lower only the disposable load generator's scheduling priority.
+        return sp.Popen(
+            [sys.executable, "-m", "commercial.tests.adaptive_load"],
+            creationflags=getattr(sp, "BELOW_NORMAL_PRIORITY_CLASS", 0),
+        )
+
     worker: sp.Popen[str] | None = None
     staff: sp.Popen[bytes] | None = None
     gpu = shutil.which("nvidia-smi")
@@ -119,6 +126,8 @@ def main(*, single: bool = False, endurance: bool = False) -> None:
                 "none",
                 "--cpus",
                 "1",
+                "--cpu-shares",
+                "128",
                 "--memory",
                 "1g",
                 "-v",
@@ -153,9 +162,7 @@ def main(*, single: bool = False, endurance: bool = False) -> None:
                     for cycle in range(8):
                         worker.stdin.write("security\n")
                         worker.stdin.flush()
-                        staff = sp.Popen(
-                            [sys.executable, "-m", "commercial.tests.adaptive_load"]
-                        )
+                        staff = start_staff()
                         failed |= staff.wait(timeout=90) != 0
                         print(
                             "cycle",
@@ -173,11 +180,7 @@ def main(*, single: bool = False, endurance: bool = False) -> None:
                     ("training" if mode == "training" else "security") + "\n"
                 )
                 worker.stdin.flush()
-            staff = (
-                sp.Popen([sys.executable, "-m", "commercial.tests.adaptive_load"])
-                if mode in ("staff", "both", "training")
-                else None
-            )
+            staff = start_staff() if mode in ("staff", "both", "training") else None
             time.sleep(2)
             code = probe(30)
             print("probe", code, flush=True)

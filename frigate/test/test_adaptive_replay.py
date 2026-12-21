@@ -72,6 +72,13 @@ class ReplayDriver(unittest.TestCase):
         with self.assertRaises(subprocess.TimeoutExpired):
             replay.main()
         self.assertIn(image, popen.call_args_list[0].args[0])
+        args = popen.call_args_list[0].args[0]
+        self.assertEqual(args[args.index("--cpu-shares") + 1], "128")
+        self.assertEqual(args[args.index("--cpus") + 1], "1")
+        self.assertEqual(
+            popen.call_args_list[1].kwargs["creationflags"],
+            getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0),
+        )
         staff.kill.assert_called_once()
         worker.stdin.close.assert_called_once()
         self.assertEqual(run.call_args.args[0][-2:], ["down", "-v"])

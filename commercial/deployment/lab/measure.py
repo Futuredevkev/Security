@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sqlite3
 import subprocess
 import time
@@ -89,6 +90,9 @@ def main() -> None:
     parser.add_argument("--check-fps", type=int, choices=[2, 5])
     parser.add_argument("--cameras", type=int, choices=[1, 2], default=2)
     args = parser.parse_args()
+    # Keep the observer and its decoder children behind the recorder.
+    if hasattr(os, "nice"):
+        os.nice(10)
     expected = ("a", "b")[: args.cameras]
     wait_for_recordings(300, expected=expected)
     start, cpu, first = sample(expected)
@@ -123,6 +127,8 @@ def main() -> None:
                             "-select_streams",
                             "v:0",
                             "-count_frames",
+                            "-threads",
+                            "1",
                             "-show_entries",
                             "stream=nb_read_frames",
                             "-of",

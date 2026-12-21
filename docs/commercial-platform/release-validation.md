@@ -83,3 +83,58 @@ finalized recordings reached 3200/3300 frames without gaps or discrepancies.
 The isolated repeat passed all six at 3100 frames each. No quota or threshold
 changed. The cause of the transient CPU slowdown is unconfirmed. Never
 treat a successful repeat as proof of continuous field capacity.
+
+## Independent acceptance by requirement
+
+The source catalog is continuation-pack/mandato-original.txt. The numbers
+below refer to its sections and the newer A01 through A10 additions.
+The [handoffs](implementation-sequence.md) retain each original decision.
+The [integration role map](platform-integration.md) remains applicable.
+All data in these checks are generated. A passing fixture demonstrates
+the tested behavior only.
+
+|ID|Evidence and acceptance boundary|Stop or undo|
+|---|---|---|
+|1, 2|Clean parent and isolated candidate. test_optional_installation blocks commerce and sensors at import. OrderArchitecture tests imports and cycles. Commercial ZIP runs without Frigate.|Remove optional inputs. Never couple the two databases.|
+|3|test_local_ai, test_local_selector, test_backpressure and replay verify typed plans, denial, cancellation, pressure and recovery. OpenVINO CPU runs real object inference. No authorized language runtime or weights found.|Leave selectors unbound. Require both capability and refusal probes before testing a provider.|
+|4|SecurityChat.test_reference, permissions, sources and stream exercise bilingual night windows, event evidence, health, false positives, absent similarity index and scope changes. test_sensor_console verifies monitor denial.|Discard history on revision change. No physical actions.|
+|5|StaffChat.test_bank, receipts, posted_late, privacy, flow and recheck compare authorized rows with official reports, including missing periods and refunds. Projections exercises orders, split, commission, goal and campaign tools.|Return to guided reports. No financial authority in either assistant.|
+|5 bis A, B, H1|test_isolation uses two organizations with two branches each, repeated names and a scoped manager. test_shared_and_direct and test_scope_and_feature_flags cover optional paths.|Disable branch programs, preserve receipts.|
+|5 bis C, D, H2|test_atomic, competing_checkouts, contention, expiry_restore_and_reissue and separate browser contexts. Two units total 600 plus 400, paid 300 and 700 once, one attribution. Lost response resolves by original key.|Expire stale drafts. Keep disputed credit pending.|
+|5 bis E, H5|test_campaigns and test_campaign_stock exercise top 3 and 10, ties, claims, stock, consent, concurrent pause, repeated close and redemption.|Pause the edition. Never reissue an existing award.|
+|5 bis F, H3 and H4|test_incentives, test_team and test_correction. At 2 percent the 60/40 shares are 12 and 8 UYU, then 9 and 6 after a 250 return. Late adjustments, missing shifts, conflict and stale approval require review.|Do not infer hours or transfer merit to a cashier. Retain earlier decisions.|
+|5 bis G, H6|test_db, test_snapshot_cut_and_recovery, purchase_process_loss, post_commit_verification and package rehearsal. Migrate versions 1 through 13 twice, restore separately, reject stale sessions and preserve independent receipts.|Keep restored intake frozen. Compare pre-restore cuts.|
+|5 bis H7 and H8|order_load and scope ramps. [Role demonstrations and business options](implementation-sequence.md#01-mobile-orders), [campaigns](campaigns.md) and [team](team-incentives.md).|Reduce concurrency before enabling more work.|
+|6|Both banks, domain tests, evidence authorization, history expiry, hostile values and selector failures. Commercial program and register data stay outside the NVR.|Close and delete conversation, recheck active permissions before reopening.|
+|7 A and B|test_weekly, temporal_spikes, drift, trial and sensor quality tests cover exceptions, calibration, ordering, ambiguity and exclusion of doubtful labels.|Pause analysis or withdraw the view. Keep alerts independent.|
+|7 C and D|test_cycle, dataset_binding, monitor_withdrawal, backup_quarantine and classification input parity. Separate evaluation, failed candidate, lab activation, restart and rollback. A restored model stays paused.|Require a new provenance and scope check. Do not replace the production detector.|
+|8|Built staff and customer origins plus review-lab and sensors browser specs, keyboard and accessible labels, English and Spanish, three widths and contrast modes.|Remove individual optional grants. Human assistive technology validation is still open.|
+|9 and 10|Independent measurements, artifact checks, failure records, operating instructions and readiness decisions below.|No release, signing, live intake or field action.|
+
+### Reserved and degraded cases
+
+|ID|Check and observed synthetic result|Limit|
+|---|---|---|
+|A01|Weekly.test_release_holdout reserves a final 120 after a spike. Two prior forward cuts give median MAE 180 versus 360 for last week. The reserved result is 120. test_cuts rejects a worse median.|No field forecast skill established.|
+|A02|A separate queue has 36 net arrivals, six waiting and 30 or 45 services. Verified balances 12 and zero. test_queue expires stale observations.|Counts require measured service and actual waits.|
+|A03|test_release_view reserves texture seed 9137 at dusk. Stable, partial and lost freeze the affected reference after degradation. The 120-sample budget test checks false and missed classifications.|No attribution of intent.|
+|A04|test_storage adds 50 MiB to every historical point at the same slope. Time to reserve changes from 10 to 15 minutes. Rotation or restart invalidates the slope.|No promise of disk lifetime.|
+|A05|test_flow rejects a late cell and recovers with a revised 295 crossings and unchanged 100 gross minor units. Access revision and full hourly coverage still required.|Crossings do not identify people.|
+|A06|Projections.test_campaign uses five tickets at 300010. A separate control total of 270000 changes the adjusted difference to 20010 while posted net stays unchanged. Mismatched studies abstain.|No causal claim or recalculated prize.|
+|A07|The held-out queue needs 2.4 plus 1.2 stations, rounded up to four in either scenario. test_hour and test_post_history check coverage and missing staff minutes.|No assignment to people.|
+|A08|test_release_view excludes two of twelve rows. A second footprint expands 60 covered pixels to 120, with 60 after single failure. test_plan rejects impossible geometry.|Calibrated synthetic plane only.|
+|A09|test_release_recording_cut uses out-of-order and overlapping files. A 10 second hole in 90 seconds becomes zero only with the missing file. test_zone_matrix keeps healthy signal separate from video.|Finalized segments are retrospective.|
+|A10|test_pattern_holdout deduplicates events, separates revision changes and suppresses a holiday. Restoring the calendar recovers the held-out recurrence. Two matches among four current opportunities, 28 hours to first held-out case.|No prediction beyond the covered periods.|
+
+### Contention correction
+
+First endurance trial at 95cc851a5 passed the first five windows, then
+reported skipped detection at 0.5 fps in sustained operation and up to
+0.2 fps during recovery. Both windows failed. No missing recorded frames,
+with 5800 each and 6700/6800 at recovery. Repeated ffprobe scans run
+inside the recorder quota and shared the default priority. Restrict this
+observer to one decoder thread and nice 10. Use 128 relative CPU shares
+for the auxiliary review container and below-normal priority for only
+the Windows staff generator. Keep quotas, model, sources, test durations,
+checks and request pacing unchanged. Five observer and twelve targeted
+Linux checks passed. No machine-wide scheduling or power changes.
