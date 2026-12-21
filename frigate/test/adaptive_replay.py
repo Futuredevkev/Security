@@ -1,8 +1,10 @@
 """Run the six synthetic workloads from the repository root with cached images."""
 
+import json
 import os
 import pathlib
 import queue
+import re
 import shutil
 import subprocess as sp
 import sys
@@ -51,6 +53,10 @@ def main() -> None:
         """Run the existing lab without exposing the broker."""
         return sp.run(opts + args, **kwargs)
 
+    config = compose(["config", "--format", "json"], check=True, stdout=sp.PIPE)
+    image = json.loads(config.stdout)["services"]["nvr"]["image"]
+    if not re.fullmatch(r"ghcr\.io/blakeblackshear/frigate@sha256:[0-9a-f]{64}", image):
+        raise ValueError("Expected the pinned Frigate lab image")
     worker: sp.Popen[str] | None = None
     staff: sp.Popen[bytes] | None = None
     gpu = shutil.which("nvidia-smi")
@@ -97,7 +103,7 @@ def main() -> None:
                 "PYTHONDONTWRITEBYTECODE=1",
                 "--entrypoint",
                 "sh",
-                "security-local-frigate:latest",
+                image,
                 "-c",
                 "mkdir frigate && cp /src/frigate/*.py frigate/ && for x in /src/frigate/*/; do ln -s $x frigate/; done && ln -s /src/sensors . && cp /opt/frigate/frigate/version.py frigate/ && python3 -u -m frigate.test.learning_load",
             ],

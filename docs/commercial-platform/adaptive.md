@@ -501,8 +501,8 @@ With the cached Linux images and offline commercial environment, run
 python frigate/test/adaptive_replay.py from the root. Invoking the
 module with -m instead imports the NVR on the host and fails on the
 standalone environment. Requires Docker Compose with port reset support
-and the existing security-local-frigate:latest test image. GPU sampling
-is optional on hosts without nvidia-smi.
+and the cached images pinned in commercial/deployment/lab/compose.yaml.
+GPU sampling is optional on hosts without nvidia-smi.
 The runner selects a unique temporary project, internal synthetic NVR,
 unpublished broker and disconnected CPU worker. Do not supply real data.
 Two identical synthetic 640 by 480 sources at 10 FPS recording, 5 FPS
@@ -1237,8 +1237,8 @@ no Frigate recorder, detection pipeline or recorder queue in this probe.
 Compose config passed with adaptive_isolation.yaml. Both local Docker
 contexts failed docker version with missing engine pipes. No WSL daemon
 socket was available. No service was started and no images were built
-or pulled. The phase remains open until the pinned recorder, broker and
-offline worker are available on an authorized running engine. Run
+or pulled during this attempt. This checkpoint required a later run
+with the recorder, broker and worker on an authorized engine. Run
 python -u frigate/test/adaptive_replay.py from the repository root.
 Require all six windows, zero lost frames, zero count discrepancies,
 no gaps and segment offsets within 1 ms. Retain the existing pressure
@@ -1286,3 +1286,70 @@ Verified the label map link was gone and preview port 4173 was free.
 The diff from the transfer revision passes git diff --check. The
 full parent comparison retains the original terminal blank line in
 continuation-pack/mandato-original.txt for transfer integrity.
+
+## Laptop recorder replay
+
+Docker Desktop started on request. Engine 29.10.2 exposed four CPUs
+and 6153613312 bytes. The cached lab images matched the Compose digests
+for Mosquitto and Frigate. The old local worker tag was absent. The
+driver now resolves the NVR image from docker compose config --format
+json before creating resources. It requires the Frigate repository
+and a SHA-256 digest. The disconnected worker runs the branch's Python
+modules from the read-only checkout on that same runtime. The NVR uses
+the pinned reference binary. No tag changes, builds or pulls.
+
+From the repository root, install commercial/requirements-test.txt
+into a disposable Python 3.11 environment. Run
+python -u frigate/test/adaptive_replay.py. The existing isolation
+override removes the broker port. Inspect the NVR configuration and
+detector statistics inside the test container. The model loaded on
+openvino:CPU. A cold /api/version request saw an upstream 502 before
+FastAPI startup. Compose reported healthy at 18.72 seconds.
+
+The security driver issued 250, 249 and 225 queries in its three
+windows. Each commercial window ran 210 staff and 210 register reads.
+Training added twelve synthetic fits of at most 31.49 ms each. The
+first security and staff reads took 73.95 and 16 ms respectively.
+Windows host timings for staff and register have coarse clock resolution.
+The table reports warm p50/p95/p99 in ms and cumulative frames per
+camera from finalized recordings. CPU is mean NVR cores over 30 seconds.
+
+|Window|Security|Staff|Register|CPU|Frames A/B|
+|---|---|---|---|---:|---|
+|Off|None|None|None|0.638|900/900|
+|Security|15.26/31.66/50.30|None|None|0.763|1300/1300|
+|Staff|None|31/47/47|16/31/32|0.776|1700/1700|
+|Both|16.17/31.85/46.96|31/47/47|16/31/32|0.775|2100/2100|
+|Training|16.23/34.24/48.13|31/47/47|16/31/32|0.787|2600/2600|
+|Recovery|None|None|None|0.673|3000/3100|
+
+All six probes and the runner exited successfully. Across 42 samples
+capture was 5.0 to 5.1 FPS and processing and detection were 4.9 to
+5.1 FPS. No skipped or dropped frames were reported. OpenVINO inference
+was 20.50 to 84.59 ms. NVR memory ranged from 1534369792 to 1653301248
+bytes. The worker peak sampled after training was 178364416 bytes.
+The NVR reported CPU throttling in 240 of 2944 periods at that check.
+Neither cgroup reported an out-of-memory event. Recovery CPU remained
+above the initial baseline. No generative model, token timing or GPU use.
+
+The final per-camera database queries ran sequentially. A had 30
+finalized segments (300 seconds, 8801210 bytes) and B had 31 (310
+seconds, 9091475 bytes). Each segment matched its expected frame count
+at 10 FPS according to ffprobe. All measured offsets between adjacent
+segments were zero. The extra finalized segment on B is outside the
+common interval. The test makes no claim about unfinalized video.
+
+An additional five-second observer collected 57 snapshots of the cache
+and watchdog counters before the API stopped during teardown. Its next
+request got connection refused. The cache held two to four MP4 files
+(96 to 590134 bytes). Neither camera reported reconnects or stalls.
+The stats endpoint provided no internal detection queue depth. Cache
+occupancy measures recording backlog only. Two identical synthetic
+streams do not establish field capacity or physical storage reliability.
+
+All four test_adaptive_replay cases passed in the pinned image, including
+rejection of a mutable worker tag and cleanup on timeout. Focused mypy,
+Ruff lint and formatting passed. The project, networks, worker, volumes
+and disposable Python environment were removed. Docker Desktop remains
+running. Replay changes are test-only and can be withdrawn independently
+of the lab policy and production services.

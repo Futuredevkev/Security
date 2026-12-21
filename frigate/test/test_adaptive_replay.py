@@ -1,6 +1,7 @@
 """Check the replay driver without requiring Docker or a GPU."""
 
 import io
+import json
 import os
 import subprocess
 import sys
@@ -37,6 +38,17 @@ class ReplayDriver(unittest.TestCase):
                 replay.response(Mock(stdout=io.StringIO(line)), "ready", 2)
 
     @patch.dict(os.environ)
+    @patch.object(replay.sp, "run")
+    def test_reject_unpinned_worker(self, run: Mock) -> None:
+        """Do not mount the source tree into a worker selected by a mutable tag."""
+        run.return_value.stdout = json.dumps(
+            {"services": {"nvr": {"image": "ghcr.io/blakeblackshear/frigate:latest"}}}
+        )
+        with self.assertRaisesRegex(ValueError, "pinned"):
+            replay.main()
+        run.assert_called_once()
+
+    @patch.dict(os.environ)
     @patch.object(replay.shutil, "which", return_value=None)
     @patch.object(replay.time, "sleep")
     @patch.object(replay.sp, "run")
@@ -48,7 +60,9 @@ class ReplayDriver(unittest.TestCase):
         staff.poll.return_value = None
         popen.side_effect = [worker, staff]
         success = Mock(returncode=0)
+        image = "ghcr.io/blakeblackshear/frigate@sha256:" + "a" * 64
         run.side_effect = [
+            Mock(stdout=json.dumps({"services": {"nvr": {"image": image}}})),
             success,
             success,
             success,
@@ -57,6 +71,7 @@ class ReplayDriver(unittest.TestCase):
         ]
         with self.assertRaises(subprocess.TimeoutExpired):
             replay.main()
+        self.assertIn(image, popen.call_args_list[0].args[0])
         staff.kill.assert_called_once()
         worker.stdin.close.assert_called_once()
         self.assertEqual(run.call_args.args[0][-2:], ["down", "-v"])

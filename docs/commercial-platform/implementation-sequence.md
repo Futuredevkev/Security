@@ -314,13 +314,13 @@ field validation. No change to Frigate or the customer portal API.
 
 ## 07 Adaptive analysis and supervised models
 
-Parent fb344fc8b555b40f5eff822bba220018c2006cc0. Local checkpoint on
+Parent fb344fc8b555b40f5eff822bba220018c2006cc0. Local verification complete on
 codex/adaptive-learning. See [operation, measurement and withdrawal](adaptive.md).
 This supersedes the interim status at c2ab18fef. The following evidence
-uses synthetic inputs and offline integrations. Stage 07 remains open.
+uses synthetic inputs and offline integrations. Stage 07 is locally closed.
 Do not treat this entry as authorization for deployment or advancement.
 08 owns combined replay after completion and 09 owns the final independent
-operational review. Local implementation gaps remain with 07.
+operational review. Field claims require separate evidence.
 
 |ID|Owner and executable evidence|Measured effect, scope and withdrawal|Unverified or absent|
 |---|---|---|---|
@@ -355,9 +355,11 @@ interpretation limits. No production weights or equipment were used.
 The [laptop package rehearsal](adaptive.md#laptop-verification-of-the-commercial-package)
 passed 174 commercial tests and 69 browser cases. Two [supplemental CPU
 replays](adaptive.md#supplemental-cpu-replay) preserved 6000 frames each.
-Phase 07 remains open. The recorder replay still requires an available
-Docker engine with the approved offline images. Historical desktop
-results do not qualify the current revision.
+The [laptop recorder replay](adaptive.md#laptop-recorder-replay) resolved
+the engine blocker using cached images and OpenVINO CPU. All six windows
+passed with zero skips, drops, recording gaps or count discrepancies.
+The last sequential checks covered 3000 and 3100 finalized frames.
+Four driver tests passed. No services or models were deployed.
 
 The [laptop regression](adaptive.md#laptop-regression-and-browser-checks)
 passed 184 core and 271 additional tests, OpenAPI verification and
