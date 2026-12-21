@@ -2,11 +2,30 @@
 
 import os
 import pathlib
+import queue
+import shutil
 import subprocess as sp
 import sys
+import threading
 import time
 import uuid
 from typing import Any
+
+
+def response(worker: sp.Popen[str], expected: str, timeout: float) -> str:
+    """Wait for one complete line, including on Windows anonymous pipes."""
+    stream = worker.stdout
+    if stream is None:
+        raise ValueError("Worker output is not connected")
+    result: queue.Queue[str] = queue.Queue(maxsize=1)
+    threading.Thread(target=lambda: result.put(stream.readline()), daemon=True).start()
+    try:
+        line = result.get(timeout=timeout)
+    except queue.Empty as exc:
+        raise TimeoutError("Missing workload response") from exc
+    if not line.endswith("\n") or line.split()[:1] != [expected]:
+        raise RuntimeError("Unexpected workload response")
+    return line.strip()
 
 
 def main() -> None:
@@ -33,6 +52,8 @@ def main() -> None:
         return sp.run(opts + args, **kwargs)
 
     worker: sp.Popen[str] | None = None
+    staff: sp.Popen[bytes] | None = None
+    gpu = shutil.which("nvidia-smi")
     now = time.monotonic()
     try:
         print(project, flush=True)
@@ -85,12 +106,13 @@ def main() -> None:
             text=True,
         )
         assert worker.stdout and worker.stdin
-        assert worker.stdout.readline().strip() == "ready"
+        response(worker, "ready", 120)
         time.sleep(55)
         failed = False
         for mode in ["off", "security", "staff", "both", "training", "recovery"]:
             print("WINDOW", mode, flush=True)
-            sp.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv"])
+            if gpu:
+                sp.run([gpu, "--query-gpu=memory.free", "--format=csv"], timeout=15)
             security = mode in ("security", "both", "training")
             if security:
                 worker.stdin.write(
@@ -123,27 +145,40 @@ def main() -> None:
             if staff:
                 failed |= staff.wait(timeout=60) != 0
             if security:
-                line = worker.stdout.readline()
-                print(line, flush=True)
-                assert line
+                print(
+                    response(
+                        worker, "training" if mode == "training" else "security", 60
+                    ),
+                    flush=True,
+                )
         if failed:
             raise SystemExit("At least one workload or probe failed")
     finally:
         try:
-            if worker and worker.stdin:
-                worker.stdin.close()
-                try:
-                    worker.wait(timeout=70)
-                except sp.TimeoutExpired:
-                    sp.run(
-                        ["docker", "stop", "--time", "5", project + "-worker"],
-                        check=True,
-                        timeout=60,
-                    )
-                    worker.wait(timeout=20)
-                    raise
+            if staff and staff.poll() is None:
+                staff.kill()
+                staff.wait(timeout=15)
         finally:
-            compose(["down", "-v"], check=True)
+            shutdown(worker, project, opts)
+
+
+def shutdown(worker: sp.Popen[str] | None, project: str, opts: list[str]) -> None:
+    """Retire the isolated worker and project after every probe outcome."""
+    try:
+        if worker and worker.stdin:
+            worker.stdin.close()
+            try:
+                worker.wait(timeout=70)
+            except sp.TimeoutExpired:
+                sp.run(
+                    ["docker", "stop", "--time", "5", project + "-worker"],
+                    check=True,
+                    timeout=60,
+                )
+                worker.wait(timeout=20)
+                raise
+    finally:
+        sp.run(opts + ["down", "-v"], check=True)
 
 
 if __name__ == "__main__":

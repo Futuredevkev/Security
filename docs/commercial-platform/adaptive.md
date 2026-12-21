@@ -500,8 +500,9 @@ bundles, locale checks and strict mypy (86 files) passed.
 With the cached Linux images and offline commercial environment, run
 python frigate/test/adaptive_replay.py from the root. Invoking the
 module with -m instead imports the NVR on the host and fails on the
-standalone environment. Requires Docker Compose with port reset support,
-nvidia-smi and the existing security-local-frigate:latest test image.
+standalone environment. Requires Docker Compose with port reset support
+and the existing security-local-frigate:latest test image. GPU sampling
+is optional on hosts without nvidia-smi.
 The runner selects a unique temporary project, internal synthetic NVR,
 unpublished broker and disconnected CPU worker. Do not supply real data.
 Two identical synthetic 640 by 480 sources at 10 FPS recording, 5 FPS
@@ -1171,3 +1172,74 @@ Pause and read withhold the result, resume restores the signal and purge
 leaves it unavailable. Purge does not edit installer configuration.
 Remove the corresponding hours there to withdraw the source permanently.
 The expanded Linux run passed 184 tests.
+
+## Laptop verification of the commercial package
+
+Windows Python 3.11 ran python -u -m unittest discover -s commercial/tests.
+All 174 cases passed in 429.457 seconds. The 40 staff questions measured
+38.33/70.27/82.16 ms at p50/p95/p99. Eight simultaneous reads returned
+six backpressure responses. Two returned none. The test logs include
+intentional storage and integrity failures. The owner and staff paths
+remain separate. No transactions were sent to a live installation.
+
+From git archive at 18e8e5155, built both Vite bundles with the installed
+commercial dependencies. TypeScript, locale parity, ESLint and Prettier
+passed. Playwright ran all 69 cases with two workers in 7.4 minutes.
+Used commercial/deployment/package.py with this staging tree. The unsigned
+ZIP SHA-256 was 0657e8442a1f3ad847c881762e376e23e74520b5bf90d4b64ab76ea230810fee.
+The test harness is external to the package. An initial module invocation
+could not import it. Ran commercial/deployment/rehearse.py by absolute path
+from the extracted root with only that root on PYTHONPATH. Backup and
+restore took 0.125 and 0.156 seconds for 1036288 bytes. Integrity, migration
+14 and rejection of the old session passed. No commercial sources changed
+after this package was assembled.
+
+## Supplemental CPU replay
+
+Run python -u -m frigate.test.adaptive_media_probe in the disposable Linux
+test environment with the same thread limits as the Debian replay. PyAV
+18.1.1 came from the test environment. No runtime requirement changed.
+Use two distinct synthetic moving patterns, each encoded at 640 by 480
+and 10 FPS. Each 50-second window has five ten-second segments per source.
+Reject a frame count mismatch at any segment, a timestamp deviation over
+1 ms or encoding lag over 100 ms. Decode every frame before removing the
+temporary directory. The 42-second workloads use the existing ASGI test
+drivers. They perform no generative inference, so first-token latency and
+GPU memory are unavailable. Encoded timestamps are assigned from the frame
+index. Report wall-clock lag separately.
+
+The first run started in 12.15 seconds with maximum lag 40.89 ms.
+The driver now bounds startup and per-window responses, checks the
+expected workload, skips absent NVIDIA tooling and reaps a staff process
+after a probe timeout. test_adaptive_replay covers an unterminated pipe,
+wrong response, missing GPU utility and simulated cleanup after timeout.
+
+The second run started in 12.08 seconds. Both runs decoded 3000 frames
+per camera with zero timestamp error. Files totaled 665213 and 436440
+bytes. Encoder RSS was 166563840 to 166576128 bytes on the second run.
+Quantiles below exclude the first query of each window. Values in each
+latency column are p50/p95/p99 in milliseconds. CPU is encoder process
+time in seconds, excluding the separate query processes.
+
+|Window|Encoder CPU|Max lag ms|Security|Staff|Register overview|
+|---|---:|---:|---|---|---|
+|Off|3.26|32.21|n/a|n/a|n/a|
+|Security|3.10|20.96|16.40/25.52/33.06|n/a|n/a|
+|Staff|3.04|29.82|n/a|17.08/29.35/37.38|12.59/18.70/22.27|
+|Both|2.94|29.40|15.84/23.70/32.10|16.52/22.51/36.85|12.21/16.55/19.84|
+|Training|3.06|58.05|15.84/24.90/36.57|16.77/27.62/41.31|12.49/17.76/24.78|
+|Recovery|3.14|23.20|n/a|n/a|n/a|
+
+The first security read took 128.81 ms. Thirteen synthetic training runs
+took at most 26.44 ms each. Training increased encoder lag relative to
+the combined window. This checks local CPU coexistence only. There is
+no Frigate recorder, detection pipeline or recorder queue in this probe.
+Compose config passed with adaptive_isolation.yaml. Both local Docker
+contexts failed docker version with missing engine pipes. No WSL daemon
+socket was available. No service was started and no images were built
+or pulled. The phase remains open until the pinned recorder, broker and
+offline worker are available on an authorized running engine. Run
+python -u frigate/test/adaptive_replay.py from the repository root.
+Require all six windows, zero lost frames, zero count discrepancies,
+no gaps and segment offsets within 1 ms. Retain the existing pressure
+pause and lab-only model activation until verification.

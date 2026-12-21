@@ -341,7 +341,7 @@ operational review. Local implementation gaps remain with 07.
 
 Schema 014 only records explicit branch pauses. Staff tools remain
 read-only and a separate owner command is audited. The standalone
-archive from ef87d0c1d passed validation. Latest runs covered 278
+archive from ef87d0c1d passed validation. Earlier desktop runs covered 278
 combined NVR and sensor tests including CPU conversion, 172
 commercial tests, 69 commercial browser cases and subsequent
 nine-case and six-case rebuild checks. Rehearsal restored 1036288
@@ -351,3 +351,10 @@ used the branch at 52c3b61c8 and ended at 3900 frames per source
 with zero discrepancies and zero measured gaps. See the
 [work log](adaptive.md) for costs, cold startup, failed offsets and
 interpretation limits. No production weights or equipment were used.
+
+The [laptop package rehearsal](adaptive.md#laptop-verification-of-the-commercial-package)
+passed 174 commercial tests and 69 browser cases. Two [supplemental CPU
+replays](adaptive.md#supplemental-cpu-replay) preserved 6000 frames each.
+Phase 07 remains open. The recorder replay still requires an available
+Docker engine with the approved offline images. Historical desktop
+results do not qualify the current revision.
