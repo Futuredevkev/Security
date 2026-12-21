@@ -67,18 +67,6 @@ export const GLOBAL_ALLOWLIST: RegExp[] = [
   /500 Internal Server Error.*\/api\/sub_labels/,
 
   // -------------------------------------------------------------------------
-  // Mock infrastructure gap — WebSocket streams.
-  //
-  // Playwright's page.route() does not intercept WebSocket connections.
-  // The jsmpeg live-stream WS connections to /live/jsmpeg/* always fail
-  // with a 500 handshake error because the Vite preview server has no WS
-  // handler. TODO(real-bug): add WsMocker support for jsmpeg WebSocket
-  // connections, or suppress the connection attempt in the test environment.
-  // Affects: live.spec.ts (single camera view), auth.spec.ts.
-  // -------------------------------------------------------------------------
-  /WebSocket connection to '.*\/live\/jsmpeg\/.*' failed/,
-
-  // -------------------------------------------------------------------------
   // Benign — lazy-loaded chunk aborts during navigation.
   //
   // When a test navigates away from a page while the browser is still
