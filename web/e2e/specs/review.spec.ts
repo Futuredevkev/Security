@@ -391,6 +391,7 @@ test.describe("Review select all @high @mobile", () => {
       .press("Space");
     await page.keyboard.press("r");
     await expect(review.reviewItems).toHaveCount(2);
+    await expect(review.alertsTab).toContainText("2");
     await page.reload();
     await expect(review.reviewItems).toHaveCount(2);
     await expect(review.alertsTab).toContainText("2");
