@@ -392,3 +392,27 @@ Repeat the catalog and cumulative checks. Generative inference remains
 off pending an authorized offline runtime and weights, capability probes
 and a new resource trial. Physical and field acceptance remain external.
 No production activation, publication or deployment.
+
+## 09 Release validation
+
+Branch codex/release-validation from codex/platform-integration
+4db84dceb2baec9ddf8707c5163773cba8669e86. Runtime and unsigned
+package reference 75a68931a538c5918f1f6adf471c81f2b421cbf2.
+Browser test correction efc3be47c3a7d313f78f2cf886be31496cb16967.
+See [independent acceptance and operating guide](release-validation.md)
+for measurements, failure history, recovery and acceptance by catalog ID.
+
+Use the private snapshot comparison before restoration. A match cannot
+authorize promotion. Keep later receipts and decisions for independent
+review. The old reader opened the recovered frozen copy. Offline imports,
+deterministic packaging, 183 commercial and 462 Linux tests, both
+40-question banks, 69 commercial browser cases and the corrected strict
+NVR tests passed. The separate single input and seven dual OpenVINO
+windows passed after reducing observer contention. Earlier detection
+failures remain relevant. Global spec lint retains the same 20 findings.
+
+Temporary projects, preview, archives and test environments were retired.
+Lab only. Field reliability, physical devices, accessibility with actual
+users, generative inference, licensing and site acceptance remain open.
+Keep optional learning reversible and disabled outside the approved lab.
+No signed artifact, stable integration, release or deployment.
