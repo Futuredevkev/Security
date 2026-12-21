@@ -404,8 +404,15 @@ export class ApiMocker {
     // generic acknowledgement in priority, and preserve per-test overrides.
     await this.page.route("**/api/reviews/viewed", (route) => {
       if (route.request().method() !== "POST") return route.fallback();
-      const { ids, reviewed } = route.request().postDataJSON();
-      if (!Array.isArray(ids) || typeof reviewed !== "boolean") {
+      // ReviewModifyMultipleBody defaults to marking items reviewed.
+      // Both the live and recording cards send only the list of IDs.
+      const { ids, reviewed = true } = route.request().postDataJSON() ?? {};
+      if (
+        !Array.isArray(ids) ||
+        ids.length === 0 ||
+        ids.some((id) => typeof id !== "string" || !id.length) ||
+        typeof reviewed !== "boolean"
+      ) {
         return route.fulfill({ status: 422, json: { success: false } });
       }
       const submitted = new Set(ids);

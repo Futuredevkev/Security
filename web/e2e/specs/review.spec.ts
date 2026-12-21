@@ -362,7 +362,7 @@ test.describe("Review select all @high @mobile", () => {
   }) => {
     const page = frigateApp.page;
     await page.goto("/api/review");
-    const write = (ids: string[], reviewed: boolean) =>
+    const write = (ids: string[], reviewed?: boolean) =>
       page.evaluate(
         async (body) => {
           const response = await fetch("/api/reviews/viewed", {
@@ -386,6 +386,8 @@ test.describe("Review select all @high @mobile", () => {
     const first = selectAllReviews[0].id;
     const last = selectAllReviews[2].id;
     expect(await write(["missing"], true)).toEqual([]);
+    expect(await write([first])).toEqual([first]);
+    expect(await write([first], false)).toEqual([]);
     expect(await write([first, "missing", last, first], true)).toEqual([
       first,
       last,
