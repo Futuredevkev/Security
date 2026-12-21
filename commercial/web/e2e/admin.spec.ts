@@ -385,6 +385,14 @@ test("Insights measurements, owner calibration, keyboard and download", async ({
   await page
     .getByRole("region", { name: /Entries by weekday/ })
     .screenshot({ path: info.outputPath("temporal.png") });
+  const region = page.getByRole("region", { name: /Entries by weekday/ });
+  await expect(
+    region.getByRole("cell", { name: "4", exact: true }),
+  ).toBeVisible();
+  await button(page, "Show all hours").click();
+  await expect(region.getByRole("columnheader", { name: "23" })).toBeVisible();
+  await region.screenshot({ path: info.outputPath("grid.png") });
+  await button(page, "Show recorded hours").click();
   const pending = page.waitForEvent("download");
   await button(page, "Export CSV").click();
   expect((await pending).suggestedFilename()).toBe("insights.csv");

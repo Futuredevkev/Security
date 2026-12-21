@@ -467,63 +467,107 @@ function Calibration({ metrics }: { metrics: Metrics }) {
 function Heat({ heat }: { heat: Record<string, number> }) {
   const { t, i18n } = useTranslation();
 
+  const [compact, setCompact] = useState(true);
   const hours = Array.from({ length: 24 }, (_, h) => h);
+  const days = hours.slice(0, 7).map((d) =>
+    new Date(2024, 0, 1 + d).toLocaleDateString(i18n.language, {
+      weekday: "short",
+    }),
+  );
+  const rows = days.flatMap((day, d) =>
+    hours.flatMap((hour) => {
+      const entries = heat[d + "-" + hour];
+      return entries === undefined ? [] : [{ day, hour, entries }];
+    }),
+  );
   return (
-    <div
-      className="panel overflow-x-auto"
-      tabIndex={0}
-      role="region"
-      aria-label={t("flow.heat")}
-    >
-      <table className="w-full text-center text-xs">
-        <caption className="mb-4 max-w-64 text-left text-sm font-semibold">
-          {t("flow.heat")}
-          <span className="block font-normal">{t("flow.scale")}</span>
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("flow.day")}</th>
-            {hours.map((h) => (
-              <th key={h} scope="col">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {hours.slice(0, 7).map((d) => (
-            <tr key={d}>
-              <th scope="row">
-                {new Date(2024, 0, 1 + d).toLocaleDateString(i18n.language, {
-                  weekday: "short",
-                })}
-              </th>
-              {hours.map((h) => {
-                const n = heat[d + "-" + h];
-                return (
-                  <td key={h} className="relative min-w-8 p-2">
-                    <span
-                      aria-hidden
-                      className="absolute inset-0.5 rounded bg-selected"
-                      style={{
-                        opacity: n ? 0.1 + 0.22 * Math.min(n / 60, 1) : 0,
-                      }}
-                    />
-                    <span className="relative">
-                      {n ?? (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span className="sr-only">{t("flow.unknown")}</span>
-                        </>
-                      )}
-                    </span>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="panel space-y-3" role="region" aria-label={t("flow.heat")}>
+      <h3 className="font-semibold">{t("flow.heat")}</h3>
+      {rows.length > 0 && (
+        <Button onClick={() => setCompact(!compact)}>
+          {t(compact ? "flow.showGrid" : "flow.showList")}
+        </Button>
+      )}
+      {compact && rows.length > 0 ? (
+        <div className="max-h-72 overflow-auto" tabIndex={0}>
+          <table className="w-full text-left">
+            <caption className="text-left">{t("flow.recordedOnly")}</caption>
+            <thead className="sticky top-0 bg-background_alt">
+              <tr>
+                <th scope="col">{t("flow.day")}</th>
+                <th scope="col">{t("flow.localHour")}</th>
+                <th scope="col">{t("flow.entries")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ day, hour, entries }) => (
+                <tr key={day + hour} className="border-t">
+                  <th scope="row">{day}</th>
+                  <td>{hour}:00</td>
+                  <td>{entries}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <>
+          <p>{t("flow.scale")}</p>
+          <div className="overflow-x-auto" tabIndex={0}>
+            <table
+              className="w-full text-center text-xs"
+              aria-label={t("flow.heat")}
+            >
+              <thead>
+                <tr>
+                  <th scope="col">{t("flow.day")}</th>
+                  {hours.map((h) => (
+                    <th key={h} scope="col">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {days.map((day, d) => (
+                  <tr key={d}>
+                    <th
+                      scope="row"
+                      className="sticky left-0 z-10 bg-background_alt"
+                    >
+                      {day}
+                    </th>
+                    {hours.map((h) => {
+                      const n = heat[d + "-" + h];
+                      return (
+                        <td key={h} className="relative min-w-8 p-2">
+                          <span
+                            aria-hidden
+                            className="absolute inset-0.5 rounded bg-selected"
+                            style={{
+                              opacity: n ? 0.1 + 0.22 * Math.min(n / 60, 1) : 0,
+                            }}
+                          />
+                          <span className="relative">
+                            {n ?? (
+                              <>
+                                <span aria-hidden>·</span>
+                                <span className="sr-only">
+                                  {t("flow.unknown")}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </div>
   );
 }
