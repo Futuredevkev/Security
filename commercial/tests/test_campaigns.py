@@ -198,6 +198,56 @@ class Campaigns(PortalFixture):
         self.assertIsNone(private["score"])
         self.call("participate", 409, campaign=cid)
 
+    def test_review_release(self) -> None:
+        """A concurrent policy change must invalidate an unfinished review."""
+        from commercial import campaigns
+
+        self.prepare()
+        cid = launch(self)
+        apply = campaigns._apply
+
+        def pause(engine: Loyalty, cmd: campaigns.Command) -> Row:
+            result = apply(engine, cmd)
+            if cmd.action == "review":
+                command(self, "pause", id=cid, version=3)
+            return result
+
+        with patch.object(campaigns, "_apply", side_effect=pause):
+            command(self, "review", 409, id=cid, version=3)
+        self.assertEqual(command(self, "list")["items"][0]["state"], "paused")
+        with self.db.transaction() as conn:
+            self.assertFalse(
+                conn.execute(
+                    "SELECT 1 FROM campaign_event WHERE campaign=? AND action='review'",
+                    (cid,),
+                ).fetchone()
+            )
+
+    def test_withdrawal_during_review(self) -> None:
+        """A consent change invalidates a snapshot even without a new edition."""
+        from commercial import campaigns
+
+        self.prepare()
+        cid = launch(self)
+        self.enroll()
+        self.call("join", version=1, confirmed=True, segmentation=True)
+        apply = campaigns._apply
+
+        def withdraw(engine: Loyalty, cmd: campaigns.Command) -> Row:
+            result = apply(engine, cmd)
+            with self.db.transaction(write=True) as conn:
+                self.assertEqual(
+                    conn.execute(
+                        "UPDATE loyalty_link SET segmentation=0 WHERE segmentation=1"
+                    ).rowcount,
+                    1,
+                )
+            return result
+
+        with patch.object(campaigns, "_apply", side_effect=withdraw):
+            command(self, "review", 409, id=cid, version=3)
+        self.assertFalse(command(self, "review", id=cid, version=3)["plan"]["scores"])
+
     def test_portal_and_close(self) -> None:
         """One purchase, no point debit, one receipt and independent consent."""
         self.prepare()

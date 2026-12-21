@@ -1,5 +1,6 @@
 """Deterministic branch scoring and whole-tie allocation."""
 
+import json
 from datetime import date, datetime, timedelta
 from itertools import groupby
 from typing import Literal
@@ -76,14 +77,28 @@ def scores(
 ) -> dict[str, int]:
     """Count each retained purchase once. Visits never qualify."""
     first, stop, _ = r.window(loyalty.zone)
+    referral = r.metric == "referrals"
+    joins = (
+        "JOIN loyalty_purchase p ON p.id=e.id "
+        "JOIN loyalty_movement v ON v.seq=p.referral_seq"
+        if referral
+        else ""
+    )
+    # A spend review needs neither date ordering nor the referral ledger.
+    spend_only = r.metric == "spend" and observed is None
+    # Batch at most 512 receipts per SQLite/Python handoff. The sequence
+    # is unique in this branch. Keep exact unbounded totals in Python.
+    projection = (
+        "json_group_array(json_array(l.member_id,e.amount-e.refunded))"
+        if spend_only
+        else "l.member_id,e.day,e.amount-e.refunded,e.ts,e.seq"
+    )
     rows = loyalty.conn.execute(
-        """
-    SELECT l.member_id,e.day,e.amount-e.refunded AS net,e.ts,e.seq
-    FROM sales_entry e
-    LEFT JOIN loyalty_purchase p ON p.id=e.id
-    LEFT JOIN loyalty_movement v ON v.seq=p.referral_seq
-    JOIN loyalty_link l ON l.organization_id=e.organization_id AND l.branch_id=e.branch_id
-      AND l.member_id=CASE WHEN :ref THEN v.member_id ELSE e.member_id END
+        f"""
+    SELECT {projection}
+    FROM sales_entry e INDEXED BY sales_log {joins}
+    CROSS JOIN loyalty_link l INDEXED BY sales_segment ON l.organization_id=e.organization_id AND l.branch_id=e.branch_id
+      AND l.member_id={"v" if referral else "e"}.member_id
     JOIN loyalty_member m ON m.id=l.member_id
     JOIN customer c ON c.id=l.customer_id
     WHERE e.organization_id=:org AND e.branch_id=:branch AND e.currency=:currency
@@ -94,16 +109,15 @@ def scores(
       AND l.segmentation=1 AND c.active=1 AND m.active=1
       AND (:analysis=0 OR NOT EXISTS(SELECT 1 FROM portal_request WHERE customer_id=c.id))
       AND (:audience!='birthday' OR l.birthday_month=cast(substr(e.day,6,2) AS INTEGER))
-      AND (:audience!='inactive' OR EXISTS(SELECT 1 FROM sales_entry h WHERE h.branch_id=e.branch_id
+      AND (:audience!='inactive' OR EXISTS(SELECT 1 FROM sales_entry h WHERE h.organization_id=e.organization_id AND h.branch_id=e.branch_id
         AND h.member_id=l.member_id AND h.action='purchase' AND h.ts<:first AND h.amount>h.refunded
         GROUP BY h.member_id HAVING max(h.ts)<=:first-7776000))
-    ORDER BY l.member_id,e.day,e.ts""",
+    {"GROUP BY e.seq/512" if spend_only else "ORDER BY l.member_id,e.day,e.ts"}""",
         dict(
             cid=cid,
             org=loyalty.scope[0],
             branch=loyalty.scope[1],
             currency=loyalty.currency,
-            ref=r.metric == "referrals",
             analysis=observed is not None,
             start=max(start, first),
             stop=stop,
@@ -111,7 +125,12 @@ def scores(
             audience=r.audience,
         ),
     )
-    result = {}
+    result: dict[str, int] = {}
+    if spend_only:
+        for (batch,) in rows:
+            for member, net in json.loads(batch):
+                result[member] = result.get(member, 0) + net
+        return result
     for member, group in groupby(rows, lambda row: row[0]):
         tickets = list(group)
         count = len(tickets)

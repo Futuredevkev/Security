@@ -112,18 +112,36 @@ def _ranking(
         "near": "AND distance IS NOT NULL",
         "inactive": "AND (age IS NULL OR age>=:inactive)",
     }
-    # Correlated lookups need member-first indexes even on an unanalyzed file.
-    rows = conn.execute(
-        f"""WITH costs(cost,tier) AS (VALUES {values}),period AS (
+    period = """
         SELECT member_id,sum(spend) spend,sum(tickets) tickets,count(*) days_active
         FROM sales_cohort WHERE organization_id=:org AND branch_id=:branch AND currency=:currency
         AND day BETWEEN :start AND :end AND tickets>0 GROUP BY member_id
+    """
+    # For the default first page, try the highest positive totals before
+    # looking up profiles. Any rejected row or short page requires the full
+    # query, which also ranks members with no activity.
+    shortlist = early and body.sort == "spend" and not body.offset
+    leaders = """
+        SELECT p.*,l.customer_id FROM period p CROSS JOIN loyalty_link l
+        WHERE l.organization_id=:org AND l.branch_id=:branch AND l.segmentation=1
+          AND l.member_id=p.member_id AND p.spend>0 AND p.spend>=:spend AND p.tickets>=:visits
+        ORDER BY p.spend DESC,l.customer_id LIMIT 51
+    """
+
+    def query(restrict: bool) -> list[sqlite3.Row]:
+        source = (
+            "leaders p CROSS JOIN loyalty_link l ON l.customer_id=p.customer_id AND l.member_id=p.member_id"
+            if restrict
+            else "loyalty_link l LEFT JOIN period p ON p.member_id=l.member_id"
+        )
+        return conn.execute(
+            f"""WITH costs(cost,tier) AS (VALUES {values}),period AS ({period}),
+        leaders AS MATERIALIZED ({leaders}
         ), candidates AS (
         SELECT c.name,c.created,c.id AS id,m.id AS member_id,m.balance AS booked,m.tier,
         coalesce(p.spend,0) spend,coalesce(p.tickets,0) tickets,coalesce(p.days_active,0) days_active,
         (p.spend+p.tickets/2)/p.tickets AS average
-        FROM loyalty_link l JOIN customer c ON l.customer_id=c.id JOIN loyalty_member m ON l.member_id=m.id
-        LEFT JOIN period p ON p.member_id=l.member_id
+        FROM {source} JOIN customer c ON l.customer_id=c.id JOIN loyalty_member m ON l.member_id=m.id
         WHERE l.organization_id=:org AND l.branch_id=:branch AND l.segmentation=1 AND c.active=1 AND m.active=1 AND c.created<:stop
         AND NOT EXISTS(SELECT 1 FROM portal_request WHERE customer_id=c.id)
         AND coalesce(p.spend,0)>=:spend AND coalesce(p.tickets,0)>=:visits {filters.get(body.sort, "")}
@@ -141,8 +159,12 @@ def _ranking(
         SELECT id AS subject,member_id,name,spend,tickets,average,days_active,age,balance,distance FROM ranked
         WHERE coalesce(age,2147483647)>=:age {late_filters.get(body.sort, "")}
         {order} {"" if early else limit}""",
-        params,
-    ).fetchall()
+            params,
+        ).fetchall()
+
+    rows = query(shortlist)
+    if shortlist and len(rows) < 51:
+        rows = query(False)
     return dict(
         items=[dict(r) for r in rows[:50]],
         next=body.offset + 50 if len(rows) > 50 else None,

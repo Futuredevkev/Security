@@ -1,6 +1,7 @@
 """Owner-approved customer awards and independent branch review."""
 
 import json
+import sqlite3
 import time
 from fractions import Fraction
 from statistics import median
@@ -15,7 +16,7 @@ from .loyalty_rules import Program
 from .models import CampaignComparison, Identifier, Input
 from .order_rules import policy, require
 from .service import Service, Session
-from .store import Row
+from .store import Row, Store
 
 
 class Restrictions(Input):
@@ -444,13 +445,22 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                 )
             else:
                 plan = _review_plan(engine, dict(row), r, values)
-                allowed = {
-                    x[0]
-                    for x in sql(
-                        "SELECT member_id FROM loyalty_link WHERE organization_id=? AND branch_id=? AND segmentation=1",
-                        scope,
+                # Live scores already use current consent in this transaction.
+                # Only frozen editions can contain withdrawn members.
+                changed = False
+                if row["snapshot"]:
+                    allowed = {
+                        x[0]
+                        for x in sql(
+                            "SELECT member_id FROM loyalty_link WHERE organization_id=? AND branch_id=? AND segmentation=1",
+                            scope,
+                        )
+                    }
+                    changed = any(
+                        values.get(m) != plan["scores"].get(m) for m in allowed
                     )
-                }
+                    for key in ("scores", "ranks", "awards"):
+                        plan[key] = {m: v for m, v in plan[key].items() if m in allowed}
                 result.update(
                     claims=[
                         event[0]
@@ -468,9 +478,9 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                     JOIN sales_entry d ON d.organization_id=e.organization_id AND d.branch_id=e.branch_id
                       AND d.member_id=e.member_id AND d.seq>e.seq AND d.ts BETWEEN e.ts AND e.ts+120
                       AND d.action='purchase' AND d.currency=e.currency
-                    JOIN loyalty_link l ON l.member_id=e.member_id AND l.branch_id=e.branch_id AND l.segmentation=1
+                    CROSS JOIN loyalty_link l ON l.organization_id=e.organization_id AND l.member_id=e.member_id AND l.branch_id=e.branch_id AND l.segmentation=1
                     WHERE e.organization_id=? AND e.branch_id=? AND e.action='purchase' AND e.currency=?
-                      AND e.ts>=? AND e.ts<? AND d.ts<? GROUP BY e.id LIMIT 50""",
+                      AND e.ts>=? AND e.ts<? AND d.ts<? GROUP BY e.seq ORDER BY e.id LIMIT 50""",
                             (
                                 *scope,
                                 engine.currency,
@@ -480,16 +490,8 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                             ),
                         )
                     ],
-                    plan={
-                        **plan,
-                        **{
-                            key: {m: v for m, v in plan[key].items() if m in allowed}
-                            for key in ("scores", "ranks", "awards")
-                        },
-                    },
-                    changed=any(
-                        values.get(m) != plan["scores"].get(m) for m in allowed
-                    ),
+                    plan=plan,
+                    changed=changed,
                     awards=[
                         dict(a)
                         for a in sql(
@@ -622,47 +624,99 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                         "UPDATE campaign_award SET state='redeemed',receipt=? WHERE id=?",
                         (result["receipt"], cmd.award),
                     )
-    sql(
+    if action != "review":
+        _event(engine.conn, cid, now, engine.actor, cmd)
+    return result
+
+
+def _event(
+    conn: sqlite3.Connection, cid: str, now: int, actor: str | None, cmd: Command
+) -> None:
+    conn.execute(
         "INSERT INTO campaign_event(campaign,ts,actor,action,subject,reason) VALUES(?,?,?,?,?,?)",
         (
             cid,
             now,
-            engine.actor,
-            action,
-            cmd.claimant if action == "resolve" else cmd.award,
+            actor,
+            cmd.action,
+            cmd.claimant if cmd.action == "resolve" else cmd.award,
             cmd.reason,
         ),
     )
+
+
+def _authorize(service: Service, store: Store, session: Session, cmd: Command) -> Row:
+    actor = service.actor(store, session, write=True)
+    org = actor["organization_id"]
+    owner = actor["role"] == "owner"
+    require(
+        service.settings.sales
+        and service.settings.customers
+        and actor["branch_id"] in (None, cmd.branch_id)
+        and store.find("branches", org, cmd.branch_id),
+        403,
+    )
+    require(
+        owner
+        or (
+            actor["role"] == "manager"
+            and cmd.action in ("list", "review", "deliver", "resolve")
+        ),
+        403,
+    )
+    require(
+        not store.conn.execute(
+            "SELECT 1 FROM sales_freeze WHERE organization_id=?", (org,)
+        ).fetchone()
+    )
+    return actor
+
+
+def _audience(store: Store, org: str, branch: str) -> bytes:
+    # Compare the ordered grant set exactly, without materializing Python
+    # objects for every profile while holding the register writer.
+    row = store.conn.execute(
+        """SELECT cast(json_group_array(member_id) AS BLOB) FROM (
+            SELECT member_id FROM loyalty_link
+            WHERE organization_id=? AND branch_id=? AND segmentation=1
+            ORDER BY member_id)""",
+        (org, branch),
+    ).fetchone()
+    return bytes(row[0])
+
+
+def _review(service: Service, session: Session, cmd: Command, key: str) -> Row:
+    """Read one snapshot without holding the till writer, then verify release."""
+    with service.store() as store:
+        actor = _authorize(service, store, session, cmd)
+        org = actor["organization_id"]
+        audience = _audience(store, org, cmd.branch_id)
+        engine = Loyalty(
+            store.conn, org, cmd.branch_id, actor["id"], int(time.time()), key
+        )
+        result = _apply(engine, cmd)
+    with service.store(write=True) as store:
+        require(_authorize(service, store, session, cmd) == actor, 403)
+        require(
+            store.conn.execute(
+                "SELECT 1 FROM campaign WHERE org=? AND branch=? AND id=? AND version=?",
+                (org, cmd.branch_id, cmd.id, cmd.version),
+            ).fetchone()
+        )
+        require(_audience(store, org, cmd.branch_id) == audience)
+        _event(store.conn, result["id"], engine.now, actor["id"], cmd)
+        store.audit(actor, "campaign.review", result["id"], cmd.branch_id)
     return result
 
 
 def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
     """Authorize before replay and serialize stock with ordinary redemptions."""
+    if cmd.action == "review":
+        return _review(service, session, cmd, key)
     with service.store(write=True) as store:
-        actor = service.actor(store, session, write=True)
+        actor = _authorize(service, store, session, cmd)
         org = actor["organization_id"]
-        owner = actor["role"] == "owner"
-        require(
-            service.settings.sales
-            and service.settings.customers
-            and actor["branch_id"] in (None, cmd.branch_id)
-            and store.find("branches", org, cmd.branch_id),
-            403,
-        )
-        require(
-            owner
-            or (
-                actor["role"] == "manager"
-                and cmd.action in ("list", "review", "deliver", "resolve")
-            ),
-            403,
-        )
-        require(
-            not store.conn.execute(
-                "SELECT 1 FROM sales_freeze WHERE organization_id=?", (org,)
-            ).fetchone()
-        )
-        write = cmd.action not in ("list", "review")
+        write = cmd.action != "list"
         if write and (previous := store.previous(actor, key)):
             require(previous["fingerprint"] == service.customer_fingerprint(cmd))
             return dict(json.loads(previous["result"]))

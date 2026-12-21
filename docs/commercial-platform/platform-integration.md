@@ -146,3 +146,88 @@ commercial environment produced the same 78 errors in 26 files on both
 revisions, including Linux APIs and untyped missing media dependencies.
 The commercial interpreter cannot import the Frigate test package.
 The reverse import check also runs directly via runpy without that package.
+
+## Register and campaign comparison
+
+Reference Core i7-6500U (two cores, four threads), 12 GB RAM,
+Windows, Python 3.11 and disposable SQLite WAL. Copy only
+commercial/tests/order_load.py to an archive of the parent. On each
+revision run the following in fresh interpreters, once as shown and
+once with mixed=True. psutil is optional test-only instrumentation
+for peak_wset. Setup is excluded. Each action has 100 successful
+requests per size with no busy retry. Paired sessions run each action
+separately. Mixed uses two registers alternating purchase and queue
+plus two reviewers alternating ranking and full review. This is a
+finite concurrent ramp, not four permanently saturated sources.
+The first mixed actions can finish before the slowest. Neither run
+estimates a sustained arrival rate. Columns give p50/p95/p99 including
+the response check. List means the 50-item register queue.
+
+    from commercial.tests.order_load import measure
+    measure(True, mixed=False)
+
+The parent missed the queue, purchase, ranking and full review targets.
+SQLite trace and EXPLAIN QUERY PLAN on the isolated 10000-profile fixture
+showed redundant referral joins and sorting, a split-ticket self join
+and full profile lookups before pagination. Five-pass means on the parent
+were 105.86 ms for scores, 15.15 for grants, 91.69 for signals and 65.04
+for ranking. An intermediate query plan reduced signals to 37.00 and
+ranking to 38.26 but scores still took 111.69. A reordered join also
+regressed the shortlist. Pin the period before the scoped lookup, keep
+the original stable spend and ID ordering and run the full query on
+short or filtered pages. Use existing sales_log, sales_by_member,
+sales_segment and sales_period. No index or migration bytes added.
+
+An intermediate mixed run still reached 446.34 ms queue p95 and 664.17
+ranking p95. A concurrent pause reproduced a busy writer. Read one
+snapshot, then reauthorize the same actor, session, CSRF, scope, freeze,
+edition and exact ordered segmentation set inside a short writer before
+auditing and returning. Reviews are observations at that cut. Stock,
+granting, approval and close remain serialized. An intervening pause
+or withdrawal refuses release without a successful review event.
+The first split still missed mixed ranking (260.67) and review
+(1228.28/1996.68 p95/p99). Batch spend rows in groups of at most 512
+branch sequence numbers across the SQLite boundary and sum exact
+integers in Python. Other metrics retain their required date order.
+Tests include an erasure inside the tied first page and both races.
+The 38 campaign, sales and order tests passed after these changes.
+
+Final runs had zero errors and no exhausted writers. Validate all
+10000 identical scores at 10000 minor units and rank one before timing.
+The complete response remained 786762 bytes. A separate paired probe
+took 259.74/7.97/9.37 ms for HTTP/decode/re-encode on the parent and
+129.87/6.55/9.69 on the candidate. Mixed probes measured
+291.92/6.68/10.05 and 154.94/8.06/38.91 respectively. Serialization
+varied. Keep the full contract. Peak process working sets in bytes
+were 103718912/102813696 on the parent and 104329216/104148992 on
+the candidate (paired/mixed). Small sets sometimes cost more and the
+working set includes clients. All candidate percentiles met the original
+budgets. Keep the number of reviewers bounded. Roll back these three
+commercial modules together if needed, without reverting ledger data.
+
+|Load|Profiles|Operation|Parent ms|Candidate ms|
+|---|---:|---|---:|---:|
+|paired|100|purchase|25.92/34.24/35.85|30.27/38.6/72.94|
+|paired|100|list|22.04/30.31/31.11|27.0/31.64/37.37|
+|paired|100|ranking|34.78/40.24/49.59|41.45/46.99/56.67|
+|paired|100|review|36.02/39.28/347.1|39.48/46.67/79.41|
+|paired|1000|purchase|27.72/38.57/50.7|27.76/59.47/99.17|
+|paired|1000|list|22.69/31.18/35.15|23.9/31.34/35.36|
+|paired|1000|ranking|37.27/44.36/46.42|40.03/72.59/93.32|
+|paired|1000|review|56.94/119.13/131.49|48.17/82.12/157.27|
+|paired|10000|purchase|46.46/94.23/129.07|28.15/55.7/63.42|
+|paired|10000|list|29.46/144.84/211.93|27.6/47.18/55.84|
+|paired|10000|ranking|183.02/337.05/352.23|94.77/169.26/227.65|
+|paired|10000|review|484.54/779.71/901.76|176.1/316.23/358.64|
+|mixed|100|purchase|54.85/81.47/111.84|51.44/87.47/348.64|
+|mixed|100|list|49.65/68.76/127.26|47.0/81.32/416.8|
+|mixed|100|ranking|72.98/116.57/153.41|76.82/113.05/124.23|
+|mixed|100|review|57.83/92.32/127.94|65.93/101.01/385.71|
+|mixed|1000|purchase|69.17/113.87/144.03|51.41/82.04/126.02|
+|mixed|1000|list|58.13/106.48/133.61|44.77/63.54/67.81|
+|mixed|1000|ranking|91.37/141.29/176.83|81.1/122.56/143.46|
+|mixed|1000|review|67.88/137.85/157.69|81.78/122.93/161.57|
+|mixed|10000|purchase|50.71/325.03/832.87|57.45/118.0/211.4|
+|mixed|10000|list|285.73/315.39/440.84|47.58/84.7/170.23|
+|mixed|10000|ranking|371.77/485.07/553.76|84.27/203.48/300.49|
+|mixed|10000|review|290.58/448.4/557.15|167.87/336.27/489.41|

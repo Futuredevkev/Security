@@ -787,6 +787,19 @@ os._exit(38)
         self.assertEqual(
             self.manage("ranking", sort="near")["items"][0]["name"], "Member 1"
         )
+        with self.db.transaction(write=True) as conn:
+            conn.execute(
+                "INSERT INTO portal_request VALUES(?,?,?,1)",
+                (f"{1:032x}", self.org, self.branch_id),
+            )
+        page = self.manage("ranking")
+        self.assertEqual(
+            [r["name"] for r in page["items"]], [f"Member {i}" for i in range(2, 52)]
+        )
+        self.assertEqual(page["next"], 50)
+        self.assertEqual(
+            self.manage("ranking", offset=50)["items"][0]["name"], "Member 52"
+        )
 
     def test_subject_and_erasure(self) -> None:
         """Separate personal rights history from retained economic records."""
