@@ -1010,7 +1010,7 @@ def _counter_minutes(
     points: list[tuple[float, int]] = []
     for stamp, camera in samples:
         count = camera.get(key)
-        if type(count) is not int or not _metric(count):
+        if not _metric(count) or type(count) is not int:
             points.clear()
             continue
         if points and count < points[-1][1]:

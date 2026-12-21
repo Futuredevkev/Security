@@ -358,3 +358,8 @@ replays](adaptive.md#supplemental-cpu-replay) preserved 6000 frames each.
 Phase 07 remains open. The recorder replay still requires an available
 Docker engine with the approved offline images. Historical desktop
 results do not qualify the current revision.
+
+The [laptop regression](adaptive.md#laptop-regression-and-browser-checks)
+passed 184 core and 271 additional tests, OpenAPI verification and
+the real review UI against an isolated API. The 20 inherited spec
+diagnostics remain unchanged. No production or field approval.

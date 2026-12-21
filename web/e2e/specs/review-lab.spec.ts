@@ -120,10 +120,20 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
         page.getByRole("table", { name: /Rows show|Las filas/ }),
       ).toBeVisible();
       const pause = button(/^(Pause|Pausar)$/);
+      const pattern = page.getByRole("group", {
+        name: /Reviewed weekly pattern|Patrón semanal revisado/,
+      });
+      await expect(pattern).toContainText(
+        /Outside reference|Fuera de referencia/,
+      );
       await pause.focus();
       await page.keyboard.press("Enter");
+      await expect(pattern).toHaveCount(0);
       await button(/^(Resume|Reanudar)$/).click();
       await expect(pause).toBeVisible();
+      await expect(pattern).toContainText(
+        /Outside reference|Fuera de referencia/,
+      );
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

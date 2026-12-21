@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+from types import SimpleNamespace
 
 from frigate.api import security_alerts
 from frigate.test.test_security_chat import SecurityChat
@@ -15,9 +16,28 @@ def main() -> None:
         case.setUp()
         case.app.include_router(security_alerts.router)
         folder = case.lab.root
+        case.config.cameras["front"].zones["gate"] = SimpleNamespace(enabled=True)
+        hour = int(case.lab.now // 3600 - 1) * 3600
         settings = folder / "review.json"
         settings.write_text(
-            json.dumps(dict(generation="lab", views=dict(front="gate"), synthetic=True))
+            json.dumps(
+                dict(
+                    generation="lab",
+                    views=dict(front="gate"),
+                    synthetic=True,
+                    days=60,
+                    hours=dict(
+                        front=dict(
+                            zone="gate",
+                            source="activity",
+                            revision=1,
+                            stamp=hour,
+                            values=[50, 10, 10, None, 10, 10],
+                            verified=True,
+                        )
+                    ),
+                )
+            )
         )
         os.environ["FRIGATE_REVIEW_POLICY"] = str(settings)
         os.environ["FRIGATE_SECURITY_CHAT_LOCKS"] = str(folder)

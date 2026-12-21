@@ -633,7 +633,8 @@ class SecurityChat(unittest.TestCase):
             return response.json()["trials"]
 
         keys = []
-        for index, score in enumerate([0.8, 0.79, 0.7, 0.95, 0.85, 0.1, 0.2]):
+        scores = [0.8, 0.79, 0.7, 0.95, 0.85, 0.1, 0.2, None, True, "0.9"]
+        for index, score in enumerate(scores):
             event = f"sample-{index}"
             key = repo.detect("front", "gate", "intrusion", "high", event)
             keys.append(key)

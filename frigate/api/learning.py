@@ -210,7 +210,7 @@ def _trial(
         ):
             continue
         score = event.data.get("top_score") if isinstance(event.data, dict) else None
-        if type(score) not in (float, int) or not 0 <= score <= 1:
+        if score is None or type(score) not in (float, int) or not 0 <= score <= 1:
             continue
         group = groups.setdefault(
             (event.label, event.model_hash),

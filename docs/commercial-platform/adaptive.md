@@ -1243,3 +1243,46 @@ python -u frigate/test/adaptive_replay.py from the repository root.
 Require all six windows, zero lost frames, zero count discrepancies,
 no gaps and segment offsets within 1 ms. Retain the existing pressure
 pause and lab-only model activation until verification.
+
+## Laptop regression and browser checks
+
+Repeated the Debian command above with frigate.test.test_adaptive_replay.
+All 184 tests passed in 30.968 seconds. The 40-question security bank
+took 11.93/14.82/21.45 ms at p50/p95/p99. The 3792-byte synthetic marker
+ran on CPU at 0.0319/0.0745/0.1044 ms. A separate unittest run passed 271
+cases in 3.925 seconds across test_media_auth, test_proxy_auth,
+test_recording_coverage, test_ws_auth, test_ws_origin,
+test_ws_outbound_filter, test_ws_send_queue, test_output_ws_auth,
+test_stats_emitter_latest and test_detector_stats under frigate.test.
+The spec check initially lacked MarkupSafe. After installing 3.0.4
+in the disposable environment, python generate_api_auth_spec.py --check
+passed twice. No new endpoint, permission or WebSocket topic.
+
+Ruff checked formatting and lint on 19 changed Python files. The regular
+Frigate mypy settings suppress API and test diagnostics. Checking nine
+files with --config-file= --ignore-missing-imports --follow-imports=skip
+--check-untyped-defs exposed four type errors around optional scores and
+numeric counter narrowing. Explicitly exclude missing scores and narrow
+the metric to an integer after validation. The same check now passes.
+test_trial keeps five eligible scores despite null, boolean and string
+inputs. test_camera_interruptions excludes a boolean counter.
+
+The NVR bundle passed TypeScript, i18n extraction in CI mode and Vite.
+The temporary preview config used the local Vite binary on loopback.
+Full ESLint reported two formatting warnings in that temporary config,
+zero errors. The spec checker retained the same 20 errors as the parent
+after comparing messages, with 50 versus 49 files. The changed spec passed
+ESLint and Prettier. The production bundle and isolated ASGI bridge
+passed review-lab.spec.ts in 22.5 seconds with the new reviewed hours.
+At 1440, 768 and 390 pixels the named weekly group disappeared on
+keyboard pause and returned on resume. The session retained the model
+until retirement. English, Spanish, light, dark and forced colors were
+exercised. The model catalog was simulated. This does not certify
+screen reader behavior on field equipment.
+
+Removed the isolated Windows and Debian test directories, including
+the unsigned archive, builds, databases and temporary dependencies.
+Verified the label map link was gone and preview port 4173 was free.
+The diff from the transfer revision passes git diff --check. The
+full parent comparison retains the original terminal blank line in
+continuation-pack/mandato-original.txt for transfer integrity.
