@@ -19,8 +19,6 @@ import { useRestart } from "@/api/ws";
 import { useResizeObserver } from "@/hooks/resize-observer";
 import { FrigateConfig } from "@/types/frigateConfig";
 
-type SaveOptions = "saveonly" | "restart";
-
 type ApiErrorResponse = {
   message?: string;
   detail?: string;
@@ -37,7 +35,10 @@ function ConfigEditor() {
   const { data: config } = useSWR<FrigateConfig>("config", {
     revalidateOnFocus: false,
   });
-  const { data: rawConfig } = useSWR<string>("config/raw");
+  const { data: rawConfig } = useSWR<string>("config/raw", {
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+  });
 
   const { theme, systemTheme } = useTheme();
   const [error, setError] = useState<string | undefined>();
@@ -49,43 +50,53 @@ function ConfigEditor() {
 
   const [restartDialogOpen, setRestartDialogOpen] = useState(false);
   const { send: sendRestart } = useRestart();
-  const initialValidationRef = useRef(false);
+  const draft = useRef<string | undefined>(undefined);
 
-  const onHandleSaveConfig = useCallback(
-    async (save_option: SaveOptions): Promise<void> => {
-      if (!editorRef.current) {
-        return;
+  const [hasChanges, setHasChanges] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const savedText = useRef<string | undefined>(undefined);
+  const validation = useRef<AbortController | undefined>(undefined);
+
+  const saveConfig = useCallback(async () => {
+    const editor = editorRef.current;
+    if (!editor || savingRef.current) return false;
+
+    validation.current?.abort();
+    const submitted = editor.getValue();
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const response = await axios.post<{ success: boolean }>(
+        "config/save?save_option=saveonly",
+        submitted,
+        { headers: { "Content-Type": "text/plain" } },
+      );
+      if (response.status !== 200 || response.data?.success !== true) {
+        setError(t("toast.error.savingError"));
+        return false;
       }
-
-      try {
-        const response = await axios.post(
-          `config/save?save_option=${save_option}`,
-          editorRef.current.getValue(),
-          {
-            headers: { "Content-Type": "text/plain" },
-          },
-        );
-
-        if (response.status === 200) {
-          setError("");
-          setHasChanges(false);
-          toast.success(t("toast.success.saved"), { position: "top-center" });
-        }
-      } catch (error) {
-        toast.error(t("toast.error.savingError"), { position: "top-center" });
-
-        const axiosError = error as AxiosError<ApiErrorResponse>;
-        const errorMessage =
-          axiosError.response?.data?.message ||
-          axiosError.response?.data?.detail ||
-          "Unknown error";
-
-        setError(errorMessage);
-        throw new Error(errorMessage, { cause: error });
+      savedText.current = submitted;
+      setError("");
+      const unchanged = editorRef.current?.getValue() === submitted;
+      setHasChanges(!unchanged);
+      if (unchanged) {
+        toast.success(t("toast.success.saved"), { position: "top-center" });
+      } else {
+        setError(t("unsavedEdits"));
       }
-    },
-    [editorRef, t],
-  );
+      return unchanged;
+    } catch (error) {
+      const data = axios.isAxiosError<ApiErrorResponse>(error)
+        ? error.response?.data
+        : undefined;
+      setError(data?.message || data?.detail || t("toast.error.savingError"));
+      return false;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }, [t]);
 
   const handleCopyConfig = useCallback(async () => {
     if (!editorRef.current) {
@@ -99,13 +110,8 @@ function ConfigEditor() {
   }, [editorRef, t]);
 
   const handleSaveAndRestart = useCallback(async () => {
-    try {
-      await onHandleSaveConfig("saveonly");
-      setRestartDialogOpen(true);
-    } catch {
-      // If save fails, error is already set in onHandleSaveConfig, no dialog opens
-    }
-  }, [onHandleSaveConfig]);
+    if (await saveConfig()) setRestartDialogOpen(true);
+  }, [saveConfig]);
 
   useEffect(() => {
     if (!rawConfig) {
@@ -134,11 +140,16 @@ function ConfigEditor() {
       schemaConfiguredRef.current = true;
     }
 
-    if (!modelRef.current) {
-      modelRef.current = monaco.editor.createModel(rawConfig, "yaml", modelUri);
-    } else {
-      modelRef.current.setValue(rawConfig);
-    }
+    savedText.current ??= rawConfig;
+    const model = monaco.editor.createModel(
+      draft.current ?? savedText.current,
+      "yaml",
+      modelUri,
+    );
+    modelRef.current = model;
+    model.onDidChangeContent(() => {
+      setHasChanges(model.getValue() !== savedText.current);
+    });
 
     const container = configRef.current;
 
@@ -155,7 +166,7 @@ function ConfigEditor() {
       editorRef.current?.addCommand(
         monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
         () => {
-          onHandleSaveConfig("saveonly");
+          void saveConfig();
         },
       );
     } else if (editorRef.current) {
@@ -168,64 +179,34 @@ function ConfigEditor() {
         editorRef.current = null;
       }
       if (modelRef.current) {
+        draft.current = modelRef.current.getValue();
         modelRef.current.dispose();
         modelRef.current = null;
       }
       schemaConfiguredRef.current = false;
     };
-  }, [rawConfig, apiHost, systemTheme, theme, onHandleSaveConfig]);
+  }, [rawConfig, apiHost, systemTheme, theme, saveConfig]);
 
-  // when in safe mode, attempt to validate the existing (invalid) config immediately
-  // so that the user sees the validation errors without needing to press save
+  // Opening a recovery screen must never write the configuration file.
   useEffect(() => {
-    if (
-      config?.safe_mode &&
-      rawConfig &&
-      !initialValidationRef.current &&
-      !error
-    ) {
-      initialValidationRef.current = true;
-      axios
-        .post(`config/save?save_option=saveonly`, rawConfig, {
-          headers: { "Content-Type": "text/plain" },
-        })
-        .then(() => {
-          // if this succeeds while in safe mode, we won't force any UI change
-        })
-        .catch((e: AxiosError<ApiErrorResponse>) => {
-          const errorMessage =
-            e.response?.data?.message ||
+    if (!config?.safe_mode || !rawConfig) return;
+    const controller = new AbortController();
+    validation.current = controller;
+    axios
+      .post("config/validate", rawConfig, {
+        headers: { "Content-Type": "text/plain" },
+        signal: controller.signal,
+      })
+      .catch((e: AxiosError<ApiErrorResponse>) => {
+        if (controller.signal.aborted) return;
+        setError(
+          e.response?.data?.message ||
             e.response?.data?.detail ||
-            "Unknown error";
-          setError(errorMessage);
-        });
-    }
-  }, [config?.safe_mode, rawConfig, error]);
-
-  // monitoring state
-
-  const [hasChanges, setHasChanges] = useState(false);
-
-  useEffect(() => {
-    if (!rawConfig || !modelRef.current) {
-      return;
-    }
-
-    modelRef.current.onDidChangeContent(() => {
-      if (modelRef.current?.getValue() != rawConfig) {
-        setHasChanges(true);
-      } else {
-        setHasChanges(false);
-      }
-    });
-  }, [rawConfig]);
-
-  useEffect(() => {
-    if (rawConfig && modelRef.current) {
-      modelRef.current.setValue(rawConfig);
-      setHasChanges(false);
-    }
-  }, [rawConfig]);
+            t("safeModeDescription"),
+        );
+      });
+    return () => controller.abort();
+  }, [config?.safe_mode, rawConfig, t]);
 
   useEffect(() => {
     let listener: ((e: BeforeUnloadEvent) => void) | undefined;
@@ -291,6 +272,7 @@ function ConfigEditor() {
             <Button
               size="sm"
               className="flex items-center gap-2"
+              disabled={saving}
               aria-label={t("saveAndRestart")}
               onClick={handleSaveAndRestart}
             >
@@ -303,8 +285,9 @@ function ConfigEditor() {
             <Button
               size="sm"
               className="flex items-center gap-2"
+              disabled={saving}
               aria-label={t("saveOnly")}
-              onClick={() => onHandleSaveConfig("saveonly")}
+              onClick={() => void saveConfig()}
             >
               <LuSave className="text-secondary-foreground" />
               <span className="hidden md:block">{t("saveOnly")}</span>
@@ -314,7 +297,10 @@ function ConfigEditor() {
 
         <div className="mt-2 flex flex-1 flex-col overflow-hidden">
           {error && (
-            <div className="mt-2 max-h-[30%] min-h-[2.5rem] overflow-auto whitespace-pre-wrap border-2 border-muted bg-background_alt p-4 text-sm text-danger md:max-h-[40%]">
+            <div
+              role="alert"
+              className="mt-2 max-h-[30%] min-h-[2.5rem] overflow-auto whitespace-pre-wrap border-2 border-muted bg-background_alt p-4 text-sm text-danger md:max-h-[40%]"
+            >
               {error}
             </div>
           )}
