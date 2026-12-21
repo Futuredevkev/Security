@@ -141,3 +141,50 @@ All 24 passed. The previous full commercial run predates this change.
 No live warning, capacity change or staff assignment is authorized.
 Revert the replay change independently if needed and disregard improvement
 labels from the prior version.
+
+## Serial reruns and evidence at e33d350c2
+
+These results supersede the interrupted Linux attempts above. The
+disposable image had no network, one CPU, 2 GiB memory, a 768 MiB
+temporary filesystem and no service health probe. Set OPENBLAS_NUM_THREADS
+and OMP_NUM_THREADS to 1. Stream a clean Git archive with core.autocrlf
+disabled into the container, extract in /tmp and copy the image's generated
+/opt/frigate/frigate/version.py into frigate/. No production mounts.
+
+- python3 generate_api_auth_spec.py --check matched. Regenerating config
+  translations produced the same checksums for all four English files.
+- The six-module recorder, media, WebSocket, alert and security assistant
+  check passed 264 tests. The 30 modules listed in platform-integration.md
+  passed 462 in 160.205 seconds. Do not add these overlapping totals.
+- python3 -u -m frigate.test -j 1 ran 2,759 tests. The first serial run
+  failed four executable permission checks in groups 9 and 11 on the
+  default noexec temporary mount. Change only the disposable mount to
+  --tmpfs /tmp:size=768m,exec. The 460 affected group tests passed and
+  a full repeat passed all 12 groups in 133.2 seconds.
+- Recreate a separate Python 3.11 environment with
+  commercial/requirements-test.txt and sensors/validation.md. A temporary
+  environment lost pydantic and time zone files during an earlier run.
+  After installing ruamel.yaml 0.19.1 for sensors, 22 sensor tests and 187
+  commercial tests passed in their separate discovery runs. Ruff and strict
+  mypy with --follow-imports=silent passed, with types-psutil installed.
+- The two deterministic 40-question banks measured p50/p95/p99 of
+  5.34/11.19/16.65 ms for security in Linux and 15.46/18.73/19.71 ms for
+  staff on Windows. No model inference, concurrent recorder or field SLA
+  can be inferred from these timings.
+- The sales ledger test retries three split transactions and three separately
+  approved refunds after closing the first shift. In minor units, gross
+  51,701 less refunds 14,502 gives 37,199. Expected cash closes at 66,700
+  and 5,500. This is an independent synthetic calculation only.
+- The archive rebuilt at 624e018d3 passed both recovery cases with the
+  previous reader. SHA-256 was
+  5ad90e16a82f910b824f566ccc6477a129aa43efd253d96985d3ceaec2b83df2.
+  The subsequent ledger commit changes tests only.
+- In 10,000 consecutive calls on the same synthetic 256-cell frame, the
+  projection alone measured 0.283/0.459/0.543 ms with standard deviation
+  0.072 ms. The check compared output size and the last rate. It excludes
+  ingestion, validation, storage, display and concurrent workload.
+
+Pending work includes requirement-level evidence review, live media fixtures,
+paired sustained recording and recovery under load, complete accessibility
+and user trials, field calibration, authorized model evaluation and independent
+business reconciliation. No site authorization or production approval.
