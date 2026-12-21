@@ -112,20 +112,20 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /Simulate/ })).toHaveCount(0);
     expect(
-      await page.evaluate(
-        async () =>
-          (
-            await fetch("/api/sensor-console/west/simulate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                device: "entrance",
-                capability: "contact",
-                state: "open",
-              }),
-            })
-          ).status,
-      ),
+      await page.evaluate(async () => {
+        const response = await fetch("/api/sensor-console/west/simulate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            device: "entrance",
+            capability: "contact",
+            state: "open",
+          }),
+        });
+        // Finish the denied request before navigation can cancel the body.
+        await response.text();
+        return response.status;
+      }),
     ).toBe(403);
     for (const width of [1440, 768, 375]) {
       await page.setViewportSize({ width, height: 850 });
@@ -212,8 +212,12 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
       }
     }
   } finally {
-    await page.unrouteAll({ behavior: "wait" });
-    bridge.stdin.end();
-    await closed;
+    try {
+      // Stop the periodic access check while the isolated routes still exist.
+      if (!page.isClosed()) await page.close();
+    } finally {
+      bridge.stdin.end();
+      await closed;
+    }
   }
 });
