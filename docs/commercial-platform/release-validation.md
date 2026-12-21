@@ -24,3 +24,27 @@ no count discrepancy and at most 1 ms segment offset. Keep at least
 90 percent of 5 fps capture and processing with active detection on
 each source. Report restart downtime separately. A restarted analysis
 worker must not interrupt recording. Retain failed runs.
+
+## Recovery gate
+
+Commerce owns schema 14. Run python -m commercial.db compare OLD NEW
+on two distinct, private, consistent backups before restoring anything.
+Each read has its own transaction and full schema, integrity and ownership
+checks. Compare counts and stream rows by rowid, including changed
+amounts, approvals and decisions with identical counts. Tables rebuilt
+with other rowids can conservatively require review. Only table names
+and counts leave this check. Exit 1 means unavailable or invalid, 2
+means differences and 0 only means matching snapshots. Never automate
+promotion from any exit status. Quiesce writers, keep both cuts, reconcile
+the later ledger and external receipts, resolve uncertain deliveries and
+select a complete compatible copy with a second operator. Without
+independent evidence leave intake blocked. A snapshot alone cannot
+prove no later events exist.
+
+The parent had no comparison operation. Both new tests initially failed.
+test_compare_does_not_promote_or_disclose detects same-size changes and
+rejects self-comparison. test_snapshot_cut_and_recovery saves a taken
+order, posts 100000 minor units, reopens the database and retries the
+same key. Only one receipt exists. Both order state and journal changed.
+The early copy restored separately with an expired order and frozen sales.
+Neither copy is merged or activated. No production migration change.

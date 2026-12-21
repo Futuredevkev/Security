@@ -192,6 +192,37 @@ class Database:
         """Recover to a new file, revoking sessions and disabling intake."""
         self._copy(destination, restore=True)
 
+    def differences(self, reference: Path) -> dict[str, tuple[int, int]]:
+        """Compare two private pre-restore snapshots without releasing row data.
+
+        Row identity is intentionally conservative. A rebuilt table can require
+        review even if its logical contents are unchanged. A match cannot prove
+        either copy contains all independently recorded operations.
+        """
+        if self.path.samefile(reference):
+            raise InvalidDatabase("Independent copy required")
+        changed = {}
+        with self.transaction() as left, Database(reference).transaction() as right:
+            for conn in (left, right):
+                _validate(conn, full=True)
+            # Only use table names from the validated migration schema.
+            for (table,) in left.execute(
+                "SELECT name FROM sqlite_schema WHERE type='table' "
+                "AND name NOT GLOB 'sqlite_*' ORDER BY name"
+            ):
+                query = f'SELECT rowid,* FROM "{table}" ORDER BY rowid'
+                counts = f'SELECT count(*) FROM "{table}"'
+                a = left.execute(counts).fetchone()[0]
+                b = right.execute(counts).fetchone()[0]
+                if a != b or any(
+                    x != y
+                    for x, y in zip(
+                        left.execute(query), right.execute(query), strict=True
+                    )
+                ):
+                    changed[table] = (a, b)
+        return changed
+
     def _copy(self, destination: Path, *, restore: bool) -> None:
         target = destination.absolute()
         for suffix in ("", "-wal", "-shm", "-journal"):
@@ -254,15 +285,24 @@ class Database:
 
 
 def main() -> None:
-    """Copy an existing database to an unused path in a private directory."""
+    """Copy to an unused path or compare two existing private snapshots."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("backup", "restore"))
+    parser.add_argument("operation", choices=("backup", "restore", "compare"))
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
     database = Database(args.source)
     try:
-        if args.operation == "backup":
+        if args.operation == "compare":
+            changes = database.differences(args.destination)
+            for table, (before, after) in changes.items():
+                print(table, before, after)
+            if changes:
+                parser.exit(2, "Differences require independent review\n")
+            print(
+                "Matching snapshots only. Check independent receipts before recovery."
+            )
+        elif args.operation == "backup":
             database.backup(args.destination)
         else:
             database.restore(args.destination)

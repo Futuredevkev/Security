@@ -342,6 +342,51 @@ class Orders(fixtures.SalesFixture):
         split = Credit(mode="shared", shares={"a" * 32: 6000, "b" * 32: 4000})
         self.assertEqual(list(allocate(100001, split).values()), [60001, 40000])
 
+    def test_snapshot_cut_and_recovery(self) -> None:
+        """Compare the independent receipt with a copy taken before checkout."""
+        from commercial.db import Database
+
+        self.order("configure", self.owner_session, rules=RULES)
+        sent = self.sent()
+        claimed = self.order(
+            "claim", self.desk, register_id=self.register, token=sent["token"]
+        )
+        stamp = self.order("list", self.desk, register_id=self.register)["policy"][
+            "stamp"
+        ]
+        old = Database(self.settings.database.with_name("before.db"))
+        self.db.backup(old.path)
+        key = str(uuid4())
+        body = dict(
+            **PURCHASE,
+            order=dict(id=sent["id"], version=claimed["version"], policy=stamp),
+            reference="AFTER",
+        )
+        receipt = self.call("purchase", uid=key, **body)
+        self.db.migrate()
+        self.assertEqual(self.call("purchase", uid=key, **body), receipt)
+        latest = self.settings.database.with_name("after.db")
+        self.db.backup(latest)
+        changes = old.differences(latest)
+        self.assertIn("order_event", changes)
+        self.assertIn("mobile_order", changes)
+        before, after = changes["sales_entry"]
+        self.assertEqual(after, before + 1)
+        restored = Database(self.settings.database.with_name("quarantine.db"))
+        old.restore(restored.path)
+        with restored.transaction() as conn:
+            self.assertEqual(
+                conn.execute("SELECT state FROM mobile_order").fetchone()[0], "expired"
+            )
+            self.assertTrue(conn.execute("SELECT 1 FROM sales_freeze").fetchone())
+        with self.db.transaction() as conn:
+            self.assertEqual(
+                conn.execute(
+                    "SELECT amount FROM sales_entry WHERE id=?", (receipt["id"],)
+                ).fetchone()[0],
+                100000,
+            )
+
     def test_expiry_restore_and_reissue(self) -> None:
         """Invalidate stale handoffs on edit, timeout, transfer and recovery."""
         self.order("configure", self.owner_session, rules=RULES)

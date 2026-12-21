@@ -43,6 +43,34 @@ class TestCommercialStorage(unittest.TestCase):
                     (org, org),
                 )
 
+    def test_compare_does_not_promote_or_disclose(self) -> None:
+        """Flag same-size changes and reject self-comparison without exposing rows."""
+        snapshot = self.root / "old.db"
+        self.database.backup(snapshot)
+        previous = Database(snapshot)
+        self.assertEqual(previous.differences(self.database.path), {})
+        with self.assertRaises(InvalidDatabase):
+            previous.differences(snapshot)
+        with self.database.transaction(write=True) as conn:
+            conn.execute("UPDATE branches SET name='Private' WHERE id='a'")
+        self.assertEqual(previous.differences(self.database.path), {"branches": (2, 2)})
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "commercial.db",
+                "compare",
+                snapshot,
+                self.database.path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("branches", result.stdout)
+        self.assertNotIn("Private", result.stdout + result.stderr)
+
     def test_upgrade_and_restore_each_prior_revision(self) -> None:
         """Preserve tenant data through repeat upgrades and isolated recovery."""
         for revision in range(1, len(db._MIGRATIONS)):
