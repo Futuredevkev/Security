@@ -6,6 +6,7 @@
  * radix-overlay-regressions.spec.ts.
  */
 
+import type { Locator } from "@playwright/test";
 import { test, expect } from "../fixtures/frigate-test";
 import { BasePage } from "../pages/base.page";
 import { ReviewPage } from "../pages/review.page";
@@ -243,6 +244,27 @@ test.describe("Review — mobile @critical @mobile", () => {
   });
 });
 
+async function holdThumbnail(thumbnail: Locator) {
+  await thumbnail.evaluate((target) => {
+    const rect = target.getBoundingClientRect();
+    const touch = new Touch({
+      identifier: 1,
+      target,
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
+    });
+    target.dispatchEvent(
+      new TouchEvent("touchstart", {
+        bubbles: true,
+        cancelable: true,
+        touches: [touch],
+        targetTouches: [touch],
+        changedTouches: [touch],
+      }),
+    );
+  });
+}
+
 test.describe("Review select all @high @mobile", () => {
   // Three unreviewed alerts so that selecting one item leaves more to select.
   const now = Date.now() / 1000;
@@ -322,11 +344,15 @@ test.describe("Review select all @high @mobile", () => {
     const write = (ids: string[], reviewed: boolean) =>
       page.evaluate(
         async (body) => {
-          await fetch("/api/reviews/viewed", {
+          const response = await fetch("/api/reviews/viewed", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
           });
+          const result = await response.json();
+          if (!response.ok || result.success !== true) {
+            throw new Error("Review update was not acknowledged");
+          }
           const rows: { id: string; has_been_reviewed: boolean }[] = await (
             await fetch("/api/review")
           ).json();
@@ -418,7 +444,7 @@ test.describe("Review select all @high @mobile", () => {
     await expect(review.reviewItems).toHaveCount(3);
     const first = review.reviewItems.first();
     if (frigateApp.isMobile) {
-      await first.locator("img").first().dispatchEvent("touchstart");
+      await holdThumbnail(first.locator("img").first());
     } else {
       await first.click({ modifiers: ["Meta"] });
     }
@@ -456,7 +482,7 @@ test.describe("Review select all @high @mobile", () => {
 
     // The mobile project uses an iOS user agent, where a long press
     // (touchstart held past the use-contextmenu delay) starts selection.
-    await thumbnail.dispatchEvent("touchstart");
+    await holdThumbnail(thumbnail);
     await expect(frigateApp.page.getByText(/1.*selected/i)).toBeVisible({
       timeout: 5_000,
     });
