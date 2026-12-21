@@ -119,10 +119,9 @@ async function dragRow(page: Page, from: number, to: number) {
   await page.mouse.up();
 }
 
-test.describe("live stream order and transcoded streams @medium", () => {
-  test.skip(({ frigateApp }) => frigateApp.isMobile, "desktop drag");
-
+test.describe("live stream order and transcoded streams @medium @mobile", () => {
   test("dragging a stream saves the new order", async ({ frigateApp }) => {
+    test.skip(frigateApp.isMobile, "desktop drag");
     const capture = await installRoutes(frigateApp.page);
     await frigateApp.goto(SETTINGS_URL);
 
@@ -153,6 +152,7 @@ test.describe("live stream order and transcoded streams @medium", () => {
   test("save all keeps a reorder made on another page", async ({
     frigateApp,
   }) => {
+    test.skip(frigateApp.isMobile, "desktop drag");
     const capture = await installRoutes(frigateApp.page);
     await frigateApp.goto(SETTINGS_URL);
 
