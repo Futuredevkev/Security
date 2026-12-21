@@ -138,6 +138,16 @@ class Weekly(SalesFixture):
         edge = stream([6, 6, 6], 6).scenarios(now)[0]
         self.assertEqual((edge["replayHits"], edge["trialMissed"]), (1, 1))
         self.assertFalse(edge["trialImproved"])
+        # Queue 0, 5, 6, 10, 7, 8, 10. The trial misses the first peak
+        # but catches the second while the reference is cooling down.
+        swapped = stream([10, 6, 9, 2, 6, 7], 0).scenarios(now)[0]
+        self.assertEqual((swapped["replayHits"], swapped["trialHits"]), (1, 1))
+        self.assertEqual((swapped["replayFalse"], swapped["trialFalse"]), (1, 0))
+        self.assertEqual((swapped["replayMissed"], swapped["trialMissed"]), (1, 1))
+        self.assertFalse(swapped["trialImproved"])
+        preserved = stream([10, 7, 8, 2, 5], 0).scenarios(now)[0]
+        self.assertEqual((preserved["replayHits"], preserved["trialHits"]), (1, 1))
+        self.assertTrue(preserved["trialImproved"])
         peak = stream([9, 9, 10], 0)
         client = self.login(
             settings=self.config.model_copy(update={"queues": {self.branch_id: peak}})

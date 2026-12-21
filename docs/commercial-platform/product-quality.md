@@ -124,3 +124,20 @@ One group of 230 tests passed in the full run. Neither the full suite nor
 the 30-module integration run completed. Repeat serially in an isolated
 Linux environment with storage headroom. No release decision should rely
 on these incomplete runs.
+
+### A02 replay regression
+
+With one station serving five per bucket, an opening queue of zero and
+arrivals 10, 6, 9, 2, 6, 7, the reference catches the first crossing and
+the wider margin catches only the second. Both miss one crossing. The
+trial reduces false warnings from one to zero but loses an earlier hit.
+The former count comparison labeled this an improvement. Require every
+reference hit to remain at the same five-minute slot. The two internal
+sets hold at most ten indices each and never leave the replay. The positive
+control uses arrivals 10, 7, 8, 2, 5 and preserves the original hit.
+
+Run python -m unittest commercial.tests.test_forecast commercial.tests.test_staff_chat.
+All 24 passed. The previous full commercial run predates this change.
+No live warning, capacity change or staff assignment is authorized.
+Revert the replay change independently if needed and disregard improvement
+labels from the prior version.

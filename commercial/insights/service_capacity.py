@@ -81,10 +81,10 @@ class QueueSample(BaseModel):
             raise ValueError("Opening queue does not reconcile")
         return self
 
-    def _replay(self, margin: int = 0) -> Row:
+    def _replay(self, margin: int = 0) -> tuple[Row, set[int]]:
         # Predict one interval ahead before incorporating its arrivals or waits.
         if self.capacity is None:
-            return {}
+            return {}, set()
         net = [a - b for a, b in zip(self.arrivals, self.abandoned, strict=True)]
         pending = self.opening_waiting
         if pending is None:
@@ -94,7 +94,8 @@ class QueueSample(BaseModel):
         short_minutes = exceeded = short_exceeded = short_slots = evaluated = 0
         active = False
         next_warning = 0
-        hits = misses = false = 0
+        hit_slots: set[int] = set()
+        misses = false = 0
         errors: list[Fraction] = []
         naive: list[Fraction] = []
         for i, incoming in enumerate(net):
@@ -133,14 +134,16 @@ class QueueSample(BaseModel):
                     and self.limit + margin < estimate
                 )
                 crossing = pending <= self.limit < actual
-                hits += int(warning and crossing)
+                if warning and crossing:
+                    hit_slots.add(i)
                 false += int(warning and not crossing)
                 misses += int(crossing and not warning)
                 if warning:
                     active = True
                     next_warning = i * 5 + self.cooldown
             pending = actual
-        return dict(
+        hits = len(hit_slots)
+        metrics = dict(
             **(
                 dict(
                     absentPostMinutes=short_minutes,
@@ -165,6 +168,7 @@ class QueueSample(BaseModel):
             waitMae=round(sum(errors) / len(errors)) if errors else None,
             naiveWaitMae=round(sum(naive) / len(naive)) if naive else None,
         )
+        return metrics, hit_slots
 
     def staffing_range(self, now: int, demand: Row) -> Row:
         """Convert verified entry bounds into station hours without assigning people."""
@@ -259,10 +263,10 @@ class QueueSample(BaseModel):
                     * 60
                     / self.capacity
                 )
-        reference = self._replay()
+        reference, reference_hits = self._replay()
         rows[0].update(reference)
         if reference and self.opening_waiting is not None:
-            candidate = self._replay(self.recovery)
+            candidate, trial_hits = self._replay(self.recovery)
             rows[0].update(
                 trialMargin=self.recovery,
                 trialFalse=candidate["replayFalse"],
@@ -273,7 +277,8 @@ class QueueSample(BaseModel):
                 trialSensitivityPct=candidate["sensitivityPct"],
                 trialImproved=int(
                     candidate["replayHits"]
-                    and candidate["replayMissed"] <= reference["replayMissed"]
+                    # Equal totals can conceal a newly missed peak during cooldown.
+                    and reference_hits <= trial_hits
                     and candidate["replayFalse"] < reference["replayFalse"]
                 ),
             )
