@@ -2211,6 +2211,10 @@ paths:
       tags:
         - Review
       summary: Set Multiple Reviewed
+      description: |-
+        **Access:** Authenticated user with access to the referenced camera.
+
+        Set review status and confirm only fully persisted batches.
       operationId: set_multiple_reviewed_reviews_viewed_post
       requestBody:
         required: true
@@ -2224,7 +2228,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericResponse'
+                $ref: '#/components/schemas/ReviewStatusResponse'
         '422':
           description: Validation Error
           content:
@@ -2234,7 +2238,6 @@ paths:
       security:
         - frigateUserAuth: []
       x-required-role: camera
-      description: '**Access:** Authenticated user with access to the referenced camera.'
   /reviews/delete:
     post:
       tags:
@@ -10327,6 +10330,24 @@ components:
         - thumb_path
         - data
       title: ReviewSegmentResponse
+    ReviewStatusResponse:
+      properties:
+        success:
+          type: boolean
+          title: Success
+        message:
+          type: string
+          title: Message
+        confirmed:
+          type: boolean
+          title: Confirmed
+      type: object
+      required:
+        - success
+        - message
+        - confirmed
+      title: ReviewStatusResponse
+      description: Per-user confirmation for the entire batch.
     ReviewSummaryResponse:
       properties:
         last24Hours:

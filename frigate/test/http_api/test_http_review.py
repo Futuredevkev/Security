@@ -1,7 +1,8 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 from urllib.parse import quote
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 from peewee import DoesNotExist
 
 from frigate.api.auth import get_allowed_cameras_for_filter, get_current_user
@@ -677,6 +678,7 @@ class TestHttpReview(BaseTestHttp):
             assert response.status_code == 200
             response = response.json()
             assert response["success"] == True
+            self.assertFalse(response["confirmed"])
             assert response["message"] == "Marked multiple items as reviewed"
             # Verify that in DB the review segment was not changed
             with self.assertRaises(DoesNotExist):
@@ -694,6 +696,7 @@ class TestHttpReview(BaseTestHttp):
             assert response.status_code == 200
             response_json = response.json()
             assert response_json["success"] == True
+            self.assertTrue(response_json["confirmed"])
             assert response_json["message"] == "Marked multiple items as reviewed"
             # Verify UserReviewStatus was created
             user_review = UserReviewStatus.get(
@@ -701,6 +704,23 @@ class TestHttpReview(BaseTestHttp):
                 UserReviewStatus.review_segment == id,
             )
             assert user_review.has_been_reviewed == True
+
+    def test_denied_camera_prevents_the_entire_review_batch(self):
+        """Do not update accessible rows before checking every camera."""
+
+        async def check_access(camera: str, request: Request) -> None:
+            if camera == "restricted":
+                raise HTTPException(status_code=403)
+
+        with AuthTestClient(self.app) as client:
+            self.insert_mock_review_segment("allowed")
+            self.insert_mock_review_segment("denied", camera="restricted")
+            with patch("frigate.api.review.require_camera_access", check_access):
+                response = client.post(
+                    "/reviews/viewed", json={"ids": ["allowed", "denied"]}
+                )
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(UserReviewStatus.select().count(), 0)
 
     def test_review_batch_is_scoped_to_the_user_and_survives_readback(self):
         """Check idempotent mixed batches against the database, list, and counts."""
@@ -717,12 +737,14 @@ class TestHttpReview(BaseTestHttp):
                 )
                 self.assertEqual(response.status_code, 200)
                 self.assertTrue(response.json()["success"])
+                self.assertFalse(response.json()["confirmed"])
 
             self.assertEqual(UserReviewStatus.select().count(), 2)
             response = client.post(
                 "/reviews/viewed", json={"ids": [second], "reviewed": False}
             )
             self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()["confirmed"])
             for headers, expected in (({}, [first]), (other, [])):
                 reviews = client.get("/review", params={"reviewed": 1}, headers=headers)
                 self.assertEqual(reviews.status_code, 200)
