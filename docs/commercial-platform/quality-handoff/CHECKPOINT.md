@@ -196,3 +196,35 @@ This checks index integrity only. Full content review remains open.
   Read and verify response bodies. Investigate remaining WS proxy errors.
   Next run the gated concurrent selection case staged in ../delayed.txt.
   Preserve prior failures and keep all earlier work and restrictions open.
+
+## Laptop delayed selection, December 21, 2026
+
+- b20ec03fa added four empty API fixtures matching genai/manager.py,
+  api/review.py, api/record.py and util/recording_coverage.py. No motion
+  or configured roles. Empty recordings leave the entire interval unavailable.
+  The setting is per browser fixture and says nothing about recorded media.
+- ../strict1.log finished with 123 passed, 33 existing skips and four
+  failures. Inspected all four screenshots in ../strict1-results. The mixed
+  ID tests showed the correct summary but unloaded unread POST bodies.
+  Two mobile tests sent touchstart with no touch coordinates. 789301af3
+  checks the HTTP and application acknowledgments and supplies touch data.
+  ../strict2.log reran those cases with five passes and one platform skip.
+- ../delay-before.log and ../delay-before-results reproduce a product bug
+  on both profiles at 789301af3. Press Space on A, R twice with the POST
+  held, then Space on B. Release the response. Only B was visibly checked
+  but the toolbar showed two selected and could act on hidden A again.
+  8891ad5059823146d0820a528ac65458045bb1f3 filters submitted IDs on
+  success. The next R sends only B. No additional requests or storage.
+  The Events chunk changed from 60.59 to 60.60 kB gzip per Vite.
+  Revert this commit to undo the UI change and its regression test.
+- ../build2.log passed npm run e2e:build with the large chunk warning.
+  ../delay-after.log passed both delayed cases, 12 passed overall, one
+  existing skip and one desktop reload failure (aborted config request).
+  The result snapshot in ../delay-after-results showed two alerts.
+  c4c9cb1b5 now checks the server-derived count before and after reload.
+  ../repeat.log passed all 12 with E2E_STRICT_ERRORS=1, --repeat-each 3
+  --grep 'delayed review|survives reload' on review.spec.ts, two workers.
+  This cannot establish that every network race is resolved.
+- Next inspect ../strict3.log, the four focused specs with strict errors,
+  and ../commerce-npm.log and ../commerce-lang.log. Review JSMpeg close
+  handling and remaining failures. Continue the original full scope.
