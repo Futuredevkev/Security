@@ -24,6 +24,18 @@ test.describe("Review — severity tabs @critical", () => {
     await expect(review.alertsTab).toHaveAttribute("data-state", "on");
   });
 
+  test("review shows the age of the latest alert @mobile", async ({ frigateApp }) => {
+    await frigateApp.goto("/review");
+    const page = frigateApp.page;
+    const review = new ReviewPage(page, !frigateApp.isMobile);
+    const card = review.reviewItems.filter({
+      has: page.locator('img[src*="review-alert-001-thumb"]'),
+    });
+    await expect(card.getByText("2h ago", { exact: true })).toBeVisible();
+    await expect(review.alertsTab).toContainText("1");
+    await expect(page.locator("#pageRoot")).not.toContainText("Invalid Time");
+  });
+
   test("clicking Detections flips data-state", async ({ frigateApp }) => {
     await frigateApp.goto("/review");
     const review = new ReviewPage(frigateApp.page, !frigateApp.isMobile);

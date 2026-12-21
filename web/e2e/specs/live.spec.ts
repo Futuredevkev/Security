@@ -29,6 +29,19 @@ test.describe("Live Dashboard @critical", () => {
     }
   });
 
+  test("idle cameras display decoded test frames @mobile", async ({ frigateApp }) => {
+    await frigateApp.goto("/");
+    const live = new LivePage(frigateApp.page, !frigateApp.isMobile);
+    for (const name of ["front_door", "backyard", "garage"]) {
+      const card = live.cameraCard(name);
+      await card.scrollIntoViewIfNeeded();
+      const frame = card.locator('img[src*="latest.webp"]');
+      await expect(frame).toBeVisible();
+      await expect(frame).toHaveJSProperty("naturalWidth", 640);
+      await expect(frame).toHaveJSProperty("naturalHeight", 360);
+    }
+  });
+
   test("clicking a camera card opens the single-camera view via hash", async ({
     frigateApp,
   }) => {

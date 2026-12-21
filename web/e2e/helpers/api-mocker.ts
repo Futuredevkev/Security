@@ -6,6 +6,7 @@
  */
 
 import type { Page } from "@playwright/test";
+import type { ReviewSegment } from "../../src/types/review";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +24,38 @@ const MOCK_DATA_DIR = resolve(__dirname, "../fixtures/mock-data");
 
 function loadMockJson(filename: string): unknown {
   return JSON.parse(readFileSync(resolve(MOCK_DATA_DIR, filename), "utf-8"));
+}
+
+// Synthetic SMPTE color bars, 640x360, encoded as lossless WebP.
+const CAMERA_WEBP = readFileSync(resolve(MOCK_DATA_DIR, "camera.webp"));
+
+type GeneratedReview = Omit<ReviewSegment, "start_time" | "end_time"> & {
+  start_time: string;
+  end_time: string | null;
+};
+
+// Pydantic fixtures serialize datetimes as ISO text. The review route returns
+// raw database timestamps in seconds. Treat unzoned fixture dates as UTC so
+// the machine's time zone cannot change the spacing between sample segments.
+function fixtureSeconds(value: string): number {
+  const zoned = /(?:Z|[+-]\d{2}:\d{2})$/.test(value);
+  const seconds = Date.parse(zoned ? value : value + "Z") / 1000;
+  if (!Number.isFinite(seconds)) throw new Error("Invalid review fixture date");
+  return seconds;
+}
+
+function recentReviews(): ReviewSegment[] {
+  const rows = loadMockJson("reviews.json") as GeneratedReview[];
+  if (!rows.length) return [];
+  // Keep the newest alert two hours old, as in generate_reviews(). One
+  // offset preserves elapsed times and keeps repeated requests consistent.
+  const latest = Math.max(...rows.map((row) => fixtureSeconds(row.start_time)));
+  const offset = Math.floor(Date.now() / 1000) - 2 * 3600 - latest;
+  return rows.map(({ start_time, end_time, ...row }) => ({
+    ...row,
+    start_time: fixtureSeconds(start_time) + offset,
+    ...(end_time === null ? {} : { end_time: fixtureSeconds(end_time) + offset }),
+  }));
 }
 
 // 1x1 transparent PNG
@@ -84,14 +117,16 @@ export class ApiMocker {
     const config = configFactory(overrides?.config);
     const profile = overrides?.profile ?? adminProfile();
     const stats = statsFactory(overrides?.stats);
-    const reviews =
-      overrides?.reviews ?? (loadMockJson("reviews.json") as unknown[]);
+    const reviews = overrides?.reviews ?? recentReviews();
     const events =
       overrides?.events ?? (loadMockJson("events.json") as unknown[]);
     const exports =
       overrides?.exports ?? (loadMockJson("exports.json") as unknown[]);
     const cases = overrides?.cases ?? (loadMockJson("cases.json") as unknown[]);
-    const reviewSummary = loadMockJson("review-summary.json");
+    const reviewSummary = loadMockJson("review-summary.json") as Record<
+      string,
+      unknown
+    >;
 
     // Config endpoint
     await this.page.route("**/api/config", (route) => {
@@ -118,9 +153,26 @@ export class ApiMocker {
     // tests silently ran without data. The POST mutations at /reviews/viewed
     // and /reviews/delete (plural) still fall through to the generic
     // mutation catch-all further down the file.
-    await this.page.route(/\/api\/review\/summary/, (route) =>
-      route.fulfill({ json: reviewSummary }),
-    );
+    await this.page.route(/\/api\/review\/summary/, (route) => {
+      const cutoff = Date.now() / 1000 - 24 * 3600;
+      const last24Hours = {
+        total_alert: 0,
+        reviewed_alert: 0,
+        total_detection: 0,
+        reviewed_detection: 0,
+      };
+      for (const row of reviews as ReviewSegment[]) {
+        if (row.start_time <= cutoff) continue;
+        if (row.severity === "alert") {
+          last24Hours.total_alert++;
+          if (row.has_been_reviewed) last24Hours.reviewed_alert++;
+        } else if (row.severity === "detection") {
+          last24Hours.total_detection++;
+          if (row.has_been_reviewed) last24Hours.reviewed_detection++;
+        }
+      }
+      return route.fulfill({ json: { ...reviewSummary, last24Hours } });
+    });
     await this.page.route(/\/api\/review(\?|$)/, (route) =>
       route.fulfill({ json: reviews }),
     );
@@ -307,7 +359,11 @@ export class MediaMocker {
   }
 
   async install() {
-    // Camera snapshots
+    // CameraImage uses WebP even when JPEG snapshots are available.
+    await this.page.route("**/api/*/latest.webp**", (route) =>
+      route.fulfill({ contentType: "image/webp", body: CAMERA_WEBP }),
+    );
+
     await this.page.route("**/api/*/latest.jpg**", (route) =>
       route.fulfill({
         contentType: "image/png",
