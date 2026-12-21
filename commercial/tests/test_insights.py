@@ -291,6 +291,32 @@ class Insights(AdministrationFixture):
             )
             self.assertIs(conn.row_factory, sqlite3.Row)
 
+    def test_dwell_cannot_certify_quiet_hours(self) -> None:
+        """Keep unknown coverage separate from observed crossing counts."""
+        from datetime import datetime
+
+        query = "&days=1&end=2026-01-03&access_id=" + self.access
+        empty = self.read(query)
+        self.assertIsNone(empty["summary"])
+        self.assertEqual(empty["heat"], {})
+        self.assertEqual(empty["coverage"], "unknown")
+        start = int(datetime(2026, 1, 3, 15, tzinfo=UTC).timestamp())
+        with self.db.transaction(write=True) as conn:
+            conn.executemany(
+                """INSERT INTO flow_bucket(organization_id,installation_id,
+                access_id,version,ts,entries,samples,dwell_seconds)
+                VALUES(?,?,?,1,?,0,10,300)""",
+                [
+                    (self.org, self.device, self.access, start + 300 * i)
+                    for i in range(12)
+                ],
+            )
+        dwell = self.read(query)
+        self.assertEqual(dwell["summary"]["samples"], 120)
+        self.assertEqual(dwell["coverage"], "unknown")
+        self.assertEqual(dwell["heat"], {})
+        self.assertEqual(dwell["access_rates"], {})
+
     def test_access_rates(self) -> None:
         """Keep sparse, ambiguous and multi-access data out of sampled rates."""
         from datetime import datetime

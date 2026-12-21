@@ -1,0 +1,60 @@
+"""Synthetic hourly evidence with a trusted plan mask."""
+
+from unittest import TestCase
+
+from pydantic import ValidationError
+
+from commercial.insights.spatial import Counter, Frame, Scope, project
+
+
+class SpatialTest(TestCase):
+    def setUp(self) -> None:
+        self.scope = Scope(
+            organization="a" * 32,
+            installation="b" * 32,
+            source="c" * 32,
+            plan="d" * 32,
+            hour=3600,
+        )
+        self.frame = Frame(
+            scope=self.scope,
+            counters={
+                1: Counter(minutes=30, crossings=0),
+                2: Counter(minutes=29, crossings=10),
+                3: Counter(minutes=60, crossings=4),
+                4: Counter(minutes=30, crossings=5),
+                5: Counter(minutes=60, crossings=10),
+                6: Counter(minutes=60, crossings=500),
+            },
+        )
+
+    def test_mask_and_denominator(self) -> None:
+        rows = project(self.frame, self.scope, frozenset(range(6)))
+        self.assertEqual([r.cell for r in rows], list(range(6)))
+        self.assertEqual(
+            [r.state for r in rows],
+            [
+                "uncovered",
+                "measured",
+                "insufficient",
+                "insufficient",
+                "measured",
+                "measured",
+            ],
+        )
+        self.assertEqual([r.hourly_rate for r in rows], [None, 0, None, None, 10, 10])
+
+    def test_no_cross_plan_or_source_merge(self) -> None:
+        for key in ("organization", "installation", "source", "plan", "hour"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                project(
+                    self.frame,
+                    self.scope.model_copy(
+                        update={key: 7200 if key == "hour" else "e" * 32}
+                    ),
+                    frozenset({1}),
+                )
+        with self.assertRaises(ValueError):
+            project(self.frame, self.scope, frozenset())
+        with self.assertRaises(ValidationError):
+            Counter.model_validate({"samples": 10, "crossings": 0})
