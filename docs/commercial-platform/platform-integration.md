@@ -357,3 +357,27 @@ before starting any recorder. Retest with the full fixture tree.
     frigate.test.test_output_ws_auth
     frigate.test.test_stats_emitter_latest
     frigate.test.test_detector_stats
+
+The final Linux run passed all 460 in 81.805 seconds without skips.
+The security bank repeated at 12.82/16.23/27.98 ms. The 3792 byte
+synthetic CPU marker measured 0.0457/0.1601/0.2182 ms. All 69 commercial
+browser cases ran without automatic retries. The extra three commercial
+cases and the strict three-case NVR rerun also passed without skips.
+
+## Package and recovery
+
+Runtime candidate bb17f378c6726e15d2190ebe26d06defe5e30296.
+Use git archive of that revision for commercial, local_ai.py,
+web/src/components/ui, web/themes and web/src/assets/fonts. Stage
+the fresh staff and portal dist directories under their original paths.
+Run python commercial/deployment/package.py STAGE OUTPUT.zip. Check
+with python -m zipfile -t, extract to an empty directory and run
+commercial/deployment/rehearse.py by absolute path from the extraction
+root with only that root on PYTHONPATH. The unsigned test ZIP had SHA256
+466e8ccf37aa104976606ad6bb1d1209c4a16dd8c4df10baa9d2b513c2b937b6.
+Both origins and assets passed. Backup took 94 ms and restore took
+78 ms for 1036288 bytes. The previous session received 401, the sales
+freeze remained and no session or pending incentive was replayed.
+The disposable archive is not a release artifact. Preserve the source
+revision and rebuild after any dependency change. Review field capacity,
+device manuals, model licenses and operator acceptance separately.

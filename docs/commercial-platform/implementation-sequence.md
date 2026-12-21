@@ -368,5 +368,27 @@ diagnostics remain unchanged. No production or field approval.
 
 ## 08 Platform integration
 
-Parent e78ce5547eb04a1d4e1ac97a3f32931429220e1c. See the [ownership map
-and predeclared budgets](platform-integration.md). Verification in progress.
+Parent e78ce5547eb04a1d4e1ac97a3f32931429220e1c. Local runtime candidate
+bb17f378c6726e15d2190ebe26d06defe5e30296 on codex/platform-integration.
+See the [ownership map, A01 through A10, installation matrix, budgets,
+reproduction commands and recovery evidence](platform-integration.md).
+Optional sensors no longer block startup. Commercial imports are acyclic.
+Full reviews release the register writer and recheck authority and consent
+before release. At 10000 profiles mixed purchase, queue, ranking and
+review p95 were 118.00, 84.70, 203.48 and 336.27 ms respectively.
+
+Linux passed 460 cases, the commercial suite passed 175 and the affected
+economic subset passed 38 after adding concurrent withdrawal. Both
+40-question banks, 69 commercial browser cases, three extra staff cases,
+three NVR browser cases and the unsigned restore passed. All six OpenVINO
+CPU windows passed with 3100 finalized frames per camera at recovery,
+zero discrepancies and zero offset. The 20 settings spec diagnostics
+match the parent. Linux project mypy passed with the development stubs.
+The lab project, preview and disposable test assets were retired.
+
+For the phase 09 owner, use the final documentation commit on this branch
+as the parent, with the runtime revision above for package comparison.
+Repeat the catalog and cumulative checks. Generative inference remains
+off pending an authorized offline runtime and weights, capability probes
+and a new resource trial. Physical and field acceptance remain external.
+No production activation, publication or deployment.
