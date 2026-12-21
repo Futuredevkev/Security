@@ -325,6 +325,50 @@ class Sales(SalesFixture):
         self.assertEqual(history[0]["expected"], 64000)
         self.assertEqual(self.manage("reconcile")["mismatches"], 0)
 
+    def test_independent_tender_ledger(self) -> None:
+        """Reconcile split tenders across a closed shift without production math."""
+        sales = [(12001, 4999), (199, 30001), (4500, 1)]
+        refunds = [(1, 0), (0, 10001), (4499, 1)]
+        receipts = []
+        for index, (cash, card) in enumerate(sales):
+            ticket: Row = dict(
+                amount=cash + card,
+                payments={"cash": cash, "card": card},
+                reference=f"Ledger-{index}",
+            )
+            key = str(uuid4())
+            receipt = self.call("purchase", uid=key, **ticket)["id"]
+            self.assertEqual(self.call("purchase", uid=key, **ticket)["id"], receipt)
+            receipts.append(receipt)
+
+        first_close = 50000 + sum(cash for cash, _ in sales)
+        self.assertEqual(self.call("close", declared=first_close)["difference"], 0)
+        self.call("open", opening=10000)
+        for receipt, (cash, card) in zip(receipts, refunds, strict=True):
+            tender = {k: v for k, v in (("cash", cash), ("card", card)) if v}
+            request = self.call(
+                "request",
+                kind="refund",
+                target=receipt,
+                payments=tender,
+                amount=cash + card,
+                reason="Returned after close",
+            )
+            key = str(uuid4())
+            for _ in range(2):
+                self.manage("approve", uid=key, target=request["id"])
+
+        gross = sum(map(sum, sales))
+        returned = sum(map(sum, refunds))
+        report = self.manage("report")
+        self.assertEqual(
+            (report["tickets"], report["gross"], report["refunds"], report["net"]),
+            (3, gross, returned, gross - returned),
+        )
+        second_close = 10000 - sum(cash for cash, _ in refunds)
+        self.assertEqual(self.call("close", declared=second_close)["difference"], 0)
+        self.assertEqual(self.manage("reconcile")["mismatches"], 0)
+
     def test_duplicate_and_recovery(self) -> None:
         """Retry one key concurrently and again after a grant change."""
         key = str(uuid4())
