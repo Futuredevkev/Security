@@ -389,6 +389,28 @@ test("Insights measurements, owner calibration, keyboard and download", async ({
   await expect(
     region.getByRole("cell", { name: "4", exact: true }),
   ).toBeVisible();
+  const viewport = page.viewportSize()!;
+  for (const width of [320, 375, 390, 768, 820, 1024, 1366, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 480 });
+    await expect
+      .poll(
+        () =>
+          region.evaluate((el) => {
+            const cell = el
+              .querySelector("tbody td:last-child")
+              ?.getBoundingClientRect();
+            return (
+              !!cell &&
+              cell.right <= innerWidth &&
+              cell.left >= 0 &&
+              document.documentElement.scrollWidth <= innerWidth
+            );
+          }),
+        { message: "Recorded count reflows at " + width },
+      )
+      .toBe(true);
+  }
+  await page.setViewportSize(viewport);
   await button(page, "Show all hours").click();
   await expect(region.getByRole("columnheader", { name: "23" })).toBeVisible();
   await region.screenshot({ path: info.outputPath("grid.png") });
