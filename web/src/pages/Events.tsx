@@ -30,7 +30,8 @@ import MotionSearchView from "@/views/motion-search/MotionSearchView";
 import { RecordingView } from "@/views/recording/RecordingView";
 import { useFrigateReviews } from "@/api/ws";
 import axios from "axios";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import useReviewStatus from "@/hooks/use-review-status";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import useSWR from "swr";
@@ -522,42 +523,11 @@ export default function Events() {
 
   // review status
 
-  const pendingReviews = useRef(new Set<string>());
+  const submitReview = useReviewStatus();
   const saveReviewStatus = useCallback(
     async (items: ReviewSegment[], reviewed: boolean) => {
       const ids = new Set(items.map((item) => item.id));
-      if (
-        !ids.size ||
-        items.some((item) => pendingReviews.current.has(item.id))
-      ) {
-        return false;
-      }
-
-      ids.forEach((id) => pendingReviews.current.add(id));
-      let confirmed = false;
-      try {
-        const response = await axios.post<{ success: boolean }>(
-          "reviews/viewed",
-          {
-            ids: [...ids],
-            reviewed,
-          },
-        );
-        confirmed = response.data?.success === true;
-      } catch (error) {
-        if (!axios.isAxiosError(error)) throw error;
-      } finally {
-        ids.forEach((id) => pendingReviews.current.delete(id));
-      }
-
-      if (!confirmed) {
-        toast.error(t("reviewStatusUnconfirmed"), {
-          position: "top-center",
-          id: "review-status",
-        });
-        return false;
-      }
-      toast.dismiss("review-status");
+      if (!(await submitReview([...ids], reviewed))) return false;
       await updateSegments(
         (data) =>
           data?.map((item) =>
@@ -567,7 +537,7 @@ export default function Events() {
       );
       return true;
     },
-    [t, updateSegments],
+    [submitReview, updateSegments],
   );
 
   const markItemsAsReviewed = useCallback(

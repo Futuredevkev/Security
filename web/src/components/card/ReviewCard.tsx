@@ -4,7 +4,7 @@ import { FrigateConfig } from "@/types/frigateConfig";
 import { REVIEW_PADDING, ReviewSegment } from "@/types/review";
 import { getIconForLabel } from "@/utils/iconUtil";
 import { isDesktop, isIOS, isSafari } from "react-device-detect";
-import useSWR from "swr";
+import useSWR, { mutate } from "swr";
 import TimeAgo from "../dynamic/TimeAgo";
 import { useCallback, useRef, useState } from "react";
 import useImageLoaded from "@/hooks/use-image-loaded";
@@ -30,6 +30,7 @@ import {
 } from "../ui/alert-dialog";
 import { Drawer, DrawerContent } from "../ui/drawer";
 import axios from "axios";
+import useReviewStatus from "@/hooks/use-review-status";
 import { toast } from "sonner";
 import useKeyboardListener from "@/hooks/use-keyboard-listener";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
@@ -68,11 +69,16 @@ export default function ReviewCard({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const bypassDialogRef = useRef(false);
 
+  const submitReview = useReviewStatus();
   const onMarkAsReviewed = useCallback(async () => {
-    await axios.post(`reviews/viewed`, { ids: [event.id] });
-    event.has_been_reviewed = true;
+    if (!(await submitReview([event.id]))) return;
     setOptionsOpen(false);
-  }, [event]);
+    await mutate(
+      (key) =>
+        Array.isArray(key) &&
+        (key[0] === "review" || key[0] === "review/summary"),
+    );
+  }, [event.id, submitReview]);
 
   const onExport = useCallback(async () => {
     const endTime = event.end_time

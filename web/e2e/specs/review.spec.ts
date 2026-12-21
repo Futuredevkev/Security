@@ -374,6 +374,9 @@ test.describe("Review select all @high @mobile", () => {
           if (!response.ok || result.success !== true) {
             throw new Error("Review update was not acknowledged");
           }
+          if (result.confirmed !== !body.ids.includes("missing")) {
+            throw new Error("Confirmation must cover the entire batch");
+          }
           const rows: { id: string; has_been_reviewed: boolean }[] = await (
             await fetch("/api/review")
           ).json();
@@ -494,6 +497,66 @@ test.describe("Review select all @high @mobile", () => {
       { ids: [selectAllReviews[0].id], reviewed: true },
       { ids: [selectAllReviews[1].id], reviewed: true },
     ]);
+  });
+
+  for (const [reason, reply] of [
+    ["partial batch", { success: true, confirmed: false }],
+    ["legacy acknowledgment", { success: true }],
+  ] as const) {
+    test(`a ${reason} keeps the selected alert visible`, async ({
+      frigateApp,
+    }) => {
+      const page = frigateApp.page;
+      await page.route("**/api/reviews/viewed", (route) =>
+        route.fulfill({ json: reply }),
+      );
+      await frigateApp.goto("/review");
+      const review = new ReviewPage(page, !frigateApp.isMobile);
+      const first = review.reviewItems.first().getByRole("button", {
+        name: /Select review item for/i,
+      });
+      await first.press("Space");
+      await page.keyboard.press("r");
+      await expect(
+        page.getByText(/Could not confirm the review status/),
+      ).toBeVisible();
+      await expect(first).toHaveAttribute("aria-pressed", "true");
+      await expect(review.reviewItems).toHaveCount(3);
+    });
+  }
+
+  test("Live keeps an unconfirmed alert until a successful retry", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+    await frigateApp.api.install({ reviews: [selectAllReviews[0]] });
+    await page.route(
+      "**/api/reviews/viewed",
+      (route) => route.fulfill({ json: { success: true, confirmed: false } }),
+      { times: 1 },
+    );
+    await frigateApp.goto("/");
+    const mark = page.getByRole("button", {
+      name: "Mark as Reviewed",
+      exact: true,
+    });
+    const clip = page.locator(
+      'video:has(source[src*="select-all-review-0/preview"])',
+    );
+    await expect(clip).toHaveJSProperty("videoWidth", 320);
+    await expect(clip).toHaveJSProperty("videoHeight", 180);
+    await mark.press("Enter");
+    await expect(
+      page.getByText(/Could not confirm the review status/),
+    ).toBeVisible();
+    await expect(mark).toHaveCount(1);
+    await mark.press("Enter");
+    await expect(mark).toHaveCount(0);
+    await page.reload();
+    await new LivePage(page, !frigateApp.isMobile).expectIdleFrame(
+      "front_door",
+    );
+    await expect(mark).toHaveCount(0);
   });
 
   test("a failed review keeps the selection and retries only that alert", async ({

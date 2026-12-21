@@ -186,9 +186,23 @@ export class ApiMocker {
       }
       return route.fulfill({ json: { ...days, last24Hours } });
     });
-    await this.page.route(/\/api\/review(\?|$)/, (route) =>
-      route.fulfill({ json: reviews }),
-    );
+    await this.page.route(/\/api\/review(\?|$)/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const reviewed = params.get("reviewed");
+      const severity = params.get("severity");
+      const cameras = params.get("cameras");
+      const rows = reviews.filter(
+        (row) =>
+          (!severity || row.severity === severity) &&
+          (!cameras ||
+            cameras === "all" ||
+            cameras.split(",").includes(row.camera)) &&
+          (reviewed === null || row.has_been_reviewed === (reviewed === "1")),
+      );
+      return route.fulfill({
+        json: rows.slice(0, Number(params.get("limit") ?? rows.length)),
+      });
+    });
 
     // Export jobs. The Exports page polls this every 2s while any export
     // is in_progress; without a mock route it falls through to the preview
@@ -417,9 +431,11 @@ export class ApiMocker {
       }
       const submitted = new Set(ids);
       for (const row of reviews) {
-        if (submitted.has(row.id)) row.has_been_reviewed = reviewed;
+        if (submitted.delete(row.id)) row.has_been_reviewed = reviewed;
       }
-      return route.fulfill({ json: { success: true } });
+      return route.fulfill({
+        json: { success: true, confirmed: submitted.size === 0 },
+      });
     });
   }
 }
@@ -432,6 +448,16 @@ export class MediaMocker {
   }
 
   async install() {
+    // Synthetic 320x180 clip with a moving square, eight frames at 4 fps.
+    await this.page.route(
+      /\/api\/review\/[^/]+\/preview\?format=mp4$/,
+      (route) =>
+        route.fulfill({
+          contentType: "video/mp4",
+          path: resolve(MOCK_DATA_DIR, "alert.mp4"),
+        }),
+    );
+
     // CameraImage uses WebP even when JPEG snapshots are available.
     await this.page.route("**/api/*/latest.webp**", (route) =>
       route.fulfill({ contentType: "image/webp", body: CAMERA_WEBP }),

@@ -6,7 +6,7 @@ import { FrigateConfig } from "@/types/frigateConfig";
 import { REVIEW_PADDING, ReviewSegment } from "@/types/review";
 import { useNavigate } from "react-router-dom";
 import { RecordingStartingPoint } from "@/types/record";
-import axios from "axios";
+import useReviewStatus from "@/hooks/use-review-status";
 import { isCurrentHour } from "@/utils/dateUtil";
 import { useCameraPreviews } from "@/hooks/use-camera-previews";
 import { baseUrl } from "@/api/baseUrl";
@@ -105,6 +105,7 @@ export function AnimatedEventCard({
   // interaction
 
   const navigate = useNavigate();
+  const submitReview = useReviewStatus();
   const onOpenReview = useCallback(() => {
     const url =
       selectedGroup && selectedGroup != "default"
@@ -120,8 +121,10 @@ export function AnimatedEventCard({
         } as RecordingStartingPoint,
       },
     });
-    axios.post(`reviews/viewed`, { ids: [event.id] });
-  }, [navigate, selectedGroup, event]);
+    void submitReview([event.id]).then((saved) => {
+      if (saved) updateEvents();
+    });
+  }, [navigate, selectedGroup, event, submitReview, updateEvents]);
 
   // image behavior
 
@@ -172,8 +175,7 @@ export function AnimatedEventCard({
                 size="xs"
                 aria-label={t("markAsReviewed")}
                 onClick={async () => {
-                  await axios.post(`reviews/viewed`, { ids: [event.id] });
-                  updateEvents();
+                  if (await submitReview([event.id])) updateEvents();
                 }}
               >
                 {threatLevel === ThreatLevel.SECURITY_CONCERN ? (
