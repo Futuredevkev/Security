@@ -23,6 +23,7 @@ from markupsafe import escape
 from peewee import SQL, fn, operator
 from pydantic import ValidationError
 
+from frigate.api import SENSORS_INSTALLED
 from frigate.api.auth import (
     allow_any_authenticated,
     allow_public,
@@ -299,7 +300,11 @@ def config(request: Request):
 
     # Keep operator contacts, private endpoints and face allowlists out of the UI.
     config.pop("security_alerts", None)
-    if config_obj.security_alerts.enabled and config_obj.auth.enabled:
+    if (
+        SENSORS_INSTALLED
+        and config_obj.security_alerts.enabled
+        and config_obj.auth.enabled
+    ):
         from frigate.api.sensor_console import visible_sites
 
         if visible_sites(request):

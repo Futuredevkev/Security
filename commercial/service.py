@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 
+from . import Refusal as Refusal
 from .db import Database
 from .insights.access import Access, revise
 from .insights.occupancy import Anchor, reconcile
@@ -24,15 +25,6 @@ from .store import Row, Store
 read_interrupted: ContextVar[Callable[[], bool] | None] = ContextVar(
     "read_interrupted", default=None
 )
-
-
-class Refusal(Exception):
-    """Expected application refusal with a safe machine-readable code."""
-
-    def __init__(self, status: int, code: str):
-        super().__init__(code)
-        self.status = status
-        self.code = code
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,7 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from graphlib import TopologicalSorter
+from importlib.util import resolve_name
 from pathlib import Path
 from typing import Any
 from unittest import TestCase
@@ -36,44 +37,39 @@ class OrderArchitecture(TestCase):
         """Keep the order path independent from media, inference and the NVR."""
         root = Path(__file__).resolve().parents[1]
         graph: dict[str, set[str]] = {}
-        for name in (
-            "staff_chat",
-            "incentives",
-            "incentive_rules",
-            "campaign_rules",
-            "campaigns",
-            "campaign_portal",
-            "loyalty",
-            "orders",
-            "order_rules",
-            "sales_inputs",
-            "sales",
-            "imports",
-            "import_inputs",
-            "service",
-            "store",
-        ):
+        paths = [*root.glob("*.py"), *root.glob("insights/*.py")]
+        for path in paths:
+            if path.name.endswith("benchmark.py"):
+                continue
+            name = ".".join(path.relative_to(root.parent).with_suffix("").parts)
+            package = name.rpartition(".")[0]
             graph[name] = set()
-            for node in ast.walk(
-                ast.parse((root / f"{name}.py").read_text(encoding="utf8"))
-            ):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf8"))):
                 if isinstance(node, ast.ImportFrom):
-                    modules = (
-                        [node.module]
-                        if node.module
-                        else [alias.name for alias in node.names]
-                    )
+                    base = resolve_name("." * node.level + (node.module or ""), package)
+                    modules = [base, *(f"{base}.{alias.name}" for alias in node.names)]
                 elif isinstance(node, ast.Import):
                     modules = [alias.name for alias in node.names]
                 else:
                     continue
                 for module in modules:
-                    parent = module.removeprefix("commercial.").split(".")[0]
                     self.assertNotIn(
-                        parent,
-                        {"frigate", "cv2", "sensors", "tensorflow", "torch", "genai"},
+                        module.split(".")[0],
+                        {
+                            "frigate",
+                            "cv2",
+                            "sensors",
+                            "tensorflow",
+                            "torch",
+                            "genai",
+                            "numpy",
+                            "openvino",
+                        },
+                        name,
                     )
-                    graph[name].add(parent)
+                    if module.startswith("commercial."):
+                        self.assertFalse(module.startswith("commercial.tests"), name)
+                        graph[name].add(module)
         list(TopologicalSorter(graph).static_order())
 
 

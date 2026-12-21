@@ -34,3 +34,24 @@ same combined load. Record errors and contention separately. Preserve the
 existing six recording gates, 1 ms maximum offset and zero discrepancies.
 Use a five-second local opening budget for the compiled register on synthetic
 data. A staging result does not establish real operator capacity.
+
+## Installation and authority checks
+
+|Installation|Boundary and test|
+|---|---|
+|Camera only|A fresh interpreter blocks both optional packages before importing FastAPI. The parent failed importing the console. The candidate omits that router and UI grant and answers absent. Run test_optional_installation offline.|
+|Camera and sensors|test_sensor_console checks site-specific roles, signed intake, simulation and incident recovery. Only the installed console supplies station data.|
+|Commerce only|Run unittest discovery under commercial/tests with commercial/requirements-test.txt. OrderArchitecture traverses runtime imports including Insights and function-local imports. The parent had a service, portal_access, db cycle. Both entry points now share the refusal type from the package root.|
+|Independent assistants|test_security_chat and test_staff_chat use separate identities, stores, tool catalogs and revocation. local_ai is the shared stateless contract. No cross-domain session or data API.|
+|Combined|adaptive_replay runs separate synthetic stores, worker and recorder under fixed quotas. The NVR never opens a commercial database.|
+|Optional AI disabled|test_local_ai, test_local_selector, the register and security reference banks use deterministic results with unbound selectors. OpenVINO object detection in the recorder trial is a separate workload.|
+
+The isolated Docker regression ran 458 tests including classification, media,
+proxy, WebSocket permissions and queues, security, sensor and learning tests.
+The commercial discovery run passed 175 tests before the extra withdrawal
+case. Both reference banks passed all 40 checks each. Security p50/p95/p99
+were 26.23/74.80/132.56 ms and staff 66.73/116.66/172.74 ms. These are
+whole deterministic requests with evidence and refusal assertions. No token
+stream or generative model accuracy is implied. No new runtime dependency,
+schema, topic or permission. Revert the optional import guard only with the
+sensor package installed. The refusal remains importable from service.

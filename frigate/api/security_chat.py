@@ -25,11 +25,14 @@ from joserfc.errors import JoseError
 from peewee import DatabaseError
 from pydantic import BaseModel, ConfigDict, Field
 
-from frigate.api import security_alerts, sensor_console
+from frigate.api import SENSORS_INSTALLED, security_alerts
 from frigate.api.media_auth import check_camera_access
 from frigate.const import RECORD_DIR
 from frigate.models import Event, Recordings
 from local_ai import Domain, Failure, Health, Plan, Planner, Scope
+
+if SENSORS_INSTALLED:
+    from frigate.api import sensor_console
 
 logger = logging.getLogger(__name__)
 Row = dict[str, Any]
@@ -173,7 +176,7 @@ def session_revision(request: Request, review: str = "") -> str:
                 token,
                 session,
                 cameras,
-                sensor_console.visible_sites(request),
+                sensor_console.visible_sites(request) if SENSORS_INSTALLED else [],
                 review,
             ],
             sort_keys=True,
@@ -438,7 +441,7 @@ def _battery(device: Row, timeline: list[Row]) -> Row:
 
 
 def _sensors(request: Request, result: Row, check: Callable[[], None]) -> None:
-    sites = sensor_console.visible_sites(request)
+    sites = sensor_console.visible_sites(request) if SENSORS_INSTALLED else []
     if not sites:
         result["sensorStatus"] = (
             "denied"
@@ -1092,7 +1095,7 @@ def _area_status(
 
     settings = policy()
     rows: dict[tuple[str, str], Row] = {}
-    if not settings or not settings.bindings:
+    if not SENSORS_INSTALLED or not settings or not settings.bindings:
         return rows
     allowed = sensor_console._allowed(request)
     visible = {
@@ -1370,7 +1373,7 @@ async def answer(request: Request, body: Question) -> Row:
                     )
         return dict(
             revision=revision,
-            sensors=bool(sensor_console.visible_sites(request)),
+            sensors=SENSORS_INSTALLED and bool(sensor_console.visible_sites(request)),
             learning=views,
         )
     config = request.app.frigate_config

@@ -5,7 +5,7 @@ import secrets
 import sqlite3
 import time
 
-from .service import Refusal
+from . import Refusal
 from .store import Row
 
 _TTL = {
