@@ -228,3 +228,64 @@ This checks index integrity only. Full content review remains open.
 - Next inspect ../strict3.log, the four focused specs with strict errors,
   and ../commerce-npm.log and ../commerce-lang.log. Review JSMpeg close
   handling and remaining failures. Continue the original full scope.
+
+## Laptop Live requests and commerce, December 21, 2026
+
+- 1d37f7e3a simulates an unavailable JSMpeg socket and removes the old
+  console exemption. ../strict3.log had zero proxy errors but four
+  cancellations (125 passed, 33 skipped). Inspected ../strict3.png.
+  Test patterns appeared on Live and the single-camera view was waiting
+  for video. The mock does not decode a continuous stream. Review showed
+  two remaining alerts despite the config abort. Check the rolling count
+  and settle revalidation before reloading. Require decoded stills before
+  camera interactions. No timeout changes or new error exemptions.
+- ../strict4.log passed 18, skipped nine and failed all three mobile
+  returns. Waiting for network idle still failed one of three in
+  ../strict5.log. Temporary request instrumentation in ../trace.log
+  reproduced three failures. For front_door on returning from Review,
+  the first request used height 360, then 269, then 269 with a new
+  cache key. In one example the three starts were 1797875445795,
+  1797875445801 and 1797875445809 ms. The first two were canceled.
+  The initial sizing change still issued two requests in all three
+  attempts (../strict6.log). No instrumentation remains in source.
+- 4520cf4d5765e554ef4b5093126f401c21b33849 uses the mounted size
+  before the first observer report and reuses a still younger than
+  the existing 200 ms minimum interval when visibility changes. It
+  schedules the next refresh even if the initial image finished while
+  paused. No persistent state. Revert this commit for both changes.
+  There is one initial layout read when the observer has no height.
+  Recheck real load and layout cost. ../strict7.log passed nine
+  with three desktop skips across three repeats. One fresh request
+  for front_door per mobile return, plus a separate 31-second simulated
+  clock check in both profiles. ../strict8.log passed 131 and skipped
+  33 by existing conditions in four minutes. No proxy errors. Command
+  as in section 2, E2E_STRICT_ERRORS=1 and --reporter=list.
+  build3.log passed TypeScript and Vite before the final timer change.
+  vite4.log rebuilt the bundle afterward. Repeat the full build.
+- 8997c746e46f2138eb81185e4464d2a10cb3a465 aligns ID-only writes with
+  ReviewModifyMultipleBody and rejects empty identifiers. Two mixed ID
+  tests passed in ../default.log. Full npm run lint passed (web-lint.log).
+  Both cards send only IDs. Check failure handling and actual write
+  confirmation next. The API still ignores missing IDs.
+- commercial/web locked install added 260 packages. Build, i18n:check
+  and lint passed. Playwright shell 1248 with COMMERCIAL_PYTHON set to
+  the absolute ../py/Scripts/python.exe and --workers 1 --reporter=list
+  passed 69 in 10.7 minutes (commerce-e2e.log). Local overviews cds.png,
+  cts.png and cms.png in the parent show staff access, forms, health,
+  customer details and Insights. Mobile full grid only shows the initial
+  hours at first. Compact alternative shows Monday 14:00 with four
+  entries. Review long identifiers and horizontal scroll discoverability.
+- Docker unavailable. Debian 13 WSL has no system Python. An initial WSL
+  invocation expanded a shell variable early. Verified timestamps and
+  contents of the three new directories /cache, /python and /venv and
+  moved them into /var/tmp/security-quality.hhRMWk8t. Recreated the venv
+  there and verified sys.prefix. Use wsl -d Debian --exec sh -c and an
+  explicit path. ../linux-tools/uv 0.14.0 and Python 3.11.18. No models.
+  With private cache and HOME, Ruff passed check and format on 515
+  Frigate files. WSL source is a git archive of 8997c746e with version.py
+  generated according to Makefile. This is not an image-equivalent run.
+  Check ../linux-review*.log and ../http-deps*.log for import attempts,
+  then run actual tests in isolation. Initial missing requests, py3nvml,
+  version, filelock, regex and sherpa_onnx. PyPI py3nvml differs from
+  the Git dependency. Keep raw trials. Matrix 1042 distinct IDs.
+  All remaining earlier tasks stay open. Lab only. No external actions.
