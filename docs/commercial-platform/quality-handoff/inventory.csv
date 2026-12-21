@@ -1,0 +1,357 @@
+﻿revision,path,sha256,lines,title,review anchors
+aa063a28da370fd4ef6951ed36f22256fec2be2a,.github/ISSUE_TEMPLATE/feature_request.md,cfc0cc98f02c156e0e01563fa9f42608ebe61001e93b7a65cce6cbd3dba638df,27,,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,.github/pull_request_template.md,f52ed6e3c238b26d38d03e13cc9bfa5b158ccca54e0231a72396e1835ae74794,80,## Proposed change,1 29 34
+aa063a28da370fd4ef6951ed36f22256fec2be2a,AGENTS.md,06d23239a8dc5906ee91fa0faf988838c93163448a8179b743818549c45741ae,455,# Agent Instructions for Frigate NVR,64 119 151 187 188 248 257 293 307 333 426
+aa063a28da370fd4ef6951ed36f22256fec2be2a,AI_POLICY.md,93da8e1aabe89f3d5a5eb3988020c7b4f7ddbb0095b0a7eeb721189008ffb7be,126,# Frigate AI Policy,28 56 78 114
+aa063a28da370fd4ef6951ed36f22256fec2be2a,CONTRIBUTING.md,7ad10eb4d974e1d10e65ed0d87ddeadfad10aadc140c3ca76773407a82a3f63c,135,# Contributing to Frigate,69 78
+aa063a28da370fd4ef6951ed36f22256fec2be2a,README.md,d7872d9c4ca070331d0008bbb1111d931e119a00a8ed0992fa4393a5de84135b,83,# Frigate NVR™ - Realtime Object Detection for IP Cameras,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,README_CN.md,1368cafbf12515df2980889b6dbb700ff4057ef34fe9ecc6499e62a6d813b041,90,# Frigate NVR™ - 一个具有实时目标检测的本地 NVR,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,TRADEMARK.md,fa13753af33ea2411d8fd58c7f0dbf34006b3a43eb4488afaf841a5d921a7fa8,58,# Trademark Policy,44
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/README.md,6c479eca491c86c9f42258d28b3a4eeffb6ceb32ed4a0665fe074c6acfc9b5db,10,# Website,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/advanced/analytics.md,1652968adf654cd028390d866678f6b9fb6ee3fafe7e85259e23796a27fe4f1a,41,## Turning it on,25 29
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/advanced/reference.md,b59853e954463fec01605c4e95b695e7d34a52b71a172c33a4e944fd0f65d3cc,1271,### Full configuration reference:,8 20 21 27 30 33 37 44 88 105 122 161 164 168 170 172 174 176 179 185 189 210 288 323 328 347 368 381 387 409 415 458 459 474 475 514 527 554 560 575 576 590 635 645 655 665 673 686 696 718 722 750 752 755 781 785 787 802 804 808 814 816 818 820 822 825 864 867 880 886 889 899 928 929 947 959 961 970 972 974 975 977 979 1013 1014 1022 1028 1030 1032 1062 1081 1084 1127 1130 1145 1147 1166 1168 1241 1250 1252 1257 1259 1265 1267
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/advanced/system.md,a9f883a120d7af4ef4fac5d00e722f8fc688bc65ed3c6f67ee72a1bece11057b,456,### Logging,41 75 132 142 146 252 274 336 340 410 412 425
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/audio_detectors.md,107f61c67eebc400b5b297d0fcc49f88f3995243c3eba61ce9e1d66372682e42,401,## Configuration,46 70 81 219 259 271 284 292 308 331 333 337 339 373
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/authentication.md,6b2b3e5e909bc81ed776d47a3dbd1787148424c62a7faa633110c74b10620ca2,448,# Authentication,96 398
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/autotracking.md,3d198658057cf21dd4f8b9b1f93fac26f4693a71a0a4e98dd1561700e72fa149,283,## Autotracking behavior,17 29 37 39 68 80 121 124 218
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/bird_classification.md,fed79db12697ac57ad3f992ec54ad012b9cf8e0bbc15352f323cd4617c1f0457,55,## Minimum System Requirements,28 54
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/birdseye.md,2a40edd4eb1dfd00fcd843cd4aedea0b05cf97170cb3d3c7e87b0c7ca7408a21,218,# Birdseye,35
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/camera_specific.md,7136dff61c2da56c4cc0d16e61bab9f29240c323da2260676afaba40c638abf9,316,## H.265 Cameras via Safari,175
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/cameras.md,9bfa2029c75baf81f3dc2d6b2bb66b155026db595b2137fcdd7ef8b36e3b3d6f,261,## Adding a camera with the Add Camera Wizard,19 33 49 57 71 161 171
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/config.md,dce179eed03f074dd890e02bd1e68517e0d981912d14b2dfd8d179dcf9723407,378,## Using the Settings UI,23 34 37 39 41 43 53
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/config_overrides.md,d595f6c70df990d34eefa8de30e16474788568cbd544e23b8c3282cce3ddd000,244,## The basics,148 190 192 195 244
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/custom_classification/object_classification.md,d44e7104c3c30464877d81495e2239973538c177eece2802a40965414ce44fc0,195,## Minimum System Requirements,24 59 60
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/custom_classification/state_classification.md,00d7ea31b6a1a38de0197cd775638bcdf43a72ca1afd9f281dc2e1aabf19e6ed,176,## Minimum System Requirements,24 90 110 173
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/face_recognition.md,c034c942714a0625321991f4a9d5be514c8760570ebe8b2f689b5c64eebcae82,363,## Model Requirements,46 50 54 87 89 115 205 349
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/ffmpeg_presets.md,16c4b9a8529d4c8921d894f2b78dc6a8c54c0c57af7427b3d054bc0e4c99c5c6,112,### Hwaccel (Hardware Acceleration) Presets {#hwaccel-presets},74
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/genai/config.md,b44778e8a58c259c2f8e4cccf87676dbf6402d78255ce6330efcc1bd0e32a718,582,## Configuration,23 46 58 66 76 87 104 127 137 188 253 264 295 329 333 413 417 469 473 477 518 520 521
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/genai/objects.md,d9ddfa1faafb13757b27c6822f5e95b840cb79565a64caee945e2e5bbc9439c2,119,## Usage and Best Practices,83
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/genai/review_summaries.md,c860eeec7638359bf1f3d5dbcfbac6e828c5dd664c09df98b8df0ec0cc09fae3,279,## Review Summary Usage and Best Practices,29 236
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/go2rtc.md,7099d7f3571184a62a49994a9e825df2489216c6bc95f0e5be5c9a5ea676c8ee,72,## Adding a go2rtc stream manually,62 70
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/hardware_acceleration_enrichments.md,81dbffb7a6596894c980e271872832b6c13288060d1a187303de9a1acffb053a,34,# Enrichments,12
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/hardware_acceleration_video.md,777888cfe587919b7e92ac4eda1c1541f6c96fbf7a4376dc1911df724d8e90ed,578,# Video Decoding,17 21 149 199 474 478 542 544
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/license_plate_recognition.md,b87b1065efdb0aa8b4e618e0ae3903b9aa32eae368f1878b987621e2ce585099,735,## Model Requirements,44 48 68 104 106 135 137 243 420 494 532 543 563 727
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/live.md,c74ab17a76987d681c75b10601e9c4529087ee4b42c8909e9c0c1d9ca81ebd7f,559,### Live View technologies,15 105 143 147 209 215 264 299 328 412 414
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/masks.md,5b3bc692cce7259330e2ff8df52e437a234819e82e9b4446a2042c86d0261f03,148,## Motion masks,30 33 50 56 125 133 142
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/metrics.md,aacbeb77b79e8ba2b26621fa5f2583ff6ec692ecf39155486bf35cfad69530a3,127,# Metrics,26
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/motion_detection.md,918203cddb72518344217cf835ddf295f71b9bbc3527aee0dc29508c8e4546a6,203,# Tuning Motion Detection,42 156 173 180 195
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/non_root.md,9fd83dc21f0b9c4823ec21f1d4029bc11e5ed6d3fe502e70695a0bd0e60c5345,410,# Running as a non-root user,20 21 43 45 50 126 134 323 332 339 368 396 398
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/notifications.md,b677ca28576efae90a726889f28822b4cf06e6e5af81b7678ceee5154fabe472,195,# Notifications,23 25 26 27 32 89 91 93 109 155 159 161 164 166
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/object_detectors.md,47b283e8b8dda801fe285c5138eb0b8936c836f5c75ce0b38113a02ece6e4b75,992,### Supported hardware,136 138 339 358 360 362 374 380 635 657 674 699 719 721 734 744 875 978 987
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/object_filters.md,63e1f2d9a51bf38153aab37bce676121063a9db822086e84586667130a2d96d7,151,## Object Scores,35 39 147
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/objects.md,e3b29d2fecdeed03ed663704ec3a1029e10899660c3e3f81133cc607e0616c2f,161,## Configuring Tracked Objects,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/profiles.md,1981e2500ed724283e12d864e047c1c17d4757b426c3c07bdf34219abdeab69d,262,## How Profiles Work,23 44 217
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/pwa.md,fde74b550994c3b73c3a94e30e53ab0e2a09ebd20d77685c13470ab5206585ba,28,## Requirements,12 14
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/record.md,f11fdfc15b1ad6ef62f494339b081677aeee3bdaaa28d97426ff3c8cac58d6bf,573,## Common recording configurations,16 371 406 421 422 429 509 531
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/restream.md,0f140d6e42b1de0031029a151eaddca177cdec1d494806a0ad80e551e01297fc,258,## RTSP,12 85 96 123 126 129 132 141 145 155 159 197 228 235 245 247 251
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/review.md,334fa58088669e8d9f3bcce0561cdb9cef7a14f9209433117bb1914d07e563d3,161,"### Review items vs. tracked objects (formerly ""events"")",10 26 30 145
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/semantic_search.md,8e5659d6e310c0d70a92f82c6cc281f15c6a09bab9049bd1cebb1cabd43da5d9,279,## Minimum System Requirements,26 32 152 230
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/snapshots.md,53fa412cc1017349fe278ca3c705ec1f440c9a032dc87ba3db5ec471eb0e8eaf,148,## Enabling Snapshots,83
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/stationary_objects.md,87ee591202d1f73acfcc81d4a78aec90b6e3b7082f523924f32b31130761b813,64,# Stationary Objects,23 60
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/tls.md,3899a6c6275e3ae29bee848bd23b4a9188ef50ab95211230c91d179976d42c2b,78,# TLS,50
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/configuration/zones.md,21a9259d9c784f431985c4f28bf1776bdf1cd3daf7a266c3d09908b31081d674,380,## Enabling/Disabling Zones,53 64 94 95 130 281 285 287 354
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/development/contributing-boards.md,fd88a99b8d6cdb2fe71a9b0369ba82275548a07668adb59f3962c156fba8d1f5,94,## About Community Supported Boards,20 47 68 82
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/development/contributing.md,0e55d8bb9641288a752fb12cb3885d9d6bbf37817979125a34dcfb61292e422a,285,## Getting the source,94 138
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/frigate/camera_setup.md,b993992c4f9c0913280811598a0ed8973719a1034dc910e6e8f8ba631fe938c8,83,### Choosing a detect resolution,16 22 32
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/frigate/glossary.md,b6bf07e388fea9da615ec85e343e211abe4ae523c91eb7905ba695b04920eb02,101,## Alert,49 89
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/frigate/hardware.md,f086f63d23477e0d12aa29343370b04bef8cfca514e5474e47587f33e0a4be3c,389,## Cameras,28 34 143 191 228 281
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/frigate/index.md,4f5e089cdbbd6d98c653ad888b0ea4f2cd582f3120a7265fa811ddfe49de953e,29,## Screenshots,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/frigate/installation.md,3cece6a4cdfc3c5dc3ebb6af2f82d7e3cb2e55e6277e28d9c0923c533a7305d1,1002,## Dependencies,11 21 44 71 77 87 115 119 131 133 231 329 346 406 408 416 666 668 787 840 966 976 999
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/frigate/network_requirements.md,a31b13a79e6d615e6fa21a17a1b477eb6361485d9f9f26a43cf4e35b48119a3f,202,# Network Requirements,20 83 91 122 162 183 202
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/frigate/planning_setup.md,19a5ac37a76a18c51ba60a0bbd5aeca7590af5f231bf7bf5165e617e246ed9df,79,## Key Considerations,6
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/frigate/updating.md,2813d27fe1855f93d443bd3ffc7a2289c06e8fbf738c369e7eabf4ffcd74e111,114,# Updating Frigate,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/frigate/video_pipeline.md,27066945dda1b3ffccd789d63c3369db50732d445c8013db3dd610adb1419e7f,67,## Overview,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/guides/getting_started.md,fa8c065d6cde5d9efa5699a27abbde057e36e904d7909e60b6947477b6381e73,453,# Getting Started,199 356 430
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/guides/ha_network_storage.md,89c27a458cb5456ccfb848deee48a6921f45a7e8e0d3437558bb839b64cf834a,48,## Prerequisites,13 28 41 44
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/guides/ha_notifications.md,b0034780acac4999f7574f4e73cb8bc933a085a298970f17bf113e2b63ef55b2,50,,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/guides/reverse_proxy.md,f6d90b902d4255dfa56381ed848632e82639d391d2c736db3970a212dd4fa582,290,## WebSocket support,18 26 27 36 38 40 177
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/integrations/api.md,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,0,,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/integrations/home-assistant.md,eb150199a11d61973146e85f07ead7b368ee0bff801774ed2c2d8ca1827c2d96,358,## Installation,12 21 125 194 323 347
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/integrations/homekit.md,7a4255f66adeb9c195d528c1294370e613b301d0c07d75105c46bf9f1149a488,102,## Overview,20 21 22 24 43 51 91
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/integrations/mqtt.md,6d9b6de081879824ab8a4d65ab9c42295af7d12ccca86109e21a5f74aef7213f,611,## General Frigate Topics,567 587
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/integrations/plus.md,7747097cc6d8901da5e5642f3ea98636e00c93a69b9052f4b0bea37c1b073464,88,## Setup,32 34 46
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/integrations/third_party_extensions.md,732ad547aa0ed042f25d0d64041a07ba92b5793d65668a1328d0932bb3333326,112,## Cameras and Streaming,9 64 68
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/mdx.md,22846bec2c2c3fb011221082e5b0167ecff5ca72cbb0b65d71ec73dc91580d46,17,,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/plus/annotating.md,514a32e4739262138a173f8591e00c91a97892c7a28f840d89c0b4dee63086d1,68,## AI suggested labels,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/plus/choosing_a_model.md,4d7ed198ccd5f8b120f3753a1508a47f4ed66e86d4b6b0299d05472b09200cbf,121,## Recommendations,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/plus/faq.md,a5c8be80ff7561fb333c6ba12ec740d93fbb5f6d0be94f802c517eba761d5cf1,41,### Are my models trained just on my image uploads? How are they built?,24 30
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/plus/first_model.md,328849214db9fa65ba09d5a38c5799a43fcadfd9dac194e63f9be947a333a4fd,115,## Step 1: Upload and annotate your images,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/plus/index.md,145e98d11f29376bffcc912f2babcc7adfd8949a69c89bcad291033813083e41,132,## Available model types,8 24 74
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/troubleshooting/common_errors.md,dab82db6d310104d7f2652ce4a3ff17b336ce8f3cc0b0087686055aadd77d002,240,## Camera connection and streams,63 87 119 160
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/troubleshooting/cpu.md,cb872dcaa89a3532ec6c9df01a71fbc0fcccbce66ef45b5d6189f342ea7e77b8,131,## Understanding Frigate's Reported CPU Usage,22 26 112
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/troubleshooting/dummy-camera.md,064486307ba89fe64733dc872f6bd06318c59c9a41233bf5ce1dbaf5dd202537,122,## Reviewing Detections in the UI,26
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/troubleshooting/edgetpu.md,d9d7020d48c968bc9d7efa909ab8dfe891755eee4de8360c9cf37442e6dad6b3,94,## USB Coral Not Detected,34 52 79
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/troubleshooting/faqs.md,6c257e962f193041c8cd169061905378d4604a6fbe51e7896dfdc85dea42afbb,197,### Fatal Python error: Bus error,8 34 36 37 195 197
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/troubleshooting/go2rtc.md,9e7d6e62abc1507be6842ce636deb260bb5259b504cc0da76dfd3303afad821a,237,## Start by isolating the problem,79 81 87 96 154 156 158 167 172 178 180 185 193 200 204 207 223
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/troubleshooting/gpu.md,1d59c3b373651700f8646cc67266c2d22833f31564db7cf47c723da2d681f3d9,56,## OpenVINO,19 35
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/troubleshooting/memory.md,5882f33d7d331ebfbead666fda34f1480b05839c2a5a6be7215a9e1717c55f08,134,## Enabling Memory Profiling,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/troubleshooting/recordings.md,fdb2fbee75239707c42f845cc8102787c2594fac3441dbaf981b28296a824c40,482,"## Why are my recordings not working? (empty Recordings, ""No recordings found for this time"")",20 26 57 58 109 119 121 123 136 208 212 222 240 256 258 331 335 337 339 341 421 427 435 444
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/usage/explore.md,0b7241e6cc2d91e80a98ce6c428901bddaeda6ddd15a4aa65dc37fa43a3142a0,101,## Browsing tracked objects,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/usage/exports.md,3e5be71c35ad76ef55a80ab74504513d65a76d5d725eb4a4ef5d16bd67d8217c,43,## Creating an export,8
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/usage/history.md,75da7477a1b24ea63341eb972cac843ff6b031d4171fd836dadaf75050a86ed0,75,## Opening History,60
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/usage/live.md,240f26828c2500edae90415ec8d10bd0eff0d350fea8b93bbcbf24e3dcbba9f6,118,## The dashboard at a glance,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/docs/usage/review.md,254142394457fc488fe23fec5393eb8a306c5bf1dde138f78be7471dfd9ebf9f,140,"## Alerts, Detections, and Motion",10 30 97 113
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/scripts/README.md,9b708574e231b367d9363b19f7331507f6ba65a23cccd144606a81a9f072787c,184,# Documentation Scripts,15 38
+aa063a28da370fd4ef6951ed36f22256fec2be2a,docs/static/img/branding/LICENSE.md,bf66d06ae5da205ff819945ce75d81283249cbe825e3811a3760fcd928fa47fd,30,# COPYRIGHT AND TRADEMARK NOTICE,26
+aa063a28da370fd4ef6951ed36f22256fec2be2a,notebooks/README.md,b7911cafc756c72973e0879f9f7b2e951506af7bd8393e2c4d04d76e3e594ae1,10,# Notebooks,7
+aa063a28da370fd4ef6951ed36f22256fec2be2a,testing-scripts/genai-review-examples/README.md,3dfe4582c89b2cb9cd10ff3a8402be34de3231c4bedff0eff05e7eba8af24de1,23,# GenAI Review Examples,
+aa063a28da370fd4ef6951ed36f22256fec2be2a,web/README.md,5a44ab1667455cf9dff125605fa945027a36f45241299175e3c2b9c14a9ca488,25,# Web Development,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,.github/ISSUE_TEMPLATE/feature_request.md,cfc0cc98f02c156e0e01563fa9f42608ebe61001e93b7a65cce6cbd3dba638df,27,,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,.github/pull_request_template.md,f52ed6e3c238b26d38d03e13cc9bfa5b158ccca54e0231a72396e1835ae74794,80,## Proposed change,1 29 34
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,AGENTS.md,06d23239a8dc5906ee91fa0faf988838c93163448a8179b743818549c45741ae,455,# Agent Instructions for Frigate NVR,64 119 151 187 188 248 257 293 307 333 426
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,AI_POLICY.md,93da8e1aabe89f3d5a5eb3988020c7b4f7ddbb0095b0a7eeb721189008ffb7be,126,# Frigate AI Policy,28 56 78 114
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,CONTRIBUTING.md,7ad10eb4d974e1d10e65ed0d87ddeadfad10aadc140c3ca76773407a82a3f63c,135,# Contributing to Frigate,69 78
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,README.md,d7872d9c4ca070331d0008bbb1111d931e119a00a8ed0992fa4393a5de84135b,83,# Frigate NVR™ - Realtime Object Detection for IP Cameras,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,README_CN.md,1368cafbf12515df2980889b6dbb700ff4057ef34fe9ecc6499e62a6d813b041,90,# Frigate NVR™ - 一个具有实时目标检测的本地 NVR,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,TRADEMARK.md,fa13753af33ea2411d8fd58c7f0dbf34006b3a43eb4488afaf841a5d921a7fa8,58,# Trademark Policy,44
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/README.md,6c479eca491c86c9f42258d28b3a4eeffb6ceb32ed4a0665fe074c6acfc9b5db,10,# Website,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/advanced/analytics.md,1652968adf654cd028390d866678f6b9fb6ee3fafe7e85259e23796a27fe4f1a,41,## Turning it on,25 29
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/advanced/reference.md,b59853e954463fec01605c4e95b695e7d34a52b71a172c33a4e944fd0f65d3cc,1271,### Full configuration reference:,8 20 21 27 30 33 37 44 88 105 122 161 164 168 170 172 174 176 179 185 189 210 288 323 328 347 368 381 387 409 415 458 459 474 475 514 527 554 560 575 576 590 635 645 655 665 673 686 696 718 722 750 752 755 781 785 787 802 804 808 814 816 818 820 822 825 864 867 880 886 889 899 928 929 947 959 961 970 972 974 975 977 979 1013 1014 1022 1028 1030 1032 1062 1081 1084 1127 1130 1145 1147 1166 1168 1241 1250 1252 1257 1259 1265 1267
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/advanced/system.md,a9f883a120d7af4ef4fac5d00e722f8fc688bc65ed3c6f67ee72a1bece11057b,456,### Logging,41 75 132 142 146 252 274 336 340 410 412 425
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/audio_detectors.md,107f61c67eebc400b5b297d0fcc49f88f3995243c3eba61ce9e1d66372682e42,401,## Configuration,46 70 81 219 259 271 284 292 308 331 333 337 339 373
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/authentication.md,6b2b3e5e909bc81ed776d47a3dbd1787148424c62a7faa633110c74b10620ca2,448,# Authentication,96 398
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/autotracking.md,3d198658057cf21dd4f8b9b1f93fac26f4693a71a0a4e98dd1561700e72fa149,283,## Autotracking behavior,17 29 37 39 68 80 121 124 218
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/bird_classification.md,fed79db12697ac57ad3f992ec54ad012b9cf8e0bbc15352f323cd4617c1f0457,55,## Minimum System Requirements,28 54
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/birdseye.md,2a40edd4eb1dfd00fcd843cd4aedea0b05cf97170cb3d3c7e87b0c7ca7408a21,218,# Birdseye,35
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/camera_specific.md,7136dff61c2da56c4cc0d16e61bab9f29240c323da2260676afaba40c638abf9,316,## H.265 Cameras via Safari,175
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/cameras.md,9bfa2029c75baf81f3dc2d6b2bb66b155026db595b2137fcdd7ef8b36e3b3d6f,261,## Adding a camera with the Add Camera Wizard,19 33 49 57 71 161 171
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/config.md,dce179eed03f074dd890e02bd1e68517e0d981912d14b2dfd8d179dcf9723407,378,## Using the Settings UI,23 34 37 39 41 43 53
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/config_overrides.md,d595f6c70df990d34eefa8de30e16474788568cbd544e23b8c3282cce3ddd000,244,## The basics,148 190 192 195 244
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/custom_classification/object_classification.md,d44e7104c3c30464877d81495e2239973538c177eece2802a40965414ce44fc0,195,## Minimum System Requirements,24 59 60
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/custom_classification/state_classification.md,00d7ea31b6a1a38de0197cd775638bcdf43a72ca1afd9f281dc2e1aabf19e6ed,176,## Minimum System Requirements,24 90 110 173
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/face_recognition.md,c034c942714a0625321991f4a9d5be514c8760570ebe8b2f689b5c64eebcae82,363,## Model Requirements,46 50 54 87 89 115 205 349
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/ffmpeg_presets.md,16c4b9a8529d4c8921d894f2b78dc6a8c54c0c57af7427b3d054bc0e4c99c5c6,112,### Hwaccel (Hardware Acceleration) Presets {#hwaccel-presets},74
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/genai/config.md,b44778e8a58c259c2f8e4cccf87676dbf6402d78255ce6330efcc1bd0e32a718,582,## Configuration,23 46 58 66 76 87 104 127 137 188 253 264 295 329 333 413 417 469 473 477 518 520 521
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/genai/objects.md,d9ddfa1faafb13757b27c6822f5e95b840cb79565a64caee945e2e5bbc9439c2,119,## Usage and Best Practices,83
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/genai/review_summaries.md,c860eeec7638359bf1f3d5dbcfbac6e828c5dd664c09df98b8df0ec0cc09fae3,279,## Review Summary Usage and Best Practices,29 236
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/go2rtc.md,7099d7f3571184a62a49994a9e825df2489216c6bc95f0e5be5c9a5ea676c8ee,72,## Adding a go2rtc stream manually,62 70
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/hardware_acceleration_enrichments.md,81dbffb7a6596894c980e271872832b6c13288060d1a187303de9a1acffb053a,34,# Enrichments,12
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/hardware_acceleration_video.md,777888cfe587919b7e92ac4eda1c1541f6c96fbf7a4376dc1911df724d8e90ed,578,# Video Decoding,17 21 149 199 474 478 542 544
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/license_plate_recognition.md,b87b1065efdb0aa8b4e618e0ae3903b9aa32eae368f1878b987621e2ce585099,735,## Model Requirements,44 48 68 104 106 135 137 243 420 494 532 543 563 727
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/live.md,c74ab17a76987d681c75b10601e9c4529087ee4b42c8909e9c0c1d9ca81ebd7f,559,### Live View technologies,15 105 143 147 209 215 264 299 328 412 414
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/masks.md,5b3bc692cce7259330e2ff8df52e437a234819e82e9b4446a2042c86d0261f03,148,## Motion masks,30 33 50 56 125 133 142
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/metrics.md,aacbeb77b79e8ba2b26621fa5f2583ff6ec692ecf39155486bf35cfad69530a3,127,# Metrics,26
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/motion_detection.md,918203cddb72518344217cf835ddf295f71b9bbc3527aee0dc29508c8e4546a6,203,# Tuning Motion Detection,42 156 173 180 195
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/non_root.md,9fd83dc21f0b9c4823ec21f1d4029bc11e5ed6d3fe502e70695a0bd0e60c5345,410,# Running as a non-root user,20 21 43 45 50 126 134 323 332 339 368 396 398
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/notifications.md,b677ca28576efae90a726889f28822b4cf06e6e5af81b7678ceee5154fabe472,195,# Notifications,23 25 26 27 32 89 91 93 109 155 159 161 164 166
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/object_detectors.md,47b283e8b8dda801fe285c5138eb0b8936c836f5c75ce0b38113a02ece6e4b75,992,### Supported hardware,136 138 339 358 360 362 374 380 635 657 674 699 719 721 734 744 875 978 987
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/object_filters.md,63e1f2d9a51bf38153aab37bce676121063a9db822086e84586667130a2d96d7,151,## Object Scores,35 39 147
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/objects.md,e3b29d2fecdeed03ed663704ec3a1029e10899660c3e3f81133cc607e0616c2f,161,## Configuring Tracked Objects,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/profiles.md,1981e2500ed724283e12d864e047c1c17d4757b426c3c07bdf34219abdeab69d,262,## How Profiles Work,23 44 217
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/pwa.md,fde74b550994c3b73c3a94e30e53ab0e2a09ebd20d77685c13470ab5206585ba,28,## Requirements,12 14
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/record.md,f11fdfc15b1ad6ef62f494339b081677aeee3bdaaa28d97426ff3c8cac58d6bf,573,## Common recording configurations,16 371 406 421 422 429 509 531
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/restream.md,0f140d6e42b1de0031029a151eaddca177cdec1d494806a0ad80e551e01297fc,258,## RTSP,12 85 96 123 126 129 132 141 145 155 159 197 228 235 245 247 251
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/review.md,334fa58088669e8d9f3bcce0561cdb9cef7a14f9209433117bb1914d07e563d3,161,"### Review items vs. tracked objects (formerly ""events"")",10 26 30 145
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/semantic_search.md,8e5659d6e310c0d70a92f82c6cc281f15c6a09bab9049bd1cebb1cabd43da5d9,279,## Minimum System Requirements,26 32 152 230
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/snapshots.md,53fa412cc1017349fe278ca3c705ec1f440c9a032dc87ba3db5ec471eb0e8eaf,148,## Enabling Snapshots,83
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/stationary_objects.md,87ee591202d1f73acfcc81d4a78aec90b6e3b7082f523924f32b31130761b813,64,# Stationary Objects,23 60
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/tls.md,3899a6c6275e3ae29bee848bd23b4a9188ef50ab95211230c91d179976d42c2b,78,# TLS,50
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/configuration/zones.md,21a9259d9c784f431985c4f28bf1776bdf1cd3daf7a266c3d09908b31081d674,380,## Enabling/Disabling Zones,53 64 94 95 130 281 285 287 354
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/development/contributing-boards.md,fd88a99b8d6cdb2fe71a9b0369ba82275548a07668adb59f3962c156fba8d1f5,94,## About Community Supported Boards,20 47 68 82
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/development/contributing.md,0e55d8bb9641288a752fb12cb3885d9d6bbf37817979125a34dcfb61292e422a,285,## Getting the source,94 138
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/frigate/camera_setup.md,b993992c4f9c0913280811598a0ed8973719a1034dc910e6e8f8ba631fe938c8,83,### Choosing a detect resolution,16 22 32
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/frigate/glossary.md,b6bf07e388fea9da615ec85e343e211abe4ae523c91eb7905ba695b04920eb02,101,## Alert,49 89
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/frigate/hardware.md,f086f63d23477e0d12aa29343370b04bef8cfca514e5474e47587f33e0a4be3c,389,## Cameras,28 34 143 191 228 281
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/frigate/index.md,4f5e089cdbbd6d98c653ad888b0ea4f2cd582f3120a7265fa811ddfe49de953e,29,## Screenshots,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/frigate/installation.md,3cece6a4cdfc3c5dc3ebb6af2f82d7e3cb2e55e6277e28d9c0923c533a7305d1,1002,## Dependencies,11 21 44 71 77 87 115 119 131 133 231 329 346 406 408 416 666 668 787 840 966 976 999
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/frigate/network_requirements.md,a31b13a79e6d615e6fa21a17a1b477eb6361485d9f9f26a43cf4e35b48119a3f,202,# Network Requirements,20 83 91 122 162 183 202
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/frigate/planning_setup.md,19a5ac37a76a18c51ba60a0bbd5aeca7590af5f231bf7bf5165e617e246ed9df,79,## Key Considerations,6
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/frigate/updating.md,2813d27fe1855f93d443bd3ffc7a2289c06e8fbf738c369e7eabf4ffcd74e111,114,# Updating Frigate,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/frigate/video_pipeline.md,27066945dda1b3ffccd789d63c3369db50732d445c8013db3dd610adb1419e7f,67,## Overview,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/guides/getting_started.md,fa8c065d6cde5d9efa5699a27abbde057e36e904d7909e60b6947477b6381e73,453,# Getting Started,199 356 430
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/guides/ha_network_storage.md,89c27a458cb5456ccfb848deee48a6921f45a7e8e0d3437558bb839b64cf834a,48,## Prerequisites,13 28 41 44
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/guides/ha_notifications.md,b0034780acac4999f7574f4e73cb8bc933a085a298970f17bf113e2b63ef55b2,50,,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/guides/reverse_proxy.md,f6d90b902d4255dfa56381ed848632e82639d391d2c736db3970a212dd4fa582,290,## WebSocket support,18 26 27 36 38 40 177
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/integrations/api.md,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,0,,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/integrations/home-assistant.md,eb150199a11d61973146e85f07ead7b368ee0bff801774ed2c2d8ca1827c2d96,358,## Installation,12 21 125 194 323 347
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/integrations/homekit.md,7a4255f66adeb9c195d528c1294370e613b301d0c07d75105c46bf9f1149a488,102,## Overview,20 21 22 24 43 51 91
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/integrations/mqtt.md,6d9b6de081879824ab8a4d65ab9c42295af7d12ccca86109e21a5f74aef7213f,611,## General Frigate Topics,567 587
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/integrations/plus.md,7747097cc6d8901da5e5642f3ea98636e00c93a69b9052f4b0bea37c1b073464,88,## Setup,32 34 46
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/integrations/third_party_extensions.md,732ad547aa0ed042f25d0d64041a07ba92b5793d65668a1328d0932bb3333326,112,## Cameras and Streaming,9 64 68
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/mdx.md,22846bec2c2c3fb011221082e5b0167ecff5ca72cbb0b65d71ec73dc91580d46,17,,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/plus/annotating.md,514a32e4739262138a173f8591e00c91a97892c7a28f840d89c0b4dee63086d1,68,## AI suggested labels,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/plus/choosing_a_model.md,4d7ed198ccd5f8b120f3753a1508a47f4ed66e86d4b6b0299d05472b09200cbf,121,## Recommendations,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/plus/faq.md,a5c8be80ff7561fb333c6ba12ec740d93fbb5f6d0be94f802c517eba761d5cf1,41,### Are my models trained just on my image uploads? How are they built?,24 30
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/plus/first_model.md,328849214db9fa65ba09d5a38c5799a43fcadfd9dac194e63f9be947a333a4fd,115,## Step 1: Upload and annotate your images,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/plus/index.md,145e98d11f29376bffcc912f2babcc7adfd8949a69c89bcad291033813083e41,132,## Available model types,8 24 74
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/troubleshooting/common_errors.md,dab82db6d310104d7f2652ce4a3ff17b336ce8f3cc0b0087686055aadd77d002,240,## Camera connection and streams,63 87 119 160
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/troubleshooting/cpu.md,cb872dcaa89a3532ec6c9df01a71fbc0fcccbce66ef45b5d6189f342ea7e77b8,131,## Understanding Frigate's Reported CPU Usage,22 26 112
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/troubleshooting/dummy-camera.md,064486307ba89fe64733dc872f6bd06318c59c9a41233bf5ce1dbaf5dd202537,122,## Reviewing Detections in the UI,26
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/troubleshooting/edgetpu.md,d9d7020d48c968bc9d7efa909ab8dfe891755eee4de8360c9cf37442e6dad6b3,94,## USB Coral Not Detected,34 52 79
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/troubleshooting/faqs.md,6c257e962f193041c8cd169061905378d4604a6fbe51e7896dfdc85dea42afbb,197,### Fatal Python error: Bus error,8 34 36 37 195 197
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/troubleshooting/go2rtc.md,9e7d6e62abc1507be6842ce636deb260bb5259b504cc0da76dfd3303afad821a,237,## Start by isolating the problem,79 81 87 96 154 156 158 167 172 178 180 185 193 200 204 207 223
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/troubleshooting/gpu.md,1d59c3b373651700f8646cc67266c2d22833f31564db7cf47c723da2d681f3d9,56,## OpenVINO,19 35
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/troubleshooting/memory.md,5882f33d7d331ebfbead666fda34f1480b05839c2a5a6be7215a9e1717c55f08,134,## Enabling Memory Profiling,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/troubleshooting/recordings.md,fdb2fbee75239707c42f845cc8102787c2594fac3441dbaf981b28296a824c40,482,"## Why are my recordings not working? (empty Recordings, ""No recordings found for this time"")",20 26 57 58 109 119 121 123 136 208 212 222 240 256 258 331 335 337 339 341 421 427 435 444
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/usage/explore.md,0b7241e6cc2d91e80a98ce6c428901bddaeda6ddd15a4aa65dc37fa43a3142a0,101,## Browsing tracked objects,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/usage/exports.md,3e5be71c35ad76ef55a80ab74504513d65a76d5d725eb4a4ef5d16bd67d8217c,43,## Creating an export,8
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/usage/history.md,75da7477a1b24ea63341eb972cac843ff6b031d4171fd836dadaf75050a86ed0,75,## Opening History,60
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/usage/live.md,240f26828c2500edae90415ec8d10bd0eff0d350fea8b93bbcbf24e3dcbba9f6,118,## The dashboard at a glance,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/docs/usage/review.md,254142394457fc488fe23fec5393eb8a306c5bf1dde138f78be7471dfd9ebf9f,140,"## Alerts, Detections, and Motion",10 30 97 113
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/scripts/README.md,9b708574e231b367d9363b19f7331507f6ba65a23cccd144606a81a9f072787c,184,# Documentation Scripts,15 38
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/security-alerts.md,bb9363356a9e3ebd0058d31a6cc8753e039e40e0379327f195fb6fcfa7459d3d,228,# Security alerts decision record,10 54 140 180 203 209 223 225 228
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,docs/static/img/branding/LICENSE.md,bf66d06ae5da205ff819945ce75d81283249cbe825e3811a3760fcd928fa47fd,30,# COPYRIGHT AND TRADEMARK NOTICE,26
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,notebooks/README.md,b7911cafc756c72973e0879f9f7b2e951506af7bd8393e2c4d04d76e3e594ae1,10,# Notebooks,7
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,testing-scripts/genai-review-examples/README.md,3dfe4582c89b2cb9cd10ff3a8402be34de3231c4bedff0eff05e7eba8af24de1,23,# GenAI Review Examples,
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b,web/README.md,5a44ab1667455cf9dff125605fa945027a36f45241299175e3c2b9c14a9ca488,25,# Web Development,
+afcf975831b908f751139e9c645688f7bb093195,.github/ISSUE_TEMPLATE/feature_request.md,cfc0cc98f02c156e0e01563fa9f42608ebe61001e93b7a65cce6cbd3dba638df,27,,
+afcf975831b908f751139e9c645688f7bb093195,.github/pull_request_template.md,f52ed6e3c238b26d38d03e13cc9bfa5b158ccca54e0231a72396e1835ae74794,80,## Proposed change,1 29 34
+afcf975831b908f751139e9c645688f7bb093195,AGENTS.md,06d23239a8dc5906ee91fa0faf988838c93163448a8179b743818549c45741ae,455,# Agent Instructions for Frigate NVR,64 119 151 187 188 248 257 293 307 333 426
+afcf975831b908f751139e9c645688f7bb093195,AI_POLICY.md,93da8e1aabe89f3d5a5eb3988020c7b4f7ddbb0095b0a7eeb721189008ffb7be,126,# Frigate AI Policy,28 56 78 114
+afcf975831b908f751139e9c645688f7bb093195,CONTRIBUTING.md,7ad10eb4d974e1d10e65ed0d87ddeadfad10aadc140c3ca76773407a82a3f63c,135,# Contributing to Frigate,69 78
+afcf975831b908f751139e9c645688f7bb093195,README.md,d7872d9c4ca070331d0008bbb1111d931e119a00a8ed0992fa4393a5de84135b,83,# Frigate NVR™ - Realtime Object Detection for IP Cameras,
+afcf975831b908f751139e9c645688f7bb093195,README_CN.md,1368cafbf12515df2980889b6dbb700ff4057ef34fe9ecc6499e62a6d813b041,90,# Frigate NVR™ - 一个具有实时目标检测的本地 NVR,
+afcf975831b908f751139e9c645688f7bb093195,TRADEMARK.md,fa13753af33ea2411d8fd58c7f0dbf34006b3a43eb4488afaf841a5d921a7fa8,58,# Trademark Policy,44
+afcf975831b908f751139e9c645688f7bb093195,docs/README.md,6c479eca491c86c9f42258d28b3a4eeffb6ceb32ed4a0665fe074c6acfc9b5db,10,# Website,
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/README.md,257f286f9cde43b33f98dd8c304423a05e07446218fdd2c88e5c54558903e58e,40,# Commercial platform,29 33
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/adaptive.md,1f921065309c9b7146c9ea135b299ab08df00f950494ed4961a4eea47d2f9e3d,1355,# Adaptive analysis work log,45 65 121 147 150 199 200 257 269 291 301 312 323 329 338 358 388 420 422 456 598 604 625 655 664 708 726 752 837 843 861 862 867 921 939 944 1096 1121 1240
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/architecture.md,fc66010ff2038d2ec128627057cadb078ac5b450dc37990591be3fe6c3abe926,57,# Architecture and decision records,32 56
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/campaigns.md,15bf419675365e2bad73e97033ec562376fae5c0d5dbc81e22d8853b62536e18,255,# Customer campaigns,41 51 78 92 95 117 164 215 218 220 245
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/01-commercial-mobile-orders.md,bbe7b1169b1cf1cc09e585a7d2d6d92e4b135497c48d1a2baf3870f8ec9d24df,145,# Frigate 01/09 · Pedidos móviles y atribución de ventas,78 79 121
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/02-commercial-customer-incentives.md,f31e0fdb607ea34c2f79c7fa5a7d425183c952c727b317dc1a341c60a36458a7,136,"# Frigate 02/09 · Campañas, rankings y premios de clientes",112
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/03-commercial-team-incentives.md,d564ed2ca8945342e0104e265cbc7d4ec8508c1d2e6e6d6ebde93568b4f53add,145,"# Frigate 03/09 · Equipo, jornadas, incentivos y comisiones",69 70 80 81 82 121
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/04-local-ai-infrastructure.md,96b0a0d2c026e6fe8449a740e3a1787814a4a014d18182ad84cb606d36d7621f,107,# Frigate 04/09 · Infraestructura de IA local y recursos,83
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/05-security-ai-assistant.md,ba54c2c009813ce802646577184e64a8748830087d16d3146cd90365e9fb6081,112,# Frigate 05/09 · Asistente de seguridad de Frigate,88
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/06-commercial-ai-assistant.md,b50ea1f3f825e06f344d067680ae73e687e416c41bc2fc8521729af1b54f48e3,118,# Frigate 06/09 · Asistente comercial y consultas verificables,94
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/07-adaptive-learning.md,350ebb29faf5967647b7cf4d45f163ed93f2618133862dd3cd2c5c72dcc07afa,163,# Frigate 07/09 · Aprendizaje adaptativo y modelos supervisados,50 139
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/08-platform-integration.md,e93ac3d1829f2e1f58246f8930f59804e313a9dfa783e3cabc593502459177be,134,# Frigate 08/09 · Integración y revisión de arquitectura,29 110
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/09-release-validation.md,248993a2377224cb7a95366a51f2e80f3eb189c7924cda8a643d04f6171fa91c,123,"# Frigate 09/09 · Validación final, instalación y recuperación",26 99
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/README.md,97ad95c5ec9f4fa0cf382c635774e9258550a6b9198cdd2cd5f10ea26810e6b5,55,# Security | Nueve etapas encadenadas,
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/TRANSFERENCIA-COMPLETA.md,6e803612f03be21f51364b4f3de9e92ee4fbadcc72808e7ae45cac335dbd441a,34,# Frigate Security complete continuity package,24
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/alcances.json,6069a6f3329cc8ecb7a61604c433e4c9ec5d9378c99d024c9006538e2a823aa5,130,,103 116 128
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/estado.json,21638f45f9ca4262acdec91a03bbf41243c8da4aa9515a6dcdd49ff8b984dad9,93,,
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/integridad.json,0902488e095f67c28a48e580ebdb8889e46c844d4534aeb15df2485b726e1f0a,15,,
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/mandato-original.txt,151705ade520e684bb4c565809ee50873956d65d9449386025f3d6d9576a5011,211,"# Mandato de implementación | Frigate, dos asistentes e inteligencia local",94 95 113 114 115 192
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/continuation-pack/secuencia.json,8120611d1f067689420d10bb63a94c96a9fd35602fcfc34354349faddc149edb,74,,
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/contracts.md,574eb60bbc33321ae1213bfdce135bb33123c886a495b082e34fedd2997ad6e4,36,# Domain and contract design,14 20 28 30 32 36
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/cpu-tuning.md,41c9272b3080f28c9870fa8424e63040cbaaf31ab996da967f07ebeab994e3a4,95,# CPU tuning on the two-core laptop,57
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/customers.md,44abb4489476056f390a7e349af8168481415557b3dc0c30b48bb45b7a7a6e01,59,# Customers | Staff guide and contract,9 21 25 55 59
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/desktop-rtx4060.md,136a293b464c081cf2cd8441c09319659a9f4dc00e04d11507658a2e39b84985,180,# Desktop lab comparison,90
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/foundation.md,8d85334b54ee2cd75b1f4590535e5353742bd4f598d046921d31e59e34613002,97,# Phase 1 local administration runbook,7 57
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/handoff.md,5994804bb9503a3ad21bbffb60009e288e910f2eb8d2e3f9e3df3fa1396d87a4,398,# Project handoff,7 26 31 81 110 111 114 116 118 135 154 168 175 187 220 231 243 289 366
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/implementation-sequence.md,df7ca7929e579f1a6cfb1a73650d7624c4e9e95666a9f5ecfe8bef4695fb4454,418,# Local implementation sequence,15 21 26 31 38 49 67 79 83 99 122 174 210 251 265 271 284 305 392
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/insights.md,d4102bba79b3d806517713e9dc252263a0fc7190d510d94d78fec51e8daa32cc,55,# Local Business Insights,7 10 19 34 36 38 50 55
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/interface-and-access.md,7767b52507073964ddaa12f5e8038b0315523e83d8a87f70d7d94ed98cf9ab17,56,# Commercial interfaces and access,7 9 44 45 47 49 52
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/local-ai.md,335f7c19fa132aa9b891bacd47538b617a955455a43ce77d0b1e0ab9d7e5c4c0,268,"# Local read planning, stage 04",21 41 44 49 63 69 91 108 247
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/loyalty.md,aff5be32466271c43015f41c1cdf4ca8d1063af7ef940e8c3f18da9f4b4a6fe5,120,# Loyalty policy and accounting,6 16 28 37 40 46 114
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/operations.md,a8f411aea1d6aba2693e165e87427fb32ec75385ff9c56d5389b35324dfff4e6,39,"# Validation, integration, and recovery",5 15 35 39
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-01.md,e8ef2f1f756a3d8a77bbabb874a04c8d342feea12b5dccc03df22372b4bc6429,59,# Phase 1 validation record,37
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-02-approved-design.md,c8ae271d2486321e717f1f30ec372c73d45b6fdc282ead30053b0b11378a7048,115,# Phase 2 Business Insights approved design,20 21 23 26 54 56 91
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-02.md,ef0a3784d673f2e838d845d298f60abccab010fb6adbfb35c0b70241e9d351cd,144,# Phase 2 validation record,87 96 130 138 139
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-03.md,61eaf4ce190f90d05140b4c0e96698ebce408044c6ec9ae48144562b77b623e5,54,# Phase 3 validation record,36 38 42
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-04.md,8ad8fbe6799751dd2d92865ac86809c0ecfa0f74c8cc52e006d80a021561704f,76,# Phase 4 sales and loyalty validation,29 33 74 76
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-05.md,f635a525d710496ed24e02b5beaa8bf278ad915a0ae968298b3c9f6d54ff57a8,96,# Phase 5 local integration evidence,10 27 63 66 69 90 93
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-06.md,97593d55461d7353353273454a2c1a9d273d84fc8db35f3e035ef8e852f1c98b,158,# Phase 6 | Voluntary synthetic assistance,30 57 81 149
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-07.md,458025c70a489daac89ffcd3e35412662163deaa856527cf842e0398c238e333,74,# Phase 7 local commercial intelligence,14 29 74
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-08.md,1f9c2c0b3d0499414e14fe9e85d0d06d54ecd8b25eea73a89de50b6b2d83ad24,86,# Phase 8 | Synthetic Team,10 36 40
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-09.md,946fde26a402f94a5e11894bf87ca931f4a046db16b0127fd53a634514cc66a0,255,# Phase 9 | Local validation,169
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-10.md,9452ea84b6cc0b4c1f1431c809c711ad8c30a2bfffecbabfa8517418158a0b95,172,# Phase 10 | Local camera and usability checks,29 126 164
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-11.md,5cdc682ac4b636fde8f6a19ca2c2b062ac09c92008cf7320245512051f371cdb,75,# Phase 11 | Isolated video and observer rehearsal,9 19
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-12.md,a788c97cbb66063c8ec95e299be94f4d114a7a9134188b984eb59ea42b104c78,91,# Phase 12 | Installation and recovery rehearsal,36
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/phase-13.md,8fd1c1d4d8c18beca04276c23e298341ad7e6381db23c7d9079f0a6b52942161,66,# Phase 13 | Fictional store pilot,8 34 35
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/platform-integration.md,ceebb3fdb27c344b476a39a7fd5d7d8c7c4da0186018a061af4597b9f91b2b8f,383,# Local platform integration,16 46 76 90 95 139 191 380
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/portal.md,f7b367bd273b7b2433bb1a0db2b0e564d420479a4363ea660c9e8f52c32cb9e5,45,# Customer portal,10 13 18 21 23 37
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/privacy.md,00718f3ea9e550c01174b5f28e05f515d5de0b9eb4dc065d2b24b510f3cdbf00,25,# Privacy and commercialization gates,5 10
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/release-validation.md,8959974e2072b3d0571250e825cb491eea11c8bf4718f99ee12261be1bc6c6ca,408,# Independent local release validation,26 37 41 84 98 103 104 122 280 351 368 379 385
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/repository-audit.md,3ad4de20045a0d24e8f3c7bb30bc04aa81008815f38cbebf6bc7deec0741749c,102,# Repository audit,62 81 83 93
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/reuse-matrix.md,eb4eed55284b587449742d8bcfa0b0579fd1ad7db341d6c128daa2eea75c8838,57,# Component reuse matrix,25 26 29 49 51 53 55
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/roadmap.md,f0e41c7bf648edde268897b54ae8578db7d20961f7098fb61b3918f9767ff457,36,# Delivery gates,17 31
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/sales.md,a544deb40bf2a37ceeff1730dab9dfbcfb0e168246e3bcd058d5aed39ef3cab4,34,# Sales and loyalty operations,3 8 9 15 17 26 28 32 34
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/security-chat.md,2c789a770b6bad5c402db8a0ee3096612af14bc17afb831b148c65788b663fa9,232,# Security reads in Chat,51 57 68 77 84 113 129 133 151 182 192
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/staff-chat.md,8b4de1176832b37a6de6efd0806e5c631afed356b16a2780b5dd69086b9fb6f3,268,# Staff questions,33 57 74 80 101 114 117 184
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/storage-selection.md,a672a133c0c4e999622dde6270b279004394f8be896cadd768f9c51554db5045,11,# Phase 1 storage selection,7
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/support.md,f44cc6c687f277688dc3a2cb9c27ee83f77641af3d394bf8ed87d308f5019200,80,"# Commercial installation, training and support",16 38 45 48 60 62 71 77
+afcf975831b908f751139e9c645688f7bb093195,docs/commercial-platform/team-incentives.md,1f6c44b9e58961d2fffa16049c4489a2297c5787df1f4e062f6a08cef5fce2a5,303,# Synthetic staff periods,33 73 80 94 100 101 116 123 127 137 153 161 206 298
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/advanced/analytics.md,1652968adf654cd028390d866678f6b9fb6ee3fafe7e85259e23796a27fe4f1a,41,## Turning it on,25 29
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/advanced/reference.md,b59853e954463fec01605c4e95b695e7d34a52b71a172c33a4e944fd0f65d3cc,1271,### Full configuration reference:,8 20 21 27 30 33 37 44 88 105 122 161 164 168 170 172 174 176 179 185 189 210 288 323 328 347 368 381 387 409 415 458 459 474 475 514 527 554 560 575 576 590 635 645 655 665 673 686 696 718 722 750 752 755 781 785 787 802 804 808 814 816 818 820 822 825 864 867 880 886 889 899 928 929 947 959 961 970 972 974 975 977 979 1013 1014 1022 1028 1030 1032 1062 1081 1084 1127 1130 1145 1147 1166 1168 1241 1250 1252 1257 1259 1265 1267
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/advanced/system.md,a9f883a120d7af4ef4fac5d00e722f8fc688bc65ed3c6f67ee72a1bece11057b,456,### Logging,41 75 132 142 146 252 274 336 340 410 412 425
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/audio_detectors.md,107f61c67eebc400b5b297d0fcc49f88f3995243c3eba61ce9e1d66372682e42,401,## Configuration,46 70 81 219 259 271 284 292 308 331 333 337 339 373
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/authentication.md,6b2b3e5e909bc81ed776d47a3dbd1787148424c62a7faa633110c74b10620ca2,448,# Authentication,96 398
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/autotracking.md,3d198658057cf21dd4f8b9b1f93fac26f4693a71a0a4e98dd1561700e72fa149,283,## Autotracking behavior,17 29 37 39 68 80 121 124 218
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/bird_classification.md,fed79db12697ac57ad3f992ec54ad012b9cf8e0bbc15352f323cd4617c1f0457,55,## Minimum System Requirements,28 54
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/birdseye.md,2a40edd4eb1dfd00fcd843cd4aedea0b05cf97170cb3d3c7e87b0c7ca7408a21,218,# Birdseye,35
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/camera_specific.md,7136dff61c2da56c4cc0d16e61bab9f29240c323da2260676afaba40c638abf9,316,## H.265 Cameras via Safari,175
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/cameras.md,9bfa2029c75baf81f3dc2d6b2bb66b155026db595b2137fcdd7ef8b36e3b3d6f,261,## Adding a camera with the Add Camera Wizard,19 33 49 57 71 161 171
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/config.md,dce179eed03f074dd890e02bd1e68517e0d981912d14b2dfd8d179dcf9723407,378,## Using the Settings UI,23 34 37 39 41 43 53
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/config_overrides.md,d595f6c70df990d34eefa8de30e16474788568cbd544e23b8c3282cce3ddd000,244,## The basics,148 190 192 195 244
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/custom_classification/object_classification.md,d44e7104c3c30464877d81495e2239973538c177eece2802a40965414ce44fc0,195,## Minimum System Requirements,24 59 60
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/custom_classification/state_classification.md,00d7ea31b6a1a38de0197cd775638bcdf43a72ca1afd9f281dc2e1aabf19e6ed,176,## Minimum System Requirements,24 90 110 173
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/face_recognition.md,c034c942714a0625321991f4a9d5be514c8760570ebe8b2f689b5c64eebcae82,363,## Model Requirements,46 50 54 87 89 115 205 349
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/ffmpeg_presets.md,16c4b9a8529d4c8921d894f2b78dc6a8c54c0c57af7427b3d054bc0e4c99c5c6,112,### Hwaccel (Hardware Acceleration) Presets {#hwaccel-presets},74
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/genai/config.md,b44778e8a58c259c2f8e4cccf87676dbf6402d78255ce6330efcc1bd0e32a718,582,## Configuration,23 46 58 66 76 87 104 127 137 188 253 264 295 329 333 413 417 469 473 477 518 520 521
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/genai/objects.md,d9ddfa1faafb13757b27c6822f5e95b840cb79565a64caee945e2e5bbc9439c2,119,## Usage and Best Practices,83
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/genai/review_summaries.md,c860eeec7638359bf1f3d5dbcfbac6e828c5dd664c09df98b8df0ec0cc09fae3,279,## Review Summary Usage and Best Practices,29 236
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/go2rtc.md,7099d7f3571184a62a49994a9e825df2489216c6bc95f0e5be5c9a5ea676c8ee,72,## Adding a go2rtc stream manually,62 70
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/hardware_acceleration_enrichments.md,81dbffb7a6596894c980e271872832b6c13288060d1a187303de9a1acffb053a,34,# Enrichments,12
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/hardware_acceleration_video.md,777888cfe587919b7e92ac4eda1c1541f6c96fbf7a4376dc1911df724d8e90ed,578,# Video Decoding,17 21 149 199 474 478 542 544
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/license_plate_recognition.md,b87b1065efdb0aa8b4e618e0ae3903b9aa32eae368f1878b987621e2ce585099,735,## Model Requirements,44 48 68 104 106 135 137 243 420 494 532 543 563 727
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/live.md,c74ab17a76987d681c75b10601e9c4529087ee4b42c8909e9c0c1d9ca81ebd7f,559,### Live View technologies,15 105 143 147 209 215 264 299 328 412 414
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/masks.md,5b3bc692cce7259330e2ff8df52e437a234819e82e9b4446a2042c86d0261f03,148,## Motion masks,30 33 50 56 125 133 142
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/metrics.md,aacbeb77b79e8ba2b26621fa5f2583ff6ec692ecf39155486bf35cfad69530a3,127,# Metrics,26
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/motion_detection.md,918203cddb72518344217cf835ddf295f71b9bbc3527aee0dc29508c8e4546a6,203,# Tuning Motion Detection,42 156 173 180 195
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/non_root.md,9fd83dc21f0b9c4823ec21f1d4029bc11e5ed6d3fe502e70695a0bd0e60c5345,410,# Running as a non-root user,20 21 43 45 50 126 134 323 332 339 368 396 398
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/notifications.md,b677ca28576efae90a726889f28822b4cf06e6e5af81b7678ceee5154fabe472,195,# Notifications,23 25 26 27 32 89 91 93 109 155 159 161 164 166
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/object_detectors.md,47b283e8b8dda801fe285c5138eb0b8936c836f5c75ce0b38113a02ece6e4b75,992,### Supported hardware,136 138 339 358 360 362 374 380 635 657 674 699 719 721 734 744 875 978 987
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/object_filters.md,63e1f2d9a51bf38153aab37bce676121063a9db822086e84586667130a2d96d7,151,## Object Scores,35 39 147
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/objects.md,e3b29d2fecdeed03ed663704ec3a1029e10899660c3e3f81133cc607e0616c2f,161,## Configuring Tracked Objects,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/profiles.md,1981e2500ed724283e12d864e047c1c17d4757b426c3c07bdf34219abdeab69d,262,## How Profiles Work,23 44 217
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/pwa.md,fde74b550994c3b73c3a94e30e53ab0e2a09ebd20d77685c13470ab5206585ba,28,## Requirements,12 14
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/record.md,f11fdfc15b1ad6ef62f494339b081677aeee3bdaaa28d97426ff3c8cac58d6bf,573,## Common recording configurations,16 371 406 421 422 429 509 531
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/restream.md,0f140d6e42b1de0031029a151eaddca177cdec1d494806a0ad80e551e01297fc,258,## RTSP,12 85 96 123 126 129 132 141 145 155 159 197 228 235 245 247 251
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/review.md,334fa58088669e8d9f3bcce0561cdb9cef7a14f9209433117bb1914d07e563d3,161,"### Review items vs. tracked objects (formerly ""events"")",10 26 30 145
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/semantic_search.md,8e5659d6e310c0d70a92f82c6cc281f15c6a09bab9049bd1cebb1cabd43da5d9,279,## Minimum System Requirements,26 32 152 230
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/snapshots.md,53fa412cc1017349fe278ca3c705ec1f440c9a032dc87ba3db5ec471eb0e8eaf,148,## Enabling Snapshots,83
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/stationary_objects.md,87ee591202d1f73acfcc81d4a78aec90b6e3b7082f523924f32b31130761b813,64,# Stationary Objects,23 60
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/tls.md,3899a6c6275e3ae29bee848bd23b4a9188ef50ab95211230c91d179976d42c2b,78,# TLS,50
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/configuration/zones.md,21a9259d9c784f431985c4f28bf1776bdf1cd3daf7a266c3d09908b31081d674,380,## Enabling/Disabling Zones,53 64 94 95 130 281 285 287 354
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/development/contributing-boards.md,fd88a99b8d6cdb2fe71a9b0369ba82275548a07668adb59f3962c156fba8d1f5,94,## About Community Supported Boards,20 47 68 82
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/development/contributing.md,0e55d8bb9641288a752fb12cb3885d9d6bbf37817979125a34dcfb61292e422a,285,## Getting the source,94 138
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/frigate/camera_setup.md,b993992c4f9c0913280811598a0ed8973719a1034dc910e6e8f8ba631fe938c8,83,### Choosing a detect resolution,16 22 32
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/frigate/glossary.md,b6bf07e388fea9da615ec85e343e211abe4ae523c91eb7905ba695b04920eb02,101,## Alert,49 89
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/frigate/hardware.md,f086f63d23477e0d12aa29343370b04bef8cfca514e5474e47587f33e0a4be3c,389,## Cameras,28 34 143 191 228 281
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/frigate/index.md,4f5e089cdbbd6d98c653ad888b0ea4f2cd582f3120a7265fa811ddfe49de953e,29,## Screenshots,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/frigate/installation.md,3cece6a4cdfc3c5dc3ebb6af2f82d7e3cb2e55e6277e28d9c0923c533a7305d1,1002,## Dependencies,11 21 44 71 77 87 115 119 131 133 231 329 346 406 408 416 666 668 787 840 966 976 999
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/frigate/network_requirements.md,a31b13a79e6d615e6fa21a17a1b477eb6361485d9f9f26a43cf4e35b48119a3f,202,# Network Requirements,20 83 91 122 162 183 202
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/frigate/planning_setup.md,19a5ac37a76a18c51ba60a0bbd5aeca7590af5f231bf7bf5165e617e246ed9df,79,## Key Considerations,6
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/frigate/updating.md,2813d27fe1855f93d443bd3ffc7a2289c06e8fbf738c369e7eabf4ffcd74e111,114,# Updating Frigate,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/frigate/video_pipeline.md,27066945dda1b3ffccd789d63c3369db50732d445c8013db3dd610adb1419e7f,67,## Overview,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/guides/getting_started.md,fa8c065d6cde5d9efa5699a27abbde057e36e904d7909e60b6947477b6381e73,453,# Getting Started,199 356 430
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/guides/ha_network_storage.md,89c27a458cb5456ccfb848deee48a6921f45a7e8e0d3437558bb839b64cf834a,48,## Prerequisites,13 28 41 44
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/guides/ha_notifications.md,b0034780acac4999f7574f4e73cb8bc933a085a298970f17bf113e2b63ef55b2,50,,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/guides/reverse_proxy.md,f6d90b902d4255dfa56381ed848632e82639d391d2c736db3970a212dd4fa582,290,## WebSocket support,18 26 27 36 38 40 177
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/integrations/api.md,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,0,,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/integrations/home-assistant.md,eb150199a11d61973146e85f07ead7b368ee0bff801774ed2c2d8ca1827c2d96,358,## Installation,12 21 125 194 323 347
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/integrations/homekit.md,7a4255f66adeb9c195d528c1294370e613b301d0c07d75105c46bf9f1149a488,102,## Overview,20 21 22 24 43 51 91
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/integrations/mqtt.md,6d9b6de081879824ab8a4d65ab9c42295af7d12ccca86109e21a5f74aef7213f,611,## General Frigate Topics,567 587
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/integrations/plus.md,7747097cc6d8901da5e5642f3ea98636e00c93a69b9052f4b0bea37c1b073464,88,## Setup,32 34 46
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/integrations/third_party_extensions.md,732ad547aa0ed042f25d0d64041a07ba92b5793d65668a1328d0932bb3333326,112,## Cameras and Streaming,9 64 68
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/mdx.md,22846bec2c2c3fb011221082e5b0167ecff5ca72cbb0b65d71ec73dc91580d46,17,,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/plus/annotating.md,514a32e4739262138a173f8591e00c91a97892c7a28f840d89c0b4dee63086d1,68,## AI suggested labels,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/plus/choosing_a_model.md,4d7ed198ccd5f8b120f3753a1508a47f4ed66e86d4b6b0299d05472b09200cbf,121,## Recommendations,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/plus/faq.md,a5c8be80ff7561fb333c6ba12ec740d93fbb5f6d0be94f802c517eba761d5cf1,41,### Are my models trained just on my image uploads? How are they built?,24 30
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/plus/first_model.md,328849214db9fa65ba09d5a38c5799a43fcadfd9dac194e63f9be947a333a4fd,115,## Step 1: Upload and annotate your images,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/plus/index.md,145e98d11f29376bffcc912f2babcc7adfd8949a69c89bcad291033813083e41,132,## Available model types,8 24 74
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/troubleshooting/common_errors.md,dab82db6d310104d7f2652ce4a3ff17b336ce8f3cc0b0087686055aadd77d002,240,## Camera connection and streams,63 87 119 160
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/troubleshooting/cpu.md,cb872dcaa89a3532ec6c9df01a71fbc0fcccbce66ef45b5d6189f342ea7e77b8,131,## Understanding Frigate's Reported CPU Usage,22 26 112
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/troubleshooting/dummy-camera.md,064486307ba89fe64733dc872f6bd06318c59c9a41233bf5ce1dbaf5dd202537,122,## Reviewing Detections in the UI,26
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/troubleshooting/edgetpu.md,d9d7020d48c968bc9d7efa909ab8dfe891755eee4de8360c9cf37442e6dad6b3,94,## USB Coral Not Detected,34 52 79
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/troubleshooting/faqs.md,6c257e962f193041c8cd169061905378d4604a6fbe51e7896dfdc85dea42afbb,197,### Fatal Python error: Bus error,8 34 36 37 195 197
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/troubleshooting/go2rtc.md,9e7d6e62abc1507be6842ce636deb260bb5259b504cc0da76dfd3303afad821a,237,## Start by isolating the problem,79 81 87 96 154 156 158 167 172 178 180 185 193 200 204 207 223
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/troubleshooting/gpu.md,1d59c3b373651700f8646cc67266c2d22833f31564db7cf47c723da2d681f3d9,56,## OpenVINO,19 35
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/troubleshooting/memory.md,5882f33d7d331ebfbead666fda34f1480b05839c2a5a6be7215a9e1717c55f08,134,## Enabling Memory Profiling,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/troubleshooting/recordings.md,fdb2fbee75239707c42f845cc8102787c2594fac3441dbaf981b28296a824c40,482,"## Why are my recordings not working? (empty Recordings, ""No recordings found for this time"")",20 26 57 58 109 119 121 123 136 208 212 222 240 256 258 331 335 337 339 341 421 427 435 444
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/usage/explore.md,0b7241e6cc2d91e80a98ce6c428901bddaeda6ddd15a4aa65dc37fa43a3142a0,101,## Browsing tracked objects,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/usage/exports.md,3e5be71c35ad76ef55a80ab74504513d65a76d5d725eb4a4ef5d16bd67d8217c,43,## Creating an export,8
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/usage/history.md,75da7477a1b24ea63341eb972cac843ff6b031d4171fd836dadaf75050a86ed0,75,## Opening History,60
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/usage/live.md,240f26828c2500edae90415ec8d10bd0eff0d350fea8b93bbcbf24e3dcbba9f6,118,## The dashboard at a glance,
+afcf975831b908f751139e9c645688f7bb093195,docs/docs/usage/review.md,254142394457fc488fe23fec5393eb8a306c5bf1dde138f78be7471dfd9ebf9f,140,"## Alerts, Detections, and Motion",10 30 97 113
+afcf975831b908f751139e9c645688f7bb093195,docs/scripts/README.md,9b708574e231b367d9363b19f7331507f6ba65a23cccd144606a81a9f072787c,184,# Documentation Scripts,15 38
+afcf975831b908f751139e9c645688f7bb093195,docs/security-alerts.md,bb9363356a9e3ebd0058d31a6cc8753e039e40e0379327f195fb6fcfa7459d3d,228,# Security alerts decision record,10 54 140 180 203 209 223 225 228
+afcf975831b908f751139e9c645688f7bb093195,docs/static/img/branding/LICENSE.md,bf66d06ae5da205ff819945ce75d81283249cbe825e3811a3760fcd928fa47fd,30,# COPYRIGHT AND TRADEMARK NOTICE,26
+afcf975831b908f751139e9c645688f7bb093195,notebooks/README.md,b7911cafc756c72973e0879f9f7b2e951506af7bd8393e2c4d04d76e3e594ae1,10,# Notebooks,7
+afcf975831b908f751139e9c645688f7bb093195,sensors/README.md,c9f687352d98115e13436a016e8c04251cb3b010b22e7634df1121b69f3aacbb,217,# Offline security sensor lab,5 16 27 112 124 140 161 173 174 181 191 198 204
+afcf975831b908f751139e9c645688f7bb093195,sensors/console.md,31aa4678e7ee32fff2924a3efab0e058e175f33913292a64851c314d6533f4de,243,# Frigate sensor console,14 56 65 68 71 77 90 118 143 167 172
+afcf975831b908f751139e9c645688f7bb093195,sensors/profiles.md,6928e72c349698472f81a41ace6eda5b16ceaa174ad9bc8f0bc1abb3e6529d1f,73,# Capability catalog and equipment checklist,15 19 22 25 30 31
+afcf975831b908f751139e9c645688f7bb093195,sensors/validation.md,07af982b39ae1c6b4b31cd8e762fdf6821c3f31c4f95d01a905afb861dd96251,142,# Local validation and release gates,70
+afcf975831b908f751139e9c645688f7bb093195,testing-scripts/genai-review-examples/README.md,3dfe4582c89b2cb9cd10ff3a8402be34de3231c4bedff0eff05e7eba8af24de1,23,# GenAI Review Examples,
+afcf975831b908f751139e9c645688f7bb093195,web/README.md,5a44ab1667455cf9dff125605fa945027a36f45241299175e3c2b9c14a9ca488,25,# Web Development,
