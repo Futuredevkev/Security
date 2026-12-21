@@ -426,6 +426,50 @@ test.describe("Review select all @high @mobile", () => {
     await expect(clear).toHaveCount(0);
   });
 
+  test("a delayed review leaves only newly added alerts selected", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+    const requests: unknown[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/reviews/viewed", async (route) => {
+      requests.push(route.request().postDataJSON());
+      await gate;
+      await route.fallback();
+    });
+
+    await frigateApp.goto("/review");
+    const review = new ReviewPage(page, !frigateApp.isMobile);
+    const select = (index: number) =>
+      review.reviewItems.nth(index).getByRole("button", {
+        name: /Select review item for/i,
+      });
+    await expect(review.reviewItems).toHaveCount(3);
+    await select(0).press("Space");
+    try {
+      await page.keyboard.press("r");
+      await expect.poll(() => requests.length).toBe(1);
+      await page.keyboard.press("r");
+      await select(1).press("Space");
+      await expect(select(1)).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByText(/2.*selected/i)).toBeVisible();
+    } finally {
+      release();
+    }
+    await expect(review.reviewItems).toHaveCount(2);
+    await expect(page.getByText(/1.*selected/i)).toBeVisible();
+    await expect(select(0)).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("r");
+    await expect(review.reviewItems).toHaveCount(1);
+    expect(requests).toEqual([
+      { ids: [selectAllReviews[0].id], reviewed: true },
+      { ids: [selectAllReviews[1].id], reviewed: true },
+    ]);
+  });
+
   test("a failed review keeps the selection and retries only that alert", async ({
     frigateApp,
   }) => {

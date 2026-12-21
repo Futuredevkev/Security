@@ -216,9 +216,11 @@ export default function EventView({
   const saveSelection = useCallback(
     async (reviewed: boolean, items = selectedReviews) => {
       if (await markItemsAsReviewed(items, reviewed)) {
-        // A late response must not clear a different selection.
+        // A late response can overlap a newer selection. Remove only the
+        // submitted IDs so hidden cards cannot be included in the next action.
+        const submitted = new Set(items.map((item) => item.id));
         setSelectedReviews((current) =>
-          current === selectedReviews ? [] : current,
+          current.filter((item) => !submitted.has(item.id)),
         );
       }
     },
