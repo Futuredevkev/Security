@@ -9,6 +9,29 @@ from frigate.security_alerts.coverage import ImageCheck, Placement, View, placem
 
 
 class TestCoverage(TestCase):
+    def test_release_view(self) -> None:
+        """Reserve a new texture and compare a vertically split plane by hand."""
+        image = np.random.default_rng(9137).integers(0, 256, (128, 128), dtype=np.uint8)
+        view = View("rear", "right", "dusk", 7)
+        check = ImageCheck(view, image)
+        self.assertEqual(check.inspect(view, image, 1), "stable")
+        cropped = image.copy()
+        cropped[:, 64:] = 0
+        self.assertEqual(check.inspect(view, cropped, 2), "partial")
+        self.assertEqual(check.inspect(view, None, 3), "lost")
+        self.assertTrue(check.frozen)
+
+        def strip(top: int, bottom: int) -> np.ndarray:
+            return np.array([[0, top], [11, top], [11, bottom], [0, bottom]])
+
+        plan = placement(
+            (12, 12), strip(0, 11), [strip(0, 1)], [strip(0, 6)], strip(5, 11)
+        )
+        self.assertEqual(
+            (plan.eligible, plan.before, plan.after, plan.single_loss),
+            (120, 60, 120, 60),
+        )
+
     def test_calibrated_samples(self) -> None:
         """Distinguish timestamps, signal loss and known image perturbations."""
         image = np.random.default_rng(7).integers(0, 256, (128, 128), dtype=np.uint8)

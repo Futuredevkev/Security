@@ -18,6 +18,31 @@ from commercial.tests.test_staff_chat import ask
 
 
 class Weekly(SalesFixture):
+    def test_release_holdout(self) -> None:
+        """Reserve the last week and compare queue output with a manual balance."""
+        data = [120, 120, 120, 120, 480, 120, 120]
+        forecast = evaluate(data[:-1], 4)
+        self.assertEqual(forecast["recommended"], data[-1])
+        self.assertEqual((forecast["mae"], forecast["baselineMae"]), (180, 360))
+        sample = QueueSample(
+            end=int(time.time()),
+            stations=2,
+            waiting=6,
+            arrivals=[13] * 3,
+            served=[10] * 3,
+            abandoned=[1] * 3,
+            capacity=60,
+            complete=True,
+        )
+        config = self.config.model_copy(update={"queues": {self.branch_id: sample}})
+        rows = ask(self.login(settings=config), self.branch_id, "Required stations")[
+            "rows"
+        ]
+        # 36 net arrivals in 15 minutes, 30 or 45 services. Clearing six
+        # additional customers in five minutes takes 3.6 stations in total.
+        self.assertEqual([r["queueEnd"] for r in rows], [12, 0])
+        self.assertEqual([r["maxStations"] for r in rows], [4, 4])
+
     def test_cuts(self) -> None:
         """Do not promote a lagging median on a rising series."""
         rising = evaluate(list(range(8)), 4)

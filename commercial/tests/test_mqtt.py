@@ -163,6 +163,36 @@ class TestProjection(unittest.TestCase):
         self.assertIsNotNone(adapter.status()["last_loss_at"])
         self.assertNotIn("private", repr(adapter._inbox.get_nowait()))
 
+    def test_pending_work_ramp(self) -> None:
+        """Verify bounded pending work, invalidation and fresh admission."""
+        for size in (1, 16, 256, 1024):
+            adapter = Adapter(_settings(queue_size=size))
+            adapter._transition("online")
+            sink = Mock()
+            adapter.sink = sink
+            message = mqtt.MQTTMessage(topic=b"test/events")
+            message.payload = _event()
+            client = Mock()
+            start = time.perf_counter()
+            for _ in range(size + 1):
+                adapter._message(client, None, message)
+            self.assertEqual(adapter.status()["queue_depth"], size)
+            self.assertEqual(adapter.status()["dropped"], 1)
+            adapter._stop.set()
+            adapter._consume()
+            self.assertEqual(adapter.status()["queue_depth"], 0)
+            self.assertEqual(adapter.status()["dropped"], size + 1)
+            self.assertEqual(
+                [call.args for call in sink.call_args_list],
+                [(None, True)] + [(None, False)] * (size - 1),
+            )
+            adapter._stop.clear()
+            adapter._message(client, None, message)
+            adapter._stop.set()
+            adapter._consume()
+            self.assertEqual(sink.call_args.args[0].current_zones, ("outside",))
+            print("Queue ramp ms", size, round((time.perf_counter() - start) * 1000, 2))
+
     def test_old_queue_cannot_rearm_after_loss(self) -> None:
         for reason in ("disconnected", "rejected", "overflow"):
             with self.subTest(reason=reason):

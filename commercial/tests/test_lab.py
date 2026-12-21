@@ -11,6 +11,13 @@ from commercial.deployment.lab.webcam import measure
 
 
 class LabChecks(unittest.TestCase):
+    def test_single_channel_is_explicit(self) -> None:
+        """Keep the two-channel gate strict when only one channel is available."""
+        only = {"a": [5.0, 5.0, 5.0, 0.0, 0.0]}
+        self.assertEqual(check_rates([only], 5, ("a",)), [])
+        with self.assertRaises(KeyError):
+            check_rates([only], 5)
+
     def test_warmup_requires_both_cameras(self) -> None:
         """One active camera cannot satisfy the recording warmup."""
         with TemporaryDirectory() as folder:

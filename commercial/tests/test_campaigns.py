@@ -1,5 +1,6 @@
 """Authenticated customer incentives on disposable commercial stores."""
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Any
@@ -61,6 +62,34 @@ def launch(lab: PortalFixture, **options: Any) -> str:
 
 
 class Campaigns(PortalFixture):
+    def test_scope_ramps(self) -> None:
+        """Scale branches then editions without reusing a foreign scope."""
+        self.prepare()
+        branches = [self.branch_id]
+        editions: set[str] = set()
+        for axis in ("branches", "campaigns"):
+            for count in (1, 4, 16):
+                if axis == "branches":
+                    while len(branches) < count:
+                        branches.append(self.branch(f"Store {len(branches)}"))
+                else:
+                    while len(editions) < count:
+                        editions.add(command(self, "draft", rules=edition())["id"])
+                start = time.perf_counter()
+                for i in range(16):
+                    branch = (
+                        branches[i % count] if axis == "branches" else self.branch_id
+                    )
+                    rows = command(self, "list", branch_id=branch)["items"]
+                    self.assertEqual({row["id"] for row in rows}, editions)
+                print(
+                    "Scope mean ms",
+                    axis,
+                    count,
+                    round((time.perf_counter() - start) * 1000 / 16, 2),
+                )
+        self.assertFalse(command(self, "list", branch_id=branches[-1])["items"])
+
     def test_limits(self) -> None:
         """A tie at third cannot consume one unit or skip to fourth."""
         rules = Rules.model_validate(edition())

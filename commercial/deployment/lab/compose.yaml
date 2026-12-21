@@ -19,7 +19,12 @@ services:
           openvino|economy|control|single) ;;
           *) echo "Unknown lab profile" >&2; exit 1 ;;
         esac
-        cat /lab/config.yml "/lab/profiles/$$LAB_PROFILE.yml" > /config/config.yml
+        case "$$LAB_CAMERAS" in
+          1) sed '/^  b:$$/,$$d' /lab/config.yml > /config/config.yml ;;
+          2) cat /lab/config.yml > /config/config.yml ;;
+          *) exit 1 ;;
+        esac
+        cat "/lab/profiles/$$LAB_PROFILE.yml" >> /config/config.yml
         /usr/lib/ffmpeg/7.0/bin/ffmpeg -loglevel error -f lavfi \
           -i "color=gray:s=640x480:r=10[bg];testsrc2=s=96x144:r=10[obj];[bg][obj]overlay=x=260+220*sin(t):y=160" \
           -t 30 -y -c:v libx264 -threads 2 -preset ultrafast -g 10 -bf 0 /tmp/a.mp4
@@ -27,6 +32,7 @@ services:
         exec /init
     environment:
       LAB_PROFILE: ${LAB_PROFILE:-openvino}
+      LAB_CAMERAS: ${LAB_CAMERAS:-2}
     volumes:
       - ./config.yml:/lab/config.yml:ro
       - ./profiles:/lab/profiles:ro

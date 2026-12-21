@@ -10,7 +10,9 @@ from pathlib import Path
 from urllib.request import urlopen
 
 
-def sample() -> tuple[float, int, dict[str, list[float]]]:
+def sample(
+    expected: tuple[str, ...] = ("a", "b"),
+) -> tuple[float, int, dict[str, list[float]]]:
     """Read elapsed time and cumulative Linux cgroup v2 CPU usage."""
     root = Path("/sys/fs/cgroup")
     memory = int((root / "memory.current").read_text())
@@ -27,8 +29,8 @@ def sample() -> tuple[float, int, dict[str, list[float]]]:
         name: [camera[key] for key in fields]
         for name, camera in stats["cameras"].items()
     }
-    if set(cameras) != {"a", "b"}:
-        raise RuntimeError("Expected both lab cameras")
+    if set(cameras) != set(expected):
+        raise RuntimeError("Unexpected lab camera set")
     print(
         memory,
         cameras,
@@ -39,10 +41,14 @@ def sample() -> tuple[float, int, dict[str, list[float]]]:
     return time.monotonic(), int(usage["usage_usec"]), cameras
 
 
-def check_rates(samples: list[dict[str, list[float]]], target: int) -> list[str]:
+def check_rates(
+    samples: list[dict[str, list[float]]],
+    target: int,
+    expected: tuple[str, ...] = ("a", "b"),
+) -> list[str]:
     """Flag shortfalls in cached samples without treating them as frame totals."""
     failures = []
-    for camera in ("a", "b"):
+    for camera in expected:
         rows = [sample[camera] for sample in samples]
         if any(min(row[:2]) < target * 0.9 for row in rows):
             failures.append(f"{camera} below 90% of target capture or processing rate")
@@ -53,7 +59,11 @@ def check_rates(samples: list[dict[str, list[float]]], target: int) -> list[str]
     return failures
 
 
-def wait_for_recordings(timeout: int, path: Path = Path("/config/frigate.db")) -> None:
+def wait_for_recordings(
+    timeout: int,
+    path: Path = Path("/config/frigate.db"),
+    expected: tuple[str, ...] = ("a", "b"),
+) -> None:
     """Keep cold starts out of the sample window on busy Docker hosts."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -66,10 +76,10 @@ def wait_for_recordings(timeout: int, path: Path = Path("/config/frigate.db")) -
                         "SELECT camera FROM recordings WHERE camera IN ('a','b') "
                         "GROUP BY camera HAVING COUNT(*) >= 6"
                     ).fetchall()
-                    if len(ready) == 2:
+                    if {row[0] for row in ready} == set(expected):
                         return
         time.sleep(5)
-    raise TimeoutError("Both cameras need six finalized segments before sampling")
+    raise TimeoutError("Every requested camera needs six finalized segments")
 
 
 def main() -> None:
@@ -77,19 +87,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seconds", type=int, choices=[30, 60, 120, 300], default=30)
     parser.add_argument("--check-fps", type=int, choices=[2, 5])
+    parser.add_argument("--cameras", type=int, choices=[1, 2], default=2)
     args = parser.parse_args()
-    wait_for_recordings(300)
-    start, cpu, first = sample()
+    expected = ("a", "b")[: args.cameras]
+    wait_for_recordings(300, expected=expected)
+    start, cpu, first = sample(expected)
     samples = [first]
     end, used = start, cpu
     for _ in range(args.seconds // 5):
         time.sleep(5)
-        end, used, cameras = sample()
+        end, used, cameras = sample(expected)
         samples.append(cameras)
     print("CPU cores", (used - cpu) / 1e6 / (end - start))
-    failures = check_rates(samples, args.check_fps) if args.check_fps else []
+    failures = check_rates(samples, args.check_fps, expected) if args.check_fps else []
     with closing(sqlite3.connect("file:/config/frigate.db?mode=ro", uri=True)) as db:
-        for camera in ("a", "b"):
+        for camera in expected:
             rows = db.execute(
                 "SELECT start_time,end_time,path FROM recordings WHERE camera=? ORDER BY start_time",
                 (camera,),

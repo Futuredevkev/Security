@@ -844,6 +844,18 @@ class SecurityChat(unittest.TestCase):
         self.db.execute_sql("INSERT INTO recordings VALUES('front',162,160,'main')")
         self.assertIsNone(security_chat._coverage("front", 100, 200)["missingSeconds"])
 
+    def test_release_recording_cut(self):
+        """Check delayed segments against a separate 90 second timeline."""
+        for start, stop in ((40, 80), (10, 30), (75, 100)):
+            self.db.execute_sql(
+                "INSERT INTO recordings VALUES('front',?,?,'main')", (start, stop)
+            )
+        self.assertEqual(
+            security_chat._coverage("front", 10, 100)["missingSeconds"], 10
+        )
+        self.db.execute_sql("INSERT INTO recordings VALUES('front',30,40,'main')")
+        self.assertEqual(security_chat._coverage("front", 10, 100)["missingSeconds"], 0)
+
     def test_battery_projection(self):
         """Drop stale, late, replaced or mismatched battery readings."""
         device = dict(
@@ -935,6 +947,11 @@ class SecurityChat(unittest.TestCase):
         ]
         self.app.stats_emitter.get_stats_history.return_value = history
         self.assertEqual(self.ask("Storage pressure")["rows"][0]["pressureMinutes"], 10)
+        for item in history:
+            item["service"]["storage"][security_chat.RECORD_DIR]["free"] += 50
+        self.assertEqual(self.ask("Storage pressure")["rows"][0]["pressureMinutes"], 15)
+        for item in history:
+            item["service"]["storage"][security_chat.RECORD_DIR]["free"] -= 50
         for i, item in enumerate(history):
             item["cameras"] = {"front": dict(expected_fps=10, camera_fps=11 - i / 2)}
         trend = self.ask("Was the camera recording?")["coverage"]
@@ -1090,6 +1107,8 @@ class SecurityChat(unittest.TestCase):
         self.assertNotIn("currentOpportunities", row)
         self.assertNotIn("repeatedInHoldout", row)
         self.assertIsNone(row["currentRate"])
+        del self.lab.svc.config.holidays[noon(14).date()]
+        self.assertTrue(self.ask("Recurring incidents")["rows"][0]["repeatedInHoldout"])
 
     def test_signal_order(self):
         """Keep observation order separate from arrival order and reject bad clocks."""

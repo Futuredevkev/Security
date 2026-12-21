@@ -48,3 +48,38 @@ order, posts 100000 minor units, reopens the database and retries the
 same key. Only one receipt exists. Both order state and journal changed.
 The early copy restored separately with an expired order and frozen sales.
 Neither copy is merged or activated. No production migration change.
+
+## Package, scale and recording protocol
+
+The original collector allowed a missing lazy script, orphaned bundles
+and a substituted QR notice. The new checks follow the flat Vite asset
+graph, preserve the root MIT license and compare QR notice bytes to Git.
+The tests first failed on the missing chunk and absent license. All three
+passed after repair. These checks target this Vite layout. Review any new
+asset pattern before changing it. Build from a trusted clean export only.
+
+The original packager requires Git metadata. A temporary shallow local
+copy used the exact parent, with core.autocrlf false to match the source.
+The first attempt without Git metadata failed. The default Windows CRLF
+conversion was then rejected by the input check. After matching the source
+settings, the parent passed its restore rehearsal. Two identical candidate
+archives passed checks and rollback. A prior reader opened a separate
+frozen recovery with both the original and newer synthetic organization.
+A later forecast pause was detected, restored at version one and remained
+paused after an identical retry. No configuration secrets in the ZIP.
+
+Scale trials use test_scope_ramps (16 list reads per point), test_read_pressure,
+test_pending_work_ramp, test_read_limits and order_load. Use the same pinned
+OpenVINO profile with adaptive_replay.py --single and --endurance.
+The optional single-camera case selects only input a. The default still
+requires both sources. Endurance adds a 300-second probe, eight consecutive
+commercial process starts and continuous recorder operation. Each staff
+process gets a fresh synthetic store. Persistence across restarts is tested
+separately in the receipt, sensor, backup and model tests.
+
+The first parent replay failed detection in off, security and both.
+At worst processing reached 3.2 fps and OpenVINO 155.41 ms. Even then
+finalized recordings reached 3200/3300 frames without gaps or discrepancies.
+The isolated repeat passed all six at 3100 frames each. No quota or threshold
+changed. The cause of the transient CPU slowdown is unconfirmed. Never
+treat a successful repeat as proof of continuous field capacity.

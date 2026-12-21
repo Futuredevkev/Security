@@ -397,6 +397,11 @@ class StaffChat(SalesFixture):
         with self.db.transaction(write=True) as db:
             db.execute("UPDATE flow_bucket SET late=1 WHERE ts=1735700400")
         self.assertFalse(read()["rows"])
+        with self.db.transaction(write=True) as db:
+            db.execute("UPDATE flow_bucket SET late=0, entries=8 WHERE ts=1735700400")
+        recovered = read()["rows"]
+        self.assertEqual(sum(r["entries"] for r in recovered), 295)
+        self.assertEqual(sum(r["gross"] for r in recovered), 100)
 
     def test_selector(self) -> None:
         """Malformed and unavailable selectors cannot replace verified rows."""
@@ -754,6 +759,11 @@ class Projections(TestCase):
             (metrics["marginDifference"], metrics["returnPct"]), (15005, 300)
         )
         self.assertNotIn("returnPct", compare(other_cost=0)["rows"][0])
+        # A higher verified comparison total changes the counterfactual only.
+        alternative = compare(control_net=270000)["rows"][0]
+        self.assertEqual(
+            (alternative["net"], alternative["netDifference"]), (300010, 20010)
+        )
         self.assertNotIn("marginDifference", compare(reward_cost=None)["rows"][0])
         for changes in (
             dict(net=300009),
