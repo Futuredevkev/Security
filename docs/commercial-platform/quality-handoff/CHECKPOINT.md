@@ -362,3 +362,44 @@ Keep that source stable through completion. Inspect raw failures,
 including genuine missing fixtures vs expected test.fail self-tests.
 Use a separate copy for targeted fixes. Do not run a competing preview
 on 4173. Preserve the user's full scope and single-writer constraints.
+
+## Recovery editor and strict browser checks
+
+The second offline Linux run in ../linux-full2.log ran 2,761 tests.
+Eleven groups passed. Group 10 and its first repeat in ../group10b.log
+timed out waiting for a spawned worker while Chromium was active.
+The unchanged test passed alone in 17.172 seconds in ../process-alone.log.
+The same 17 modules passed in ../group10c.log with browsers idle
+(230 tests, three skips, 33.137 seconds). Keep original deadlines.
+The 30 integration modules ran 462 tests successfully in ../integration1.log
+before the validation endpoint was added. Run a fresh full suite separately
+from Playwright. Retain resource warnings for follow-up.
+
+After an interruption ../nvr-full.log ends at item 696 of 992 and
+../config-http1.log has no summary. Preserve both attempts. The isolated
+4186 preview under ../browser-fixes used the same distribution with
+separate tests. ../browser1.log had 47 passes, four profile skips and
+four failures. ../browser2.log had 15 passes, one skip and two failures.
+The editor threw an unhandled rejection on a deliberate 400. The other
+failure was the expected null detector exception in a recovery test.
+
+00c528d73 adds admin-only POST /config/validate. Install the API before
+the editor. A legacy API cannot write through this new path. Validation
+checks schema and syntax only. Save still enforces source restrictions.
+../config-http2.log passed 36 tests with a temporary configuration,
+including viewer denial, syntax error privacy, unchanged content and
+no restart. ../spec-new2.log records OpenAPI generation and check.
+4194e645c sanitizes URLs in the collector. Do not share original logs.
+c8189e8bc links three events, models missing endpoints and unavailable
+MSE, and removes global exceptions for HTTP 500 and missing dialog titles.
+50767daa9 scopes the expected status bar exception to its own test.
+
+../editor1.log had 39 passes, 11 profile skips and two failures because
+the editor needed its local toaster. The three deliberate test.fail
+cases per profile are collector self-tests. After restoring the toaster
+and testing late responses, ../editor2.log had 14 passes, eight profile
+skips and two mobile failures. Chromium with the Safari user agent
+activated Monaco's deferred clipboard workaround. Check ../editor3.log.
+The matrix now has 1,046 rows. Full review, outstanding original scope,
+fresh strict web run and Linux reruns remain open. Keep one writer in
+the quality worktree. No push, site access, models or deployment.
