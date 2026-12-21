@@ -105,3 +105,61 @@ Next inspect npm.log, build.log, sensor-deps.log, sensors.log and
 commercial.log. Run the focused command above on an unused preview
 port. Continue full source and matrix review. CSV parsing is not
 individual evaluation. The desktop evidence remains historical.
+
+## Laptop browser fixtures, December 21, 2026
+
+Implementation 63ca3232d54559cd4cd58110b86dacbcf1dd5e5e follows intake
+2936b9872. Revert 63ca3232d alone to remove the two test file changes.
+No product runtime, API, data migration or deployed bundle changed.
+The mock used to acknowledge every POST and serve unrelated June dates.
+A test now owns its review rows. Calendar and rolling counts use those
+rows and the requested time zone. The retry test delegates a successful
+second attempt to that store. Missing IDs are ignored like review.py.
+This does not prove that a real write succeeded. Camera filters apply to
+the summary only. Label, zone, authorization and concurrent DB behavior
+still need dedicated checks. Keep the four new owner.txt rows partial.
+
+- Examined light.png and dark.png. Both pairs show Live spinners and
+  Invalid Time on Review. Explore uses placeholders. Inspect full PNGs
+  and capture all three revisions again.
+- All five CSV files parsed with consistent column counts. inventory
+  has 356 entries and modules 617. Matrix now has 1034 unique IDs
+  including 983 unassessed, 35 partial, 15 complete and 1 external.
+  Historical marks still need review. Read the entire remaining corpus.
+- From the root ../py/Scripts/python -u -m unittest discover -s sensors
+  -t . passed 22 in 22.291 s. Locked commercial requirements plus the
+  pinned sensor packages and types-psutil installed. Commercial discovery
+  with -s commercial/tests is running, check ../commercial.log for final
+  counts and actual errors. Do not count injected storage logs as results.
+- In web, npm.cmd ci --no-fund --no-audit added 592 packages with peer
+  warnings. npm.cmd run e2e:build passed tsc and Vite with the chunk
+  warning above 500 kB. lint-specs passed 50 files and ESLint passed on
+  both changed files. Chromium headless shell 1255 installed in ../browsers
+  relative to repository root. No global Node installation.
+- The first no-preview calendar test config failed due to CommonJS loading.
+  A disposable calendar.config.mts imports the real config with webServer
+  disabled for route-only tests. In web run node node_modules/playwright/cli.js
+  test --config ../../calendar.config.mts --workers 1 --reporter=list
+  e2e/specs/review.spec.ts --grep 'calendar uses|mixed IDs'. Four passed
+  in 22.3 s (../store.log), including UTC vs Montevideo year change,
+  duplicate, absent and mixed IDs and unmarking. No real API involved.
+
+### Resume first
+
+From quality/frigate use PowerShell with profile disabled. Set
+$lab=(Resolve-Path ..).Path and $env:Path="$lab;$env:Path" and
+$env:PLAYWRIGHT_BROWSERS_PATH="$lab/browsers" and
+$env:PROXY_HOST='127.0.0.1:1' to isolate unexpected proxy traffic.
+Check ../focused.log (158 tests started, two workers on free 4173,
+command in section 2 above with --reporter=list instead of HTML).
+The desktop decoded frame test passed at item 39. Never claim a full
+pass from partial output. If interrupted, preserve first log and rerun.
+Do not compete with active test processes or reuse an unrelated server.
+Inspect failed screenshots and logs before retrying. Unexpected Vite
+proxy requests include /api/genai/roles and /api/review/activity/motion.
+For no configured roles and no motion, verify empty object and empty
+array respectively per frigate/genai/manager.py and frigate/api/review.py.
+Add specific fixtures and regression checks after the run. Verify strict
+errors, reload, delayed selection, shortcuts and failures, then complete
+all outstanding tasks above and in ../owner.txt. Do not terminate other
+projects to fix Docker. No scheduled jobs, no publication. Lab only.
