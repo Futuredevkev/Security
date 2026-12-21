@@ -5,7 +5,7 @@
  * Must be installed BEFORE page.goto() to prevent auth redirects.
  */
 
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import type { ReviewSegment } from "../../src/types/review";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -119,6 +119,13 @@ export class ApiMocker {
     const config = configFactory(overrides?.config);
     const profile = overrides?.profile ?? adminProfile();
     const stats = statsFactory(overrides?.stats);
+    const adminOnly = (json: object) => (route: Route) =>
+      profile.role === "admin"
+        ? route.fulfill({ json })
+        : route.fulfill({ status: 403 });
+    const canView = (camera: string) =>
+      profile.allowed_cameras === null ||
+      profile.allowed_cameras.includes(camera);
     const reviews = structuredClone(
       overrides?.reviews ?? recentReviews(),
     ) as ReviewSegment[];
@@ -146,6 +153,46 @@ export class ApiMocker {
       route.fulfill({ json: stats }),
     );
 
+    await this.page.route(/\/api\/stats\/history(\?|$)/, adminOnly([stats]));
+    await this.page.route("**/api/genai/models", adminOnly({}));
+    await this.page.route(
+      "**/api/config/raw_paths",
+      adminOnly({ cameras: {}, go2rtc: { streams: {} } }),
+    );
+    await this.page.route(/\/api\/event_ids\?/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const ids = new Set(params.get("ids")?.split(","));
+      const matches = events.filter((item) => {
+        const event = item as { id: string; camera: string };
+        return ids.has(event.id) && canView(event.camera);
+      });
+      return route.fulfill({ json: matches });
+    });
+    await this.page.route("**/api/review/event/*", (route) => {
+      const id = decodeURIComponent(
+        new URL(route.request().url()).pathname.split("/").pop()!,
+      );
+      const review = reviews.find(
+        (row) => canView(row.camera) && row.data.detections.includes(id),
+      );
+      return review
+        ? route.fulfill({ json: review })
+        : route.fulfill({
+            status: 404,
+            json: { success: false, message: "Review item not found" },
+          });
+    });
+
+    await this.page.route("**/api/audio_labels", adminOnly({ 0: "speech" }));
+    await this.page.route(
+      "**/api/ffmpeg/presets",
+      adminOnly({
+        hwaccel_args: ["preset-vaapi"],
+        input_args: ["preset-rtsp-generic", "preset-rtsp-restream"],
+        output_args: { record: ["preset-record-generic"], detect: [] },
+      }),
+    );
+
     // Calendar and rolling counts must reflect the same writes as the list.
     await this.page.route(/\/api\/review\/summary/, (route) => {
       const params = new URL(route.request().url()).searchParams;
@@ -170,6 +217,7 @@ export class ApiMocker {
           !cameras.split(",").includes(row.camera)
         )
           continue;
+        if (!canView(row.camera)) continue;
         const day = calendar.format(row.start_time * 1000);
         const daily = (days[day] ??= { day, ...counts() });
         const buckets =
@@ -193,6 +241,7 @@ export class ApiMocker {
       const cameras = params.get("cameras");
       const rows = reviews.filter(
         (row) =>
+          canView(row.camera) &&
           (!severity || row.severity === severity) &&
           (!cameras ||
             cameras === "all" ||
@@ -430,6 +479,11 @@ export class ApiMocker {
         return route.fulfill({ status: 422, json: { success: false } });
       }
       const submitted = new Set(ids);
+      if (
+        reviews.some((row) => submitted.has(row.id) && !canView(row.camera))
+      ) {
+        return route.fulfill({ status: 403, json: { success: false } });
+      }
       for (const row of reviews) {
         if (submitted.delete(row.id)) row.has_been_reviewed = reviewed;
       }

@@ -557,19 +557,14 @@ test.describe("Chat — attachment chip @medium", () => {
       .locator('input[placeholder*="event" i], input[aria-label*="attach" i]')
       .first();
     await expect(idInput).toBeVisible({ timeout: 3_000 });
-    await idInput.fill("test-event-1");
+    await idInput.fill("event-person-001");
     await frigateApp.page
       .getByRole("button", { name: /^attach$/i })
       .first()
       .click();
 
-    // The ChatAttachmentChip renders in the composer area. It shows an
-    // activity indicator while loading event data (event_ids API not mocked),
-    // so assert on the chip container being present in the composer.
     await expect(
-      frigateApp.page.locator(
-        "[class*='inline-flex'][class*='rounded-lg'][class*='border']",
-      ),
+      frigateApp.page.getByText(/^person on front[ _]door$/i),
     ).toBeVisible({ timeout: 5_000 });
   });
 });
@@ -658,33 +653,40 @@ test.describe("Security reads @medium @mobile", () => {
   }
 });
 
-test("Security read cancellation preserves a draft @medium @mobile", async ({
-  frigateApp,
-}) => {
-  const { page } = frigateApp;
-  let release!: () => void;
-  const waiting = new Promise<void>((resolve) => {
-    release = resolve;
+test.describe(() => {
+  test.use({
+    expectedErrors: [
+      /^failed: net::ERR_ABORTED http:\/\/localhost:\d+\/api\/chat\/security$/,
+    ],
   });
-  await page.route("**/api/chat/security", async (route) => {
-    if (route.request().postDataJSON().question) {
-      await waiting;
-      await route.abort();
-    } else {
-      await route.fulfill({ json: { revision: "fixture" } });
+  test("Security read cancellation preserves a draft @medium @mobile", async ({
+    frigateApp,
+  }) => {
+    const { page } = frigateApp;
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/chat/security", async (route) => {
+      if (route.request().postDataJSON().question) {
+        await waiting;
+        await route.abort();
+      } else {
+        await route.fulfill({ json: { revision: "fixture" } });
+      }
+    });
+    try {
+      await frigateApp.goto("/chat");
+      await page.getByRole("button", { name: "Local security" }).click();
+      const input = page.getByRole("textbox", { name: "Ask about security" });
+      await input.fill("Events");
+      await input.press("Enter");
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await expect(page.getByText("Canceled. You can retry.")).toBeVisible();
+      await expect(input).toHaveValue("Events");
+      await expect(input).toBeFocused();
+    } finally {
+      release();
     }
   });
-  try {
-    await frigateApp.goto("/chat");
-    await page.getByRole("button", { name: "Local security" }).click();
-    const input = page.getByRole("textbox", { name: "Ask about security" });
-    await input.fill("Events");
-    await input.press("Enter");
-    await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(page.getByText("Canceled. You can retry.")).toBeVisible();
-    await expect(input).toHaveValue("Events");
-    await expect(input).toBeFocused();
-  } finally {
-    release();
-  }
 });

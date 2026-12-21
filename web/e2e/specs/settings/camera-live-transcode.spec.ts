@@ -252,18 +252,25 @@ test.describe("live stream order and transcoded streams @medium @mobile", () => 
     await expect(frigateApp.page.getByText("1200 kbps (set)")).toBeVisible();
   });
 
-  test("an unmeasurable stream sorts last", async ({ frigateApp }) => {
-    await installRoutes(frigateApp.page, {
-      bitrates: { front_door_main: 4000 },
+  test.describe(() => {
+    test.use({
+      expectedErrors: [
+        /^(?:502 Bad Gateway|Failed to load resource: .*status of 502 .*) https?:\/\/localhost:\d+\/api\/go2rtc\/streams\/front_door_sub\/bitrate$/,
+      ],
     });
-    await frigateApp.goto(SETTINGS_URL);
+    test("an unmeasurable stream sorts last", async ({ frigateApp }) => {
+      await installRoutes(frigateApp.page, {
+        bitrates: { front_door_main: 4000 },
+      });
+      await frigateApp.goto(SETTINGS_URL);
 
-    await frigateApp.page.getByRole("button", { name: "Auto order" }).click();
+      await frigateApp.page.getByRole("button", { name: "Auto order" }).click();
 
-    await expect
-      .poll(() => streamNames(frigateApp.page))
-      .toEqual(["Main", "Sub"]);
-    await expect(frigateApp.page.getByText("Couldn't measure")).toBeVisible();
+      await expect
+        .poll(() => streamNames(frigateApp.page))
+        .toEqual(["Main", "Sub"]);
+      await expect(frigateApp.page.getByText("Couldn't measure")).toBeVisible();
+    });
   });
 
   test("transcoding needs a go2rtc stream", async ({ frigateApp }) => {
