@@ -17,7 +17,7 @@ from frigate.config.classification import CustomClassificationConfig
 from frigate.const import CLIPS_DIR, MODEL_CACHE_DIR
 from frigate.log import suppress_stderr_during
 from frigate.util.builtin import EventsPerSecond, load_labels
-from frigate.util.classification import resize_classification_image
+from frigate.util.classification_input import resize_classification_image
 from frigate.util.file import trim_oldest_files
 from frigate.util.image import calculate_region, write_image
 from frigate.util.object import box_overlaps

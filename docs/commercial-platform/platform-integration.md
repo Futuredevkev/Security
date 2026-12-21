@@ -288,3 +288,72 @@ ms and the last result kept the newest 200. The commercial ramp
 returned 0/0/2/6 backpressure responses at 1/2/4/8 concurrent reads.
 The sensor overload fixtures retain incidents at preview saturation.
 These limits are tested rejection behavior, not a capacity promise.
+
+## Static checks and reproduction
+
+Windows Python 3.11.9, SQLite 3.45.1, Ruff 0.17.8, mypy 2.5.0,
+Node 24.24.0, npm 11.6.2. Use the existing commercial test requirements
+and docker/main/requirements-dev.txt for Linux typing. No production
+package added. Ruff check and format --check passed on 21 Python files.
+Full web ESLint passed again after the temporary config was removed.
+The browser fixtures use synthetic inputs. Regenerating
+with python3 generate_api_auth_spec.py in the isolated pinned image
+matched the tracked YAML byte for byte and --check passed (212 paths
+and operations counted by the generator, 11 conservative admin flags).
+The original WebSocket policy is unchanged.
+
+Run python -m mypy --strict --follow-imports=silent commercial and
+python3 -m mypy --config-file frigate/mypy.ini frigate. The pinned
+runtime alone (mypy 2.4.1) reported seven identical errors on both
+revisions before the final fixes. With types-peewee 4.0.8.20260712
+loaded from the test wheel in the disposable container, the parent
+had five, all in coverage and classification. Import the resize helper
+from its defining module. Use single-channel OpenCV color tuples,
+explicit array contrast and uint8 erosion results. The initial tuple
+fix exposed one additional in-place addition type mismatch. After
+narrowing the result, Linux mypy passed on 516 files. An extra
+--config-file= --ignore-missing-imports --follow-imports=skip
+--check-untyped-defs pass retained eight existing app.py diagnostics
+in both revisions (optional parameters, container inference, URL
+imports and key types outside the changed config path). No test,
+permission or static rule was disabled.
+
+Run python -u -m unittest discover -s commercial/tests. Repeat the
+campaign, order and sales modules after changes. For Linux, mount the
+repository read-only, use the pinned recorder image with --network none,
+supply its generated frigate/version.py in a disposable source copy
+and run python3 -m unittest with the following module list from that
+root. Keep commercial/deployment/lab in the copy. An intermediate
+37-case subset omitted that directory and failed two driver checks
+before starting any recorder. Retest with the full fixture tree.
+
+    frigate.test.test_optional_installation
+    frigate.test.test_adaptive_replay
+    frigate.test.test_learning
+    frigate.test.test_adaptive_coverage
+    frigate.test.test_security_alerts
+    frigate.test.test_security_chat
+    frigate.test.test_sensor_console
+    frigate.test.test_classification_input_parity
+    frigate.test.test_classification_examples
+    frigate.test.test_classification_metrics
+    frigate.test.test_classification_enabled
+    frigate.test.test_review_classification_state
+    frigate.test.test_chat_tool_approval
+    frigate.test.test_chat_find_similar_objects
+    frigate.test.test_chat_stop_camera_watch
+    frigate.test.test_local_detector
+    frigate.test.test_local_selector
+    sensors.test_bridge
+    sensors.test_lab
+    sensors.test_quality
+    frigate.test.test_media_auth
+    frigate.test.test_proxy_auth
+    frigate.test.test_recording_coverage
+    frigate.test.test_ws_auth
+    frigate.test.test_ws_origin
+    frigate.test.test_ws_outbound_filter
+    frigate.test.test_ws_send_queue
+    frigate.test.test_output_ws_auth
+    frigate.test.test_stats_emitter_latest
+    frigate.test.test_detector_stats

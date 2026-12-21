@@ -52,7 +52,7 @@ class ImageCheck:
             sample = self._sample(frame)
 
             def contrast(image: np.ndarray) -> np.ndarray:
-                return image.reshape(4, 32, 4, 32).std(axis=(1, 3))
+                return np.asarray(image.reshape(4, 32, 4, 32).std(axis=(1, 3)))
 
             textured = contrast(ref) > 12
             blocked = int(np.count_nonzero((contrast(sample) < 4) & textured))
@@ -129,7 +129,7 @@ def placement(
         points = poly.astype(np.int32)
         if cv2.contourArea(points) <= 0:
             raise ValueError("Degenerate footprint")
-        return cv2.fillPoly(np.zeros(shape, np.uint8), [points], 1)
+        return cv2.fillPoly(np.zeros(shape, np.uint8), [points], (1,))
 
     allowed = mask(zone)
     if allowed_mask is not None:
@@ -154,9 +154,10 @@ def placement(
             before = count(depth)
         source = mask(footprint)
         depth += source
-        inset += cv2.erode(
-            source, kernel, borderType=cv2.BORDER_CONSTANT, borderValue=0
+        eroded = cv2.erode(
+            source, kernel, borderType=cv2.BORDER_CONSTANT, borderValue=(0,)
         )
+        inset += np.asarray(eroded, dtype=np.uint8)
     # Only pixels exactly at the requested depth can lose coverage.
     critical = ((depth == required) & (allowed == 1)).astype(np.uint8)
     loss = max(
