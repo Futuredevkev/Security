@@ -289,3 +289,41 @@ This checks index integrity only. Full content review remains open.
   version, filelock, regex and sherpa_onnx. PyPI py3nvml differs from
   the Git dependency. Keep raw trials. Matrix 1042 distinct IDs.
   All remaining earlier tasks stay open. Lab only. No external actions.
+
+## Laptop SQLite confirmation
+
+- In Debian use wsl -d Debian --exec unshare -mnpf bash ../linux-tools/full.sh
+  followed by the test command. The script creates private mounts, PID and
+  network namespaces, enables loopback only and uses a chroot with a
+  temporary root. The API source in /var/tmp/security-quality.hhRMWk8t/api
+  is a disposable archive of 92b953353 plus the three Python changes at
+  efbd14e71 and its generated spec. Version uses Makefile 0.19.0 with
+  archive hash. Replace this snapshot before testing a newer revision.
+  Do not modify it during a run. No model weights, camera or site data.
+- ../linux-review7.log failed 48 without /labelmap.txt. Mounted the two
+  repository label lists. Attempt 8 failed 48 with no CPU runtime.
+  Installed the pinned tflite-runtime wheel and OpenVINO runtime.
+  Attempt 9 passed 48. 92b953353 adds repeated mixed and duplicate IDs,
+  unmarking, list and summary readback and a second user's view. Attempt
+  10 passed 49. FastAPI uses test auth and real migrated SQLite.
+- ../linux-full1.log at 92b953353 ran 2760 in 340.6 seconds, groups 2,
+  3 and 8 failed. Two embedding deletion failures with sqlite-vec absent,
+  four training parity subtest errors and one CPU detector error without
+  TensorFlow. Installed sqlite-vec 0.1.9 and tensorflow-cpu 2.21.0.
+  Copy vec0.so only into a temporary /usr/local/lib mount inside the lab.
+  Inspect ../linux-full2.log for the new serial run. No field inference.
+- efbd14e71 preserves success for missing IDs and adds confirmed for
+  the entire batch. It checks every distinct camera before a scoped
+  INSERT SELECT with conflict update and checks the requesting user's
+  persisted value. A concurrent change can invalidate the result later.
+  Mixed batches still update existing rows. Retrying is idempotent.
+  ../user-review1.log passed 49 and ../user-review2.log passed 50
+  including a simulated denial of one camera with no writes to either.
+  OpenAPI generated and --check passed twice. Shortened a description
+  and regenerated to remove a trailing space. Ruff passed 515 files.
+  Revert dependent web changes first if rolling back. No migration.
+- Next check ../build5.log, ../card-lint.log and ../cards.log. The web
+  client in progress treats absent confirmation as uncertain on old
+  servers and times out after 15 seconds. Inspect the pending diff.
+  Continue full audit, including all unassessed rows and remaining
+  Linux, visual, resilience and product gates. No production approval.
