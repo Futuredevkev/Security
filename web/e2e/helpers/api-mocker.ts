@@ -119,17 +119,14 @@ export class ApiMocker {
     const config = configFactory(overrides?.config);
     const profile = overrides?.profile ?? adminProfile();
     const stats = statsFactory(overrides?.stats);
-    const reviews = overrides?.reviews ?? recentReviews();
+    const reviews = structuredClone(
+      overrides?.reviews ?? recentReviews(),
+    ) as ReviewSegment[];
     const events =
       overrides?.events ?? (loadMockJson("events.json") as unknown[]);
     const exports =
       overrides?.exports ?? (loadMockJson("exports.json") as unknown[]);
     const cases = overrides?.cases ?? (loadMockJson("cases.json") as unknown[]);
-    const reviewSummary = loadMockJson("review-summary.json") as Record<
-      string,
-      unknown
-    >;
-
     // Config endpoint
     await this.page.route("**/api/config", (route) => {
       if (route.request().method() === "GET") {
@@ -149,31 +146,45 @@ export class ApiMocker {
       route.fulfill({ json: stats }),
     );
 
-    // Reviews. The real backend exposes /review (singular) for the main
-    // list and /review/summary for the summary — the previous plural glob
-    // (**/api/reviews**) never matched either endpoint, so review-dependent
-    // tests silently ran without data. The POST mutations at /reviews/viewed
-    // and /reviews/delete (plural) still fall through to the generic
-    // mutation catch-all further down the file.
+    // Calendar and rolling counts must reflect the same writes as the list.
     await this.page.route(/\/api\/review\/summary/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const calendar = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: params.get("timezone") || "UTC",
+      });
+      const cameras = params.get("cameras");
       const cutoff = Date.now() / 1000 - 24 * 3600;
-      const last24Hours = {
+      const counts = () => ({
         total_alert: 0,
         reviewed_alert: 0,
         total_detection: 0,
         reviewed_detection: 0,
-      };
-      for (const row of reviews as ReviewSegment[]) {
-        if (row.start_time <= cutoff) continue;
-        if (row.severity === "alert") {
-          last24Hours.total_alert++;
-          if (row.has_been_reviewed) last24Hours.reviewed_alert++;
-        } else if (row.severity === "detection") {
-          last24Hours.total_detection++;
-          if (row.has_been_reviewed) last24Hours.reviewed_detection++;
+      });
+      const last24Hours = counts();
+      const days: Record<string, ReturnType<typeof counts> & { day: string }> =
+        {};
+      for (const row of reviews) {
+        if (
+          cameras &&
+          cameras !== "all" &&
+          !cameras.split(",").includes(row.camera)
+        )
+          continue;
+        const day = calendar.format(row.start_time * 1000);
+        const daily = (days[day] ??= { day, ...counts() });
+        const buckets =
+          row.start_time > cutoff ? [daily, last24Hours] : [daily];
+        for (const bucket of buckets) {
+          if (row.severity === "alert") {
+            bucket.total_alert++;
+            if (row.has_been_reviewed) bucket.reviewed_alert++;
+          } else if (row.severity === "detection") {
+            bucket.total_detection++;
+            if (row.has_been_reviewed) bucket.reviewed_detection++;
+          }
         }
       }
-      return route.fulfill({ json: { ...reviewSummary, last24Hours } });
+      return route.fulfill({ json: { ...days, last24Hours } });
     });
     await this.page.route(/\/api\/review(\?|$)/, (route) =>
       route.fulfill({ json: reviews }),
@@ -349,6 +360,20 @@ export class ApiMocker {
       }
       // Fall through to more specific routes for GET requests
       return route.fallback();
+    });
+    // Playwright tries the last registration first. Keep this above the
+    // generic acknowledgement in priority, and preserve per-test overrides.
+    await this.page.route("**/api/reviews/viewed", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const { ids, reviewed } = route.request().postDataJSON();
+      if (!Array.isArray(ids) || typeof reviewed !== "boolean") {
+        return route.fulfill({ status: 422, json: { success: false } });
+      }
+      const submitted = new Set(ids);
+      for (const row of reviews) {
+        if (submitted.has(row.id)) row.has_been_reviewed = reviewed;
+      }
+      return route.fulfill({ json: { success: true } });
     });
   }
 }

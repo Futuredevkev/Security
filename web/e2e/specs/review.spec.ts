@@ -265,21 +265,89 @@ test.describe("Review select all @high @mobile", () => {
   }));
 
   test.beforeEach(async ({ frigateApp }) => {
-    await frigateApp.page.route(/\/api\/review(\?|$)/, (route) =>
-      route.fulfill({ json: selectAllReviews }),
+    await frigateApp.api.install({ reviews: selectAllReviews });
+  });
+
+  test("calendar uses the requested day independently of the rolling window", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+    const start = Date.parse("2025-01-01T01:30:00Z") / 1000;
+    await frigateApp.api.install({
+      reviews: [
+        { ...selectAllReviews[0], start_time: start, end_time: start + 20 },
+      ],
+    });
+    const local = await page.goto(
+      "/api/review/summary?timezone=America%2FMontevideo",
     );
-    await frigateApp.page.route(/\/api\/review\/summary/, (route) =>
-      route.fulfill({
-        json: {
-          last24Hours: {
-            reviewed_alert: 0,
-            reviewed_detection: 0,
-            total_alert: selectAllReviews.length,
-            total_detection: 0,
-          },
+    expect(await local?.json()).toMatchObject({
+      "2024-12-31": { day: "2024-12-31", total_alert: 1 },
+      last24Hours: { total_alert: 0 },
+    });
+    const utc = await page.goto("/api/review/summary?timezone=UTC");
+    expect(await utc?.json()).toMatchObject({
+      "2025-01-01": { day: "2025-01-01", total_alert: 1 },
+    });
+  });
+
+  test("mixed IDs update only existing alerts and can be unmarked", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+    await page.goto("/api/review");
+    const write = (ids: string[], reviewed: boolean) =>
+      page.evaluate(
+        async (body) => {
+          await fetch("/api/reviews/viewed", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const rows: { id: string; has_been_reviewed: boolean }[] = await (
+            await fetch("/api/review")
+          ).json();
+          return rows
+            .filter((row) => row.has_been_reviewed)
+            .map((row) => row.id);
         },
-      }),
-    );
+        { ids, reviewed },
+      );
+    const first = selectAllReviews[0].id;
+    const last = selectAllReviews[2].id;
+    expect(await write(["missing"], true)).toEqual([]);
+    expect(await write([first, "missing", last, first], true)).toEqual([
+      first,
+      last,
+    ]);
+    expect(await write([last], false)).toEqual([first]);
+    const summary = await page.goto("/api/review/summary");
+    expect(await summary?.json()).toMatchObject({
+      last24Hours: { reviewed_alert: 1, total_alert: 3 },
+    });
+  });
+
+  test("review status survives reload and updates the rolling count", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+    await frigateApp.goto("/review");
+    const review = new ReviewPage(page, !frigateApp.isMobile);
+    await expect(review.reviewItems).toHaveCount(3);
+    await review.reviewItems
+      .first()
+      .getByRole("button", {
+        name: /Select review item for/i,
+      })
+      .press("Space");
+    await page.keyboard.press("r");
+    await expect(review.reviewItems).toHaveCount(2);
+    await page.reload();
+    await expect(review.reviewItems).toHaveCount(2);
+    await expect(review.alertsTab).toContainText("2");
+    await expect(
+      page.locator('img[src*="select-all-review-0-thumb"]'),
+    ).toHaveCount(0);
   });
 
   test("keyboard selection returns focus after clearing at 320 pixels", async ({
@@ -314,20 +382,13 @@ test.describe("Review select all @high @mobile", () => {
   }) => {
     const page = frigateApp.page;
     const requests: unknown[] = [];
-    let saved = false;
     await page.route("**/api/reviews/viewed", (route) => {
       requests.push(route.request().postDataJSON());
-      saved = requests.length === 2;
-      return route.fulfill({ json: { success: saved } });
+      if (requests.length === 1) {
+        return route.fulfill({ json: { success: false } });
+      }
+      return route.fallback();
     });
-    await page.route(/\/api\/review(\?|$)/, (route) =>
-      route.fulfill({
-        json: selectAllReviews.map((row, index) => ({
-          ...row,
-          has_been_reviewed: saved && index === 0,
-        })),
-      }),
-    );
 
     await frigateApp.goto("/review");
     const review = new ReviewPage(page, !frigateApp.isMobile);
