@@ -25,14 +25,30 @@ export default function AutoUpdatingCameraImage({
 }: AutoUpdatingCameraImageProps) {
   const [key, setKey] = useState(Date.now());
   const [fps, setFps] = useState<string>("0");
+  const previousInterval = useRef(reloadInterval);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
+    // The initial key already requests a frame. Refresh only on a change.
+    const changed = previousInterval.current !== reloadInterval;
+    previousInterval.current = reloadInterval;
     if (reloadInterval == -1) {
       return;
     }
 
-    setKey(Date.now());
+    if (changed) {
+      // Visibility can settle just after mount. Keep the fresh request
+      // and schedule its successor if it finished while polling was paused.
+      const age = Date.now() - key;
+      if (age >= 0 && age < MIN_LOAD_TIMEOUT_MS) {
+        timeoutRef.current = setTimeout(
+          () => setKey(Date.now()),
+          Math.max(1, reloadInterval - age),
+        );
+      } else {
+        setKey(Date.now());
+      }
+    }
 
     return () => {
       if (timeoutRef.current) {
@@ -40,7 +56,7 @@ export default function AutoUpdatingCameraImage({
         timeoutRef.current = null;
       }
     };
-  }, [reloadInterval]);
+  }, [key, reloadInterval]);
 
   const handleLoad = useCallback(() => {
     setIsCached(true);
@@ -65,9 +81,7 @@ export default function AutoUpdatingCameraImage({
       },
       loadTime > reloadInterval ? 1 : reloadInterval,
     );
-    // we know that these deps are correct
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, setFps]);
+  }, [key, reloadInterval, showFps]);
 
   const handleError = useCallback(() => {
     if (reloadInterval == -1) {

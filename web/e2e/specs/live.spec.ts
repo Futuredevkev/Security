@@ -35,13 +35,27 @@ test.describe("Live Dashboard @critical", () => {
     await frigateApp.goto("/");
     const live = new LivePage(frigateApp.page, !frigateApp.isMobile);
     for (const name of ["front_door", "backyard", "garage"]) {
-      const card = live.cameraCard(name);
-      await card.scrollIntoViewIfNeeded();
-      const frame = card.locator('img[src*="latest.webp"]');
-      await expect(frame).toBeVisible();
-      await expect(frame).toHaveJSProperty("naturalWidth", 640);
-      await expect(frame).toHaveJSProperty("naturalHeight", 360);
+      await live.expectIdleFrame(name);
     }
+  });
+
+  test("idle stills refresh after the initial frame @mobile", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+    await page.clock.install();
+    await frigateApp.goto("/");
+    const live = new LivePage(page, !frigateApp.isMobile);
+    await live.expectIdleFrame("front_door");
+    const frame = live
+      .cameraCard("front_door")
+      .locator('img[src*="latest.webp"]:not([src*="store=1"])');
+    await expect(frame).toHaveJSProperty("complete", true);
+    const initial = await frame.getAttribute("src");
+    await page.clock.fastForward("00:31");
+    await expect(frame).not.toHaveAttribute("src", initial!);
+    await expect(frame).toHaveJSProperty("complete", true);
+    await expect(frame).toHaveJSProperty("naturalWidth", 640);
   });
 
   test("clicking a camera card opens the single-camera view via hash", async ({
@@ -49,6 +63,7 @@ test.describe("Live Dashboard @critical", () => {
   }) => {
     await frigateApp.goto("/");
     const live = new LivePage(frigateApp.page, !frigateApp.isMobile);
+    await live.expectIdleFrame("front_door");
     await live.cameraCard("front_door").first().click({ timeout: 10_000 });
     await expect(frigateApp.page).toHaveURL(/#front_door/);
   });
@@ -162,6 +177,7 @@ test.describe("Live Context Menu (desktop) @critical", () => {
   test("right-click opens the context menu", async ({ frigateApp }) => {
     await frigateApp.goto("/");
     const live = new LivePage(frigateApp.page, true);
+    await live.expectIdleFrame("front_door");
     const menu = await live.openContextMenuOn("front_door");
     await expect(menu).toBeVisible({ timeout: 5_000 });
   });
@@ -171,6 +187,7 @@ test.describe("Live Context Menu (desktop) @critical", () => {
   }) => {
     await frigateApp.goto("/");
     const live = new LivePage(frigateApp.page, true);
+    await live.expectIdleFrame("front_door");
     const menu = await live.openContextMenuOn("front_door");
     await expect(menu).toBeVisible({ timeout: 5_000 });
     await frigateApp.page.keyboard.press("Escape");
@@ -273,6 +290,7 @@ test.describe("Live mobile layout @critical @mobile", () => {
     test.skip(!frigateApp.isMobile, "Mobile-only");
     await frigateApp.goto("/");
     const live = new LivePage(frigateApp.page, false);
+    await live.expectIdleFrame("front_door");
     await live.cameraCard("front_door").first().click({ timeout: 10_000 });
     await expect(frigateApp.page).toHaveURL(/#front_door/);
   });

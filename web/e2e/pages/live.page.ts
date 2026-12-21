@@ -6,7 +6,7 @@
  * locators returned from these getters.
  */
 
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { BasePage } from "./base.page";
 
 export class LivePage extends BasePage {
@@ -17,6 +17,15 @@ export class LivePage extends BasePage {
   /** The camera card wrapper on the dashboard, keyed by camera name. */
   cameraCard(name: string): Locator {
     return this.page.locator(`[data-camera='${name}']`);
+  }
+
+  async expectIdleFrame(name: string) {
+    const card = this.cameraCard(name).first();
+    await card.scrollIntoViewIfNeeded();
+    const frame = card.locator('img[src*="latest.webp"]');
+    await expect(frame).toBeVisible();
+    await expect(frame).toHaveJSProperty("naturalWidth", 640);
+    await expect(frame).toHaveJSProperty("naturalHeight", 360);
   }
 
   /** Back button on the single-camera view header (desktop text). */

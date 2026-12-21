@@ -8,7 +8,7 @@
 
 import type { Locator } from "@playwright/test";
 import { test, expect } from "../fixtures/frigate-test";
-import { BasePage } from "../pages/base.page";
+import { LivePage } from "../pages/live.page";
 import { ReviewPage } from "../pages/review.page";
 import {
   expectBodyInteractive,
@@ -236,11 +236,32 @@ test.describe("Review — mobile @critical @mobile", () => {
 
   test("back navigation returns to Live", async ({ frigateApp }) => {
     await frigateApp.goto("/");
-    const base = new BasePage(frigateApp.page, false);
-    await base.navigateTo("/review");
+    const live = new LivePage(frigateApp.page, false);
+    await live.expectIdleFrame("front_door");
+    await live.navigateTo("/review");
     await expect(frigateApp.page).toHaveURL(/\/review/);
-    await base.navigateTo("/");
+    await expect(
+      new ReviewPage(frigateApp.page, false).alertsTab,
+    ).toBeVisible();
+    const freshFrames: string[] = [];
+    frigateApp.page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (
+        url.pathname === "/api/front_door/latest.webp" &&
+        !url.searchParams.has("store")
+      ) {
+        freshFrames.push(url.href);
+      }
+    });
+    await live.navigateTo("/");
+    await live.expectIdleFrame("front_door");
     await expect(frigateApp.page).toHaveURL(/\/$/);
+    await expect(
+      live
+        .cameraCard("front_door")
+        .locator('img[src*="latest.webp"]:not([src*="store=1"])'),
+    ).toHaveJSProperty("complete", true);
+    expect(freshFrames).toHaveLength(1);
   });
 });
 
@@ -392,6 +413,8 @@ test.describe("Review select all @high @mobile", () => {
     await page.keyboard.press("r");
     await expect(review.reviewItems).toHaveCount(2);
     await expect(review.alertsTab).toContainText("2");
+    // Let background revalidation finish before tearing down this document.
+    await page.waitForLoadState("networkidle");
     await page.reload();
     await expect(review.reviewItems).toHaveCount(2);
     await expect(review.alertsTab).toContainText("2");
