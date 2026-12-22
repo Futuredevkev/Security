@@ -726,9 +726,24 @@ test.describe("History event actions @critical @mobile", () => {
         if (viewer)
           await frigateApp.installDefaults({ profile: viewerProfile() });
         if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
-        await frigateApp.goto("/review");
-        await seedLayout(page, "recordingTimelineType:admin", "events");
-        await seedLayout(page, "recordingTimelineType:viewer", "events");
+        // Seed IndexedDB on the app origin without starting a second Review load.
+        await page.route(
+          "**/__history_preference",
+          (route) =>
+            route.fulfill({
+              contentType: "text/html",
+              body: "<!doctype html>",
+            }),
+          { times: 1 },
+        );
+        await page.goto("/__history_preference");
+        await seedLayout(
+          page,
+          viewer
+            ? "recordingTimelineType:viewer"
+            : "recordingTimelineType:admin",
+          "events",
+        );
         let deletes = 0;
         await page.route("**/api/reviews/delete", (route) => {
           deletes++;
