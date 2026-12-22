@@ -619,3 +619,41 @@ Strict commercial mypy passed 88 files. Monitor ../commercial-after-a05.log
 and ../nvr-full5.log. Case 781 in the latter reported four aborted requests
 from the extra Review navigation. Inspect the isolated 4186 reproduction
 in ../hist-seed1.log. Preserve the original web tree until the run ends.
+
+## Review navigation, independent checkout and recovery
+
+- ../nvr-full5.log finished in 23.4 minutes with 855 passed, 152 skipped
+  and one failure out of 1,008. Case 781 reached the mobile failure notice
+  and reopened the actions. The strict collector found four abandoned
+  initial requests for review, review/summary, recordings/summary and
+  preview. The setup navigated twice before those responses completed.
+  d670c7dae seeds the selected profile on a one-use blank origin page.
+  No application load or request exemption is needed for that step.
+  ../hist-seed1.log passed 12 cases on isolated port 4186. The formatted
+  worktree passed 16 in ../hist-seed2.log with two workers and two repeats
+  of History event actions, delayed deletion and keyboard selection at
+  320 px. ESLint and the 50-file checker passed. Repeat the full suite.
+- ../commercial-after-a05.log reported 192 commercial tests OK in
+  491.391 seconds before the optional import change. The 14 commercial
+  migrations are unchanged relative to afcf97583. test_db upgrades
+  synthetic copies from each prior revision twice and checks the restored
+  organization. The order snapshot test captures an independent receipt,
+  repeats the purchase key after migration and checks the change in the
+  journal. The older copy restores to quarantine with the order expired
+  and sales frozen. No operating database was used.
+- ../standalone-optional1.log reproduced an import failure before checkout.
+  The application factory required local_ai even with no selector.
+  45dff2f3d moves runtime imports into the optional selector path. Fresh
+  child process checkout blocks local_ai, frigate, cv2 and sensors.
+  ../standalone-optional2.log passed four tests, including malformed
+  selector fallback and cancellation. ../standalone-types1.log passed
+  strict commercial mypy on 88 files. Retain local_ai.py in deployments
+  using a planner. Restore that file before reverting this change.
+- The working matrix preserves 1,050 IDs, including 892 unassessed,
+  118 partial, 34 complete, four out of scope and two external. Recheck
+  statuses against current data and keep compound tasks open.
+- Review ../quality-ramp01 for the paired and mixed register runs at
+  afcf97583 and 45dff2f3d. Both archives contain the same order_load.py.
+  No performance conclusion until all four runs finish. Follow with
+  the test_order_policy_scope_and_price_boundaries case under development.
+  Keep commercial Python tests separate from latency measurements.
