@@ -5,6 +5,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from .insights import UNUSABLE_CROSSING_SQL
 from .loyalty import Loyalty
 from .sales_inputs import Ranking, Report, Rights
 from .service import Refusal
@@ -283,8 +284,8 @@ def report(
     if insights:
         # Require a single non-calibration revision with evidence in every slot.
         count, slots, revisions, bad, total = conn.execute(
-            """SELECT count(*),count(DISTINCT f.ts),
-         count(DISTINCT a.rowid),sum(f.ambiguous+f.incomplete+f.gaps+f.late),sum(f.entries)
+            f"""SELECT count(*),count(DISTINCT f.ts),
+         count(DISTINCT a.rowid),sum({UNUSABLE_CROSSING_SQL}),sum(f.entries)
          FROM installations i JOIN flow_bucket f ON f.organization_id=i.organization_id AND f.installation_id=i.id
          JOIN access_revision a ON (a.organization_id,a.installation_id,a.access_id,a.version)=
          (f.organization_id,f.installation_id,f.access_id,f.version)

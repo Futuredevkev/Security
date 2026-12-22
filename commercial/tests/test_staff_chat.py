@@ -415,6 +415,23 @@ class StaffChat(SalesFixture):
         self.assertEqual(sum(r["entries"] for r in recovered), 295)
         self.assertEqual(sum(r["gross"] for r in recovered), 100)
 
+        with self.db.transaction(write=True) as db:
+            db.execute(
+                """UPDATE flow_bucket SET entries=0,samples=9,dwell_seconds=90
+                WHERE ts=1735700700"""
+            )
+        dwell_only = read()
+        self.assertFalse(dwell_only["rows"])
+        self.assertIn("coverage", dwell_only["warnings"])
+        self.assertIsNone(
+            self.call("report", client=client, days=1, end="2025-01-01")["entries"]
+        )
+        with self.db.transaction(write=True) as db:
+            db.execute(
+                """UPDATE flow_bucket SET entries=1,samples=0,dwell_seconds=0
+                WHERE ts=1735700700"""
+            )
+
         # Keep all traffic samples intact while the two sales sources disagree.
         def set_totals(gross: int, tickets: int) -> None:
             with self.db.transaction(write=True) as db:

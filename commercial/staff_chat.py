@@ -18,7 +18,7 @@ from pydantic import Field
 from local_ai import Domain, Failure, Plan, Planner, Scope
 
 from . import campaigns, incentives, orders, sales
-from .insights import forecast, modules
+from .insights import UNUSABLE_CROSSING_SQL, forecast, modules
 from .loyalty import Loyalty
 from .models import Identifier, Input
 from .order_rules import policy, require
@@ -221,7 +221,7 @@ def _bounds(day: date, width: int, zone: str) -> tuple[int, int]:
 def _hours(counter: sales.Counter, start: int, stop: int) -> list[Row]:
     # Match the official single revision, complete five-minute coverage gate.
     slots = counter.sql(
-        """SELECT f.ts,f.entries,a.rowid,f.ambiguous+f.incomplete+f.gaps+f.late,f.visits
+        f"""SELECT f.ts,f.entries,a.rowid,{UNUSABLE_CROSSING_SQL},f.visits
     FROM installations i JOIN flow_bucket f ON f.organization_id=i.organization_id AND f.installation_id=i.id
     JOIN access_revision a ON (a.organization_id,a.installation_id,a.access_id,a.version)=
     (f.organization_id,f.installation_id,f.access_id,f.version)

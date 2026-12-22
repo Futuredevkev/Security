@@ -403,6 +403,18 @@ class Weekly(SalesFixture):
             self.assertEqual(reply["rows"][0][key], expected)
             prefix = "count_" if key.startswith("count_") else ""
             self.assertEqual(reply["rows"][0][prefix + "recommended"], expected)
+        # The expected timestamps alone do not establish crossing evidence.
+        with self.db.transaction(write=True) as db:
+            db.execute(
+                """UPDATE flow_bucket SET entries=0,samples=9,dwell_seconds=90
+                WHERE ts=(SELECT max(ts) FROM flow_bucket)"""
+            )
+        self.assertFalse(ask(client, branch, "Entry forecast")["rows"])
+        with self.db.transaction(write=True) as db:
+            db.execute(
+                """UPDATE flow_bucket SET entries=2,samples=0,dwell_seconds=0
+                WHERE ts=(SELECT max(ts) FROM flow_bucket)"""
+            )
         sample = QueueSample(
             end=int(time.time()),
             stations=1,

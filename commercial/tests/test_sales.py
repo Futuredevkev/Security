@@ -905,6 +905,19 @@ os._exit(38)
             )
         period: Row = dict(end="2025-01-01", days=1)
         self.assertEqual(self.manage("report", **period)["entries"], 288)
+        original = self.manage("report", **period)
+        with self.db.transaction(write=True) as conn:
+            conn.execute(
+                """UPDATE flow_bucket SET entries=0,samples=10,dwell_seconds=300
+                WHERE ts=1735700400"""
+            )
+        partial = self.manage("report", **period)
+        self.assertIsNone(partial["entries"])
+        for key in ("gross", "net", "refunds"):
+            self.assertEqual(partial[key], original[key])
+        with self.db.transaction(write=True) as conn:
+            conn.execute("UPDATE flow_bucket SET exits=1 WHERE ts=1735700400")
+        self.assertEqual(self.manage("report", **period)["entries"], 287)
         with self.db.transaction(write=True) as conn:
             conn.execute("UPDATE flow_bucket SET gaps=1 WHERE ts=1735700400")
         self.assertIsNone(self.manage("report", **period)["entries"])

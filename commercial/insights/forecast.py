@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from ..models import Forecast
 from ..store import Row, Store
+from . import UNUSABLE_CROSSING_SQL
 
 
 def evaluate(values: list[int], minimum: int) -> Row:
@@ -115,7 +116,7 @@ def project(
             right = left + 3600
             if tool == "entryForecast":
                 slots = sql(
-                    """SELECT f.ts,f.entries,a.rowid,f.ambiguous+f.incomplete+f.gaps+f.late
+                    f"""SELECT f.ts,f.entries,a.rowid,{UNUSABLE_CROSSING_SQL}
                     FROM installations i JOIN flow_bucket f ON f.organization_id=i.organization_id AND f.installation_id=i.id
                     JOIN access_revision a USING(organization_id,installation_id,access_id,version)
                     WHERE i.organization_id=? AND i.branch_id=? AND f.ts>=? AND f.ts<?
