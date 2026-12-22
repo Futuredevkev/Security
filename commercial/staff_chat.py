@@ -322,12 +322,13 @@ def _report(
         if q.days != 1 or snap["currency"] != c.currency:
             warnings.append("flowWindow")
             return
-        if warnings:
-            return
         rows = _hours(c, *_bounds(end, 1, c.zone))
         if not rows:
             warnings.append("coverage")
-        elif (
+            return
+        if warnings:
+            return
+        if (
             sum(r["gross"] for r in rows) != current["gross"]
             or sum(r["tickets"] for r in rows) != current["tickets"]
         ):

@@ -452,6 +452,22 @@ class StaffChat(SalesFixture):
                 set_totals(100, 1)
                 self.assertEqual(read()["rows"], recovered)
 
+        # Incomplete days without hourly crossing samples must still explain coverage.
+        today = ask(client, self.branch_id, "Hourly entries")
+        self.assertFalse(today["rows"])
+        self.assertIn("partial", today["warnings"])
+        self.assertIn("coverage", today["warnings"])
+
+        # With clean hourly samples intact, a failed reconciliation check reports check only.
+        with self.db.transaction(write=True) as db:
+            db.execute(
+                "INSERT INTO sales_check VALUES(?,?,1,1,1)", (self.org, self.branch_id)
+            )
+        check_only = read()
+        self.assertFalse(check_only["rows"])
+        self.assertIn("check", check_only["warnings"])
+        self.assertNotIn("coverage", check_only["warnings"])
+
     def test_selector(self) -> None:
         """Malformed and unavailable selectors cannot replace verified rows."""
         provider = AsyncMock()
