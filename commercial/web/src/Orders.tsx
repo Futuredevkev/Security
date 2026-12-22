@@ -117,6 +117,7 @@ export default function Orders({
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto font-semibold">{t("pos.orders")}</h2>
         <Button
+          disabled={edit !== undefined}
           onClick={() => {
             setToken("");
             setReview(undefined);
@@ -348,6 +349,7 @@ export default function Orders({
               (k) => (
                 <Button
                   key={k}
+                  disabled={edit !== undefined}
                   onClick={() => run({ action: k, version, id: review.id })}
                 >
                   {t("orders." + k)}

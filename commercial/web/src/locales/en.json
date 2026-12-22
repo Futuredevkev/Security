@@ -619,7 +619,7 @@
     "duplicate": "Possible duplicate",
     "self_purchase": "Declared self-purchase",
     "other": "Other",
-    "local": "Unsent changes stay in memory for 15 minutes. Save before leaving.",
+    "local": "Unsent changes expire after 15 minutes. Save or cancel before refreshing or responding to a credit proposal.",
     "manual": "Manual line totals. Verify prices at checkout. No inventory reservation.",
     "note": "Fulfillment note",
     "gift": "Gift",

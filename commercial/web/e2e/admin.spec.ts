@@ -1117,7 +1117,11 @@ test("orders: separate seller and register recover a lost confirmation", async (
         .nth(i)
         .fill(i ? "400" : "600");
     }
+    await expect(button(seller, "Refresh")).toBeDisabled();
+    await expect(seller.getByLabel("Product code").first()).toHaveValue("A");
+    await expect(seller.getByLabel("Product code").nth(1)).toHaveValue("B");
     await button(seller, "Save").click();
+    await expect(button(seller, "Refresh")).toBeEnabled();
     await button(seller, "Send to register").click();
     await expect(
       seller
@@ -1159,6 +1163,7 @@ test("orders: separate seller and register recover a lost confirmation", async (
     await cashier.getByLabel("Order code").fill(token);
     await cashier.getByLabel("Order code").press("Enter");
     await cashier.getByLabel("Receipt number").fill("TEST-LOST-ACK");
+    await expect(cashier.getByLabel("Order code")).toHaveValue("");
     await cashier.getByLabel("Split payment").check();
     await cashier.getByLabel("Cash", { exact: true }).fill("300");
     await cashier.getByLabel("Card", { exact: true }).fill("700");
