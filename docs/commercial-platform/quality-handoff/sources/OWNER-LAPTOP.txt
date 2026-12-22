@@ -1,0 +1,477 @@
+Continuamos el proyecto Security. Vengo de trabajar en mi PC de escritorio y traslado ahora el desarrollo, la auditoría y las mejoras integrales a esta portátil.
+
+Quiero que trabajes de manera completamente autónoma hasta cerrar el 100% del alcance verificable del proyecto, incluyendo auditoría, implementación, correcciones, optimización, diseño, accesibilidad, documentación y pruebas.
+
+No quiero solamente un diagnóstico ni una planificación. Quiero que ejecutes el trabajo completo, corrijas lo que encuentres y vuelvas a comprobarlo hasta obtener resultados satisfactorios.
+
+IMPORTANTE. Todo el contexto anterior, incluido mi prompt original íntegro, fue guardado en GitHub para evitar pérdidas de información.
+
+==================================================
+1. SINCRONIZACIÓN OBLIGATORIA ANTES DE EMPEZAR
+==================================================
+
+Repositorio:
+https://github.com/Futuredevkev/Security
+
+Rama que tenés que utilizar:
+codex/product-quality
+
+Último commit confirmado desde mi PC de escritorio:
+c944ddbaffa9ed7d50820b057bc3093e0f464ece
+
+Último commit de implementación antes del paquete de traslado:
+2fa566136d01e53d0540be9ac6c9c20a4040012b
+
+Versión recibida antes de esta auditoría:
+afcf975831b908f751139e9c645688f7bb093195
+
+Referencia estable:
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b
+
+Frigate original anterior a nuestras personalizaciones:
+aa063a28da370fd4ef6951ed36f22256fec2be2a
+
+Antes de modificar cualquier archivo:
+
+- Comprobá el directorio actual, raíz Git, remotos, ramas, worktrees, estado, HEAD y cambios locales.
+- Ejecutá git fetch origin.
+- Revisá si esta portátil tiene cambios propios, commits sin publicar o trabajo posterior.
+- Traé todos los últimos cambios publicados desde mi PC de escritorio.
+- Alineá la copia de trabajo con origin/codex/product-quality.
+- Verificá que incluya el commit completo de traslado indicado anteriormente.
+- Si existen commits posteriores legítimos, mantenelos.
+- Si la rama no existe localmente, creala siguiendo la remota.
+- Si corresponde, utilizá un worktree independiente para evitar alterar otros trabajos.
+- Si existe un worktree correcto, reutilizalo.
+- Si hay divergencias, conservá ambas historias, analizalas y resolvé lo compatible sin perder trabajo.
+- No hagas reset destructivo ni descartes modificaciones.
+- No modifiques la rama estable ni otras carpetas de trabajo.
+- No utilices el Frigate upstream actual como referencia histórica.
+
+Confirmá que estás trabajando sobre la última versión correcta antes de comenzar.
+
+==================================================
+2. RECUPERACIÓN ÍNTEGRA DEL CONTEXTO
+==================================================
+
+Una vez sincronizado el repositorio, leé íntegramente estos archivos, que fueron preparados específicamente para trasladar este trabajo:
+
+docs/commercial-platform/quality-handoff/README.md
+
+docs/commercial-platform/quality-handoff/CHECKPOINT.md
+
+docs/commercial-platform/quality-handoff/sources/PROMPT-AUDITORIA-INTEGRAL.md
+
+docs/commercial-platform/quality-handoff/sources/AUDITORIA-FASES-01-09.md
+
+docs/commercial-platform/quality-handoff/sources/guia.md
+
+docs/commercial-platform/quality-handoff/matrix.csv
+
+docs/commercial-platform/quality-handoff/inventory.csv
+
+docs/commercial-platform/quality-handoff/modules.csv
+
+docs/commercial-platform/quality-handoff/normalized.csv
+
+docs/commercial-platform/quality-handoff/projection.csv
+
+docs/commercial-platform/product-quality.md
+
+Revisá también las capturas de:
+
+docs/commercial-platform/quality-handoff/visual/
+
+El archivo PROMPT-AUDITORIA-INTEGRAL.md contiene mi mandato original completo. Consideralo parte integral y obligatoria de este mensaje. Ejecutalo entero.
+
+No lo reduzcas a un resumen. No omitas ningún apartado por haber sido trabajado anteriormente.
+
+Leé asimismo:
+
+- AGENTS.md y CONTRIBUTING.md.
+- Las reglas particulares de cada carpeta.
+- Todo docs/commercial-platform.
+- Todo docs/commercial-platform/continuation-pack.
+- mandato-original.txt.
+- alcances.json.
+- secuencia.json.
+- Los nueve prompts originales.
+- Todas las fases existentes.
+- Todas las ampliaciones A01 a A10.
+- Documentación de arquitectura, integración, sensores, seguridad, recuperación, aprendizaje y validación.
+- Los demás documentos Markdown y MDX indicados en el mandato original.
+- Contratos, esquemas, migraciones, manifiestos, licencias, CI y pruebas.
+
+Recuperá las instrucciones originales y cotejalas contra la implementación actual.
+
+Los documentos históricos pueden mencionar otras computadoras, chats, rutas y autorizaciones. Son contexto histórico. No reactives automatizaciones anteriores ni reutilices permisos antiguos de cámaras.
+
+==================================================
+3. ESTADO EN EL QUE QUEDÓ EL ESCRITORIO
+==================================================
+
+Se realizaron 16 commits desde la versión recibida.
+
+Entre los trabajos realizados se encuentran:
+
+- Mejoras de A05 y diferenciación entre conteos temporales y cobertura espacial.
+- Contrato opcional de calibración espacial con datos sintéticos.
+- Mejoras en la presentación de afluencia y adaptación a pantallas pequeñas.
+- Correcciones de A02 para evitar aceptar candidatos que pierdan picos conocidos.
+- Verificación de integridad del paquete de continuidad.
+- Actualización de traducciones generadas.
+- Corrección de los 20 diagnósticos históricos de Playwright.
+- Conciliación económica sintética independiente.
+- Pruebas de recuperación.
+- Correcciones de datos sintéticos de Live y Review.
+- Correcciones del marcado de alertas revisadas.
+- Conservación de selecciones ante fallos del servidor.
+- Mejoras de teclado, foco y barra de acciones de Review.
+- Preparación de la matriz y del paquete de continuidad.
+
+Hubo pruebas anteriores satisfactorias, entre ellas:
+
+- 2.759 pruebas de Frigate.
+- 462 pruebas de integración Linux.
+- 187 pruebas comerciales.
+- 22 pruebas de sensores.
+- 69 pruebas de navegador del comercio.
+- Pruebas adicionales de configuración, traducciones, recuperación y controles estáticos.
+
+Estas cifras corresponden a revisiones anteriores y algunas suites se superponen. No sumarlas como pruebas únicas ni asumir que validan el candidato actual.
+
+IMPORTANTE:
+
+Los cuatro últimos commits web todavía no fueron compilados ni probados porque cerré Docker en mi PC de escritorio y pedí postergar las pruebas.
+
+En ESTA PORTÁTIL queda levantada esa pausa. Podés utilizar Docker disponible y ejecutar todas las pruebas necesarias del proyecto en aislamiento.
+
+Leé CHECKPOINT.md para conocer los pendientes inmediatos y los problemas concretos detectados.
+
+Revisá especialmente:
+
+- Live y las imágenes WebP.
+- Review y las fechas de eventos.
+- Confirmación real de cambios en servidor.
+- Selección individual y múltiple.
+- Atajo R.
+- Reintentos, errores, desconexiones y respuestas tardías.
+- Estados concurrentes.
+- Permisos efectivos.
+- Persistencia de modificaciones.
+- Teclado y retorno del foco.
+- Pantallas de 320 px.
+- Calendario y zonas horarias.
+- Coherencia entre tarjetas, historial y resumen.
+- Diferencias entre los mocks y el comportamiento real del backend.
+
+Corregí cualquier problema encontrado y agregá pruebas de regresión.
+
+==================================================
+4. ALCANCE REAL Y CALIDAD ESPERADA
+==================================================
+
+Este proyecto es para nuestra empresa familiar de seguridad con inteligencia artificial local.
+
+Quiero un producto profesional, confiable, modular, escalable, mantenible y preparado para personas sin conocimientos técnicos.
+
+Las prioridades son:
+
+1. Seguridad, grabación y disponibilidad.
+2. Detección y alarmas confiables.
+3. Privacidad, permisos y aislamiento.
+4. Integridad de datos y recuperación.
+5. Integridad económica del comercio.
+6. Facilidad de instalación, configuración y operación.
+7. Accesibilidad.
+8. Rendimiento y escalabilidad.
+9. Diseño visual, orden y coherencia.
+10. Mantenimiento y evolución futura.
+
+Reutilizá Frigate todo lo posible.
+
+Conservá su identidad visual, componentes, convenciones, arquitectura y funcionalidades existentes.
+
+Quiero que las funcionalidades nuevas parezcan parte natural del producto.
+
+Evitá duplicaciones, componentes gigantes innecesarios, sistemas de diseño paralelos, dependencias redundantes y código difícil de mantener.
+
+No reorganices código que funciona solamente por estética.
+
+Mantené independientes los productos y módulos.
+
+Frigate debe funcionar por sí mismo.
+El comercio debe poder funcionar independientemente.
+Los sensores deben ser opcionales.
+La IA debe ser opcional.
+Las características comerciales deben poder habilitarse y configurarse según cada negocio.
+
+No deduzcas identidades, desempeño laboral, ventas ni responsabilidades personales mediante imágenes de cámaras.
+
+La atribución de ventas e incentivos debe ser justa, comprobable, corregible y auditable.
+
+Ninguna IA debe tomar decisiones económicas o laborales automáticamente.
+
+==================================================
+5. AUDITORÍA COMPLETA Y MATRIZ
+==================================================
+
+Queda bastante trabajo de revisión.
+
+La matriz trasladada contiene 1.030 entradas preliminares:
+
+- 8 completas.
+- 31 parciales.
+- 1 bloqueada externamente.
+- 990 pendientes de evaluación individual.
+
+Estas entradas son extracciones de requisitos y textos históricos. Pueden existir repeticiones y requisitos compuestos. No representan 990 funcionalidades faltantes.
+
+Usá esa matriz como única fuente de seguimiento.
+
+No la reemplaces por una nueva perdiendo evidencia.
+
+Revisá cada entrada, separá requisitos compuestos, relacioná duplicados, agregá requisitos faltantes y vinculá cada uno con su fuente original, implementación y evidencia real.
+
+Revisá también los requisitos ya marcados como completos.
+
+No marques algo como completo solamente porque existe código o porque pasó una prueba parcial.
+
+Para cada requisito verificá:
+
+- Qué pidió originalmente el dueño.
+- Qué existía en Frigate.
+- Qué se modificó.
+- Dónde se implementó.
+- Qué dependencias tiene.
+- Qué permisos necesita.
+- Qué riesgos introduce.
+- Cómo se comporta cuando falla.
+- Qué pruebas lo demuestran.
+- Qué resultados se obtuvieron.
+- Qué falta corregir.
+- Cómo se puede revertir.
+
+No cierres la auditoría dejando requisitos locales sin evaluar.
+
+==================================================
+6. PRUEBAS Y ENTORNO DE ESTA PORTÁTIL
+==================================================
+
+Tenés autorización para trabajar localmente, instalar dependencias necesarias de forma aislada, utilizar Docker disponible, ejecutar pruebas, compilar, corregir y documentar.
+
+Detectá primero los recursos reales de esta portátil.
+
+No asumas que tiene el mismo hardware que la PC de escritorio.
+
+Respetá los recursos de otras aplicaciones y proyectos.
+
+Utilizá contenedores, volúmenes, carpetas, bases de datos y puertos independientes.
+
+No limpies Docker globalmente.
+No elimines imágenes ni volúmenes ajenos.
+No interrumpas otros proyectos.
+No cambies configuraciones globales de energía.
+No construyas imágenes restringidas por AGENTS.md.
+No inicies servidores de desarrollo prohibidos.
+No utilices cámaras físicas sin autorización nueva.
+No utilices datos privados.
+No descargues modelos de IA sin procedencia, licencia y autorización.
+No publiques ni despliegues cambios.
+No hagas push adicional sin que te lo solicite.
+No hagas merge a estable.
+
+Usá datos sintéticos representativos.
+
+Ejecutá todas las suites documentadas, incluyendo las del Frigate original, las personalizaciones, el comercio, sensores, IA, aprendizaje, integración, recuperación y navegadores.
+
+Revisá los problemas de infraestructura registrados en los documentos anteriores para no repetir errores innecesariamente.
+
+No reduzcas umbrales, no excluyas pruebas y no ocultes fallos.
+
+Si falla algo por infraestructura, diagnosticá la causa, buscá una alternativa segura y repetí.
+
+Medí rendimiento antes y después bajo condiciones comparables.
+
+Revisá específicamente grabación sostenida, pérdida de segmentos, almacenamiento, carga simultánea, memoria, CPU, GPU, concurrencia, reinicios, pérdida de servicios, restauración, permisos y degradación controlada.
+
+==================================================
+7. EXPERIENCIA VISUAL Y USABILIDAD
+==================================================
+
+Quiero una revisión visual real de todas las pantallas.
+
+No te limites a leer el código ni a comprobar que compila.
+
+Usá Playwright y los mecanismos permitidos del proyecto para generar capturas con datos sintéticos.
+
+Compará el Frigate original, la versión recibida y la versión mejorada.
+
+Inspeccioná personalmente las capturas.
+
+Revisá ambos temas, claro y oscuro, además del tema automático.
+
+Revisá escritorio, móvil, tableta, orientación horizontal, ventanas bajas y todos los tamaños definidos en el mandato original.
+
+Comprobá accesibilidad, teclado, foco, contraste, lectores de pantalla cuando estén disponibles, textos largos, zoom, gráficos, tablas, formularios, menús, diálogos y errores.
+
+Revisá cada recorrido desde la perspectiva de una persona que nunca utilizó el sistema.
+
+Quiero que cualquier persona pueda entender:
+
+- Qué está pasando.
+- Qué tiene que hacer.
+- Qué significa una alerta.
+- Si una cámara realmente está grabando.
+- Qué información falta.
+- Cómo resolver un problema.
+- Cómo recuperar el sistema.
+- Qué evidencia respalda una respuesta de IA.
+
+Corregí los problemas de diseño y usabilidad que encuentres.
+
+No aceptes resultados visuales solamente porque una prueba automática está verde.
+
+==================================================
+8. AUTONOMÍA Y CONTINUIDAD ENTRE CHATS
+==================================================
+
+Esta parte es fundamental.
+
+Quiero dejarte trabajando de manera autónoma.
+
+No te detengas después de un diagnóstico, una fase, un informe parcial o un conjunto de pruebas si todavía existe trabajo autorizado que puedas realizar.
+
+No me preguntes constantemente si quiero que sigas.
+
+La respuesta es sí. Seguí hasta terminar todo el alcance verificable.
+
+Tomá decisiones técnicas razonables, documentalas y mantené la calidad.
+
+Si una tarea queda bloqueada, continuá con las demás tareas independientes.
+
+No pierdas calidad por la extensión de la conversación.
+
+Releé los documentos originales tantas veces como sea necesario.
+
+No dependas exclusivamente de tu memoria conversacional.
+
+Actualizá de manera frecuente:
+
+docs/commercial-platform/quality-handoff/CHECKPOINT.md
+
+docs/commercial-platform/quality-handoff/matrix.csv
+
+Mantené registrado:
+
+- Objetivo original completo.
+- Rama y commits.
+- Último estado verificado.
+- Cambios realizados.
+- Archivos modificados.
+- Decisiones técnicas.
+- Pruebas ejecutadas.
+- Resultados y errores.
+- Evidencia.
+- Problemas descubiertos.
+- Trabajo pendiente.
+- Próxima acción exacta.
+- Restricciones y autorizaciones vigentes.
+
+Hacé commits locales pequeños y coherentes por causa y recorrido.
+
+Cuando notes que el contexto conversacional está creciendo demasiado o que se aproxima una compactación, prepará preventivamente un traspaso completo.
+
+Si las herramientas disponibles permiten crear un nuevo chat de Codex y transferirle el trabajo, te autorizo expresamente a hacerlo para continuar este mismo proyecto.
+
+El nuevo chat debe:
+
+- Utilizar el mismo repositorio y worktree correcto.
+- Recuperar todos los cambios locales, incluso los que todavía no se publicaron.
+- Leer nuevamente este mandato y el prompt original.
+- Leer el checkpoint actualizado y la matriz.
+- Recuperar las decisiones, pruebas, errores y pendientes.
+- Continuar automáticamente desde la última acción.
+- Mantener todas las autorizaciones y restricciones vigentes.
+- No repetir trabajo innecesariamente.
+- No perder ningún requisito.
+
+Debe existir un único escritor activo sobre el código.
+
+No dejes dos chats modificando simultáneamente el mismo worktree.
+
+Si no podés abrir automáticamente otro chat, utilizá la compactación disponible y recuperá el contexto desde los archivos mantenidos en el repositorio.
+
+No abandones el trabajo únicamente por haber compactado.
+
+No crees automatizaciones programadas.
+
+La continuidad documental es obligatoria aunque no recibas una advertencia previa de compactación.
+
+==================================================
+9. CRITERIOS DE FINALIZACIÓN
+==================================================
+
+El objetivo es cerrar el 100% de lo que pueda verificarse y corregirse localmente.
+
+No declares un 100% ficticio.
+
+Diferenciá claramente los requisitos que necesitan:
+
+- Equipamiento físico.
+- Cámaras reales.
+- Sensores reales.
+- Participantes humanos.
+- Credenciales.
+- Modelos autorizados.
+- Pruebas de campo.
+- Decisiones empresariales.
+- Aprobación externa.
+
+Para esos casos dejá preparado el procedimiento exacto, los requisitos, los datos necesarios, los criterios de aceptación y el mecanismo de reversión.
+
+No utilices esos bloqueos como motivo para detener el resto del trabajo.
+
+Antes de terminar:
+
+- Revisá toda la matriz.
+- Comprobá que no queden tareas locales accionables.
+- Revisá nuevamente el diff completo.
+- Ejecutá las suites sobre el candidato final.
+- Comprobá que las correcciones no introdujeron regresiones.
+- Verificá que la rama estable permanezca intacta.
+- Dejá el árbol de trabajo ordenado.
+- Documentá los hashes de partida y final.
+- Entregá todos los documentos y resultados solicitados en el mandato original.
+
+Quiero un informe final en español uruguayo que incluya:
+
+1. Resumen ejecutivo.
+2. Estado real del producto.
+3. Auditoría completa.
+4. Matriz de requisitos.
+5. Cambios realizados.
+6. Comparativa con Frigate original.
+7. Mapa de módulos y dependencias.
+8. Resultados de pruebas.
+9. Comparaciones visuales antes y después.
+10. Rendimiento y escalabilidad.
+11. Seguridad y permisos.
+12. Accesibilidad y experiencia de usuario.
+13. Manual breve por rol.
+14. Procedimientos de recuperación y reversión.
+15. Riesgos pendientes.
+16. Decisiones independientes para laboratorio, piloto y producción.
+17. Todo lo que todavía requiera mi intervención o pruebas físicas.
+
+No confundas terminar el desarrollo local con certificar producción.
+
+Trabajá conmigo en español uruguayo y utilizá inglés estadounidense para código y documentación técnica nueva del repositorio.
+
+Mantené la calidad aunque el trabajo lleve mucho tiempo.
+
+Te autorizo a releer todo, investigar, implementar, corregir, probar y continuar autónomamente dentro de los límites indicados.
+
+Empezá ahora por sincronizar correctamente la portátil con GitHub, recuperar íntegramente el contexto trasladado y continuar la auditoría y las mejoras hasta su cierre real.
+
+No esperes una confirmación adicional para comenzar ni para avanzar entre fases.

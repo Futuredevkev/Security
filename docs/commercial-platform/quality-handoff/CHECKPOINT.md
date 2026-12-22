@@ -724,3 +724,23 @@ half-cent rounding, partial returns and symbolic opt-out comes from
 The matrix now has 870 unassessed entries. Keep browser and import
 provenance checks distinct from these synthetic API results. The NVR
 strict browser run is in ../nvr-full6.log after a successful build.
+
+## Main PC transfer requested by the owner
+
+Start with [Antigravity handoff](ANTIGRAVITY.md). d94dd33ae adds optional
+offline QR decoding to the mobile seller and cashier journey. qr1.log
+timed out after decoding. qr2.log passed in 36.5 seconds, including
+the lost acknowledgment and reload. qr3.log passed manual entry and
+verified the cleared input. qr4.log timed out with a null decoder status.
+No longer assume reliable cold starts. All attempts used the original
+45-second browser timeout.
+
+draft1.log reproduced product code A becoming empty when Refresh remounted
+the unsaved editor. eee1eb810 disables Refresh and credit decisions while
+editing, explains the timer in both languages and tests two lines and
+recovery. Locale check and both production bundles passed. draft2.log
+passed the mobile manual journey in 24.3 seconds. Verify the final QR
+variant, expiry, logout, credit actions and all profiles on the main PC.
+Reverting eee1eb810 would restore the draft loss. No schema change.
+The owner requested a push and transfer now, before full validation.
+No other writer should continue on the laptop.
