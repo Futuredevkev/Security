@@ -408,19 +408,84 @@ class Orders(fixtures.SalesFixture):
         )
         self.assertFalse(self.order("list")["policy"]["orders"])
 
+    def test_creator_is_not_the_credited_seller(self) -> None:
+        """Keep creator, credited seller, cashier and reviewer identities separate."""
+        owner = self.owner_session
+        self.order("configure", owner, rules=RULES)
+        colleague = self.staff("colleague", "seller")["id"]
+        participant = self.operator("colleague")
+        self.draft["credit"] = dict(mode="individual", shares={colleague: 10000})
+        sent = self.sent()
+        claimed = self.order(
+            "claim", self.desk, register_id=self.register, token=sent["token"]
+        )
+        policy = self.order("list", self.desk, register_id=self.register)["policy"]
+        receipt = self.call(
+            "purchase",
+            **PURCHASE,
+            order=dict(
+                id=sent["id"], version=claimed["version"], policy=policy["stamp"]
+            ),
+        )
+        sale = receipt["id"]
+        self.order("history", status=403, id=sale)
+        self.order("dispute", participant, id=sale, version=1)
+        self.order(
+            "correct",
+            owner,
+            id=sale,
+            version=2,
+            reason="split",
+            credit=dict(mode="shared", shares={colleague: 6000, self.seller_id: 4000}),
+        )
+        correction, dispute, proposal = self.order("history", owner, id=sale)["events"]
+        initial = proposal["evidence"]
+        self.assertEqual(initial["source"], "order")
+        self.assertEqual(initial["order"], sent["id"])
+        self.assertEqual(initial["creator"], self.seller_id)
+        self.assertEqual(initial["cashier"], self.user["id"])
+        self.assertEqual(proposal["actor"], self.user["id"])
+        self.assertEqual(initial["allocated"], {colleague: PURCHASE["amount"]})
+        self.assertEqual(dispute["actor"], colleague)
+        self.assertEqual(dispute["evidence"]["responses"], {colleague: "dispute"})
+        revised = correction["evidence"]
+        self.assertEqual(revised["approver"], correction["actor"])
+        self.assertNotIn(
+            revised["approver"], (self.seller_id, colleague, self.user["id"])
+        )
+        self.assertEqual(
+            revised["allocated"], {colleague: 60000, self.seller_id: 40000}
+        )
+        self.assertEqual(revised["responses"], {})
+
     def test_pos(self) -> None:
+        """Credit only active mappings valid at the time of the imported sale."""
         self.order("configure", self.owner_session, rules=RULES)
-        self.order("map", self.owner_session, id=self.seller_id, external="S")
+        owner = self.owner_session
+        since = int(time.time()) - 60
+        with patch("commercial.orders.time") as clock:
+            clock.time.return_value = since
+            self.order("map", owner, id=self.seller_id, external="S")
+            self.order("map", owner, id=self.seller_id, external="D")
         tickets = [
             dict(
                 reference=ref,
                 channel="cash",
                 currency="UYU",
                 amount=1000,
-                seller=ref,
-                occurred=int(time.time()),
+                seller=seller,
+                occurred=occurred,
             )
-            for ref in ("S", "X")
+            for ref, seller, occurred in (
+                ("VALID", "S", since),
+                ("UNMAPPED", "X", since),
+                ("OLD", "S", since - 1),
+                ("FUTURE", "S", since + 86400),
+                ("UNDATED", "S", None),
+                ("NOSELLER", None, since),
+                ("REMAPPED", "S", since),
+                ("INACTIVE", "D", since),
+            )
         ]
         source = dict(
             kind="pos-v1", payload=json.dumps(dict(version="pos-v1", tickets=tickets))
@@ -428,18 +493,31 @@ class Orders(fixtures.SalesFixture):
         state = self.delivery(
             "approve", self.delivery("preview", source=source), source=source
         )
-        for _ in tickets:
+        for ticket in tickets:
+            if ticket["reference"] == "REMAPPED":
+                self.order("map", owner, id=self.user["id"], external="S")
+            if ticket["reference"] == "INACTIVE":
+                self.change(
+                    "users/" + self.seller_id,
+                    active=False,
+                    version=1,
+                    branch_id=self.branch_id,
+                    role="seller",
+                )
             state = self.delivery("sync", state)
         with Database(self.config.database).transaction() as conn:
-            self.assertEqual(
-                [
-                    json.loads(r[0])["credit"]["mode"]
-                    for r in conn.execute(
-                        "SELECT evidence FROM order_event ORDER BY rowid"
-                    )
-                ],
-                ["individual", "pending"],
-            )
+            evidence = [
+                json.loads(r[0])
+                for r in conn.execute("SELECT evidence FROM order_event ORDER BY rowid")
+            ]
+        self.assertEqual(len(evidence), len(tickets))
+        self.assertEqual(evidence[0]["credit"]["mode"], "individual")
+        self.assertEqual(evidence[0]["allocated"], {self.seller_id: 1000})
+        self.assertEqual(evidence[0]["mapping"]["since"], since)
+        for proposal in evidence[1:]:
+            self.assertEqual(proposal["credit"]["mode"], "pending")
+            self.assertEqual(proposal["allocated"], {})
+            self.assertIsNone(proposal["mapping"])
         split = Credit(mode="shared", shares={"a" * 32: 6000, "b" * 32: 4000})
         self.assertEqual(list(allocate(100001, split).values()), [60001, 40000])
 
