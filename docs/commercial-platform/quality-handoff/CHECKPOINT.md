@@ -557,3 +557,29 @@ b0c13d07b994d188eb19862dfce6f49ee99b9a3b.
 1,008 strict tests with two workers and the Debian review bridge against
 8ae001bc1. Preserve this web source and output during the run. Check
 ../integration3.log and ../mypy-full4.log before reporting their results.
+
+## A05 sampled traffic and economic consistency
+
+The previous integration run completed 463 tests OK in 100.488 seconds.
+The watch setup exception uses labels=[1] in test_chat_stop_camera_watch.py
+to check cleanup. Parity replaces fit with a mock. ../mypy-full4.log
+reported no issues in 516 files and an unused frigate.http config section.
+The Linux snapshot predates the following commercial-only changes.
+
+- ../a05-mixed1.log reproduced a five-entry bucket and 11 dwell-only
+  buckets producing 60 reported minutes. 198199e4c counts only intervals
+  with a crossing for the sampled rate and includes crossing availability
+  in the period match. An exit can support a zero entry count. This is
+  activity evidence, never a claim of monitored uptime. All quality flags
+  still apply. ../a05-mixed2.log passed all 23 Insights and spatial tests.
+- ../a05-econ1.log reproduced misleading hourly results and a forecast on
+  incomplete evidence. d04124f2c counts unsupported slots in the official
+  report, staff questions and weekly entry forecast using one SQL predicate.
+  Filtering rows would conceal duplicates. ../a05-econ2.log passed both
+  failures. ../a05-econ3.log passed 26 tests in test_staff_chat,
+  test_forecast and Sales.test_aggregate_coverage. No money or historical
+  data changes. Hide traffic comparisons before reverting these commits.
+- The offline spatial contract remains distinct from the time grid and
+  pixel motion. Inspect ../a05-build1.log, ../a05-browser1.log and rates.png
+  for the separate commercial interface changes. Continue monitoring
+  ../nvr-full5.log. Both tests use synthetic evidence only. No push.
