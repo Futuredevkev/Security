@@ -505,3 +505,55 @@ data, real model or scheduled work. Preserve the external lab logs.
 isolated snapshot updated with the three Python changes since d22cfe56e.
 Run the full strict browser suite with the documented WSL review bridge.
 Continue individual matrix review, storage failure tests and role flows.
+
+## Historical settings comparison and question boundaries
+
+Correction to the sensor inventory above. The first stage handoff
+(continuation-pack/01-commercial-mobile-orders.md line 8) explicitly
+identifies sensors/console.md and sensors/validation.md at 087b8671e.
+Both match afcf97583 and 8ae001bc1. Simulated UI and isolated API evidence
+remain separate. The guide lookup is resolved.
+
+For each revision extract web/e2e/specs and web/e2e/scripts/lint-specs.mjs
+with git archive into a separate empty directory. From that directory run
+node web/e2e/scripts/lint-specs.mjs. Normalize separators and compare
+multisets of relative paths and rules, retaining repeated diagnostics.
+../spec-history-01 contains all five raw outputs. aa063a28d (48 files),
+afcf97583 and 1347e593c (50 each) all exited 1 with identical multisets.
+da5a31627 and 8ae001bc1 passed all 50 with the same checker. The worktree
+also passed. Each stem below denotes web/e2e/specs/settings/<stem>.spec.ts.
+
+| Stem | Missing mobile test | Fixed wait | Vacuous text length |
+| --- | ---: | ---: | ---: |
+| camera-detect-scene | 1 | 0 | 0 |
+| camera-ffmpeg-streams | 1 | 0 | 0 |
+| camera-live-streams | 1 | 0 | 0 |
+| camera-live-transcode | 1 | 0 | 0 |
+| detection-models | 1 | 0 | 0 |
+| genai | 1 | 1 | 0 |
+| go2rtc-streams | 1 | 0 | 0 |
+| hwaccel-args | 1 | 0 | 0 |
+| object-filters | 1 | 0 | 0 |
+| runtime-overrides | 1 | 0 | 0 |
+| section-reset | 1 | 0 | 0 |
+| semantic-search | 1 | 1 | 0 |
+| telemetry-analytics | 1 | 0 | 0 |
+| ui-settings | 1 | 3 | 1 |
+
+The prior transcode suite skipped all mobile tests. da5a31627 kept the
+desktop-only limitation on two drag cases and enabled the other mobile
+cases. Static lint does not demonstrate that touch drag works.
+
+../linux-full4.log reported 2,763 tests OK in 435.1 seconds. Check skips
+separately. ../selector-contract1.log passed all seven tests run with
+../py/Scripts/python -u -m unittest -v commercial.tests.test_local_ai.
+A loopback double cannot demonstrate real provider capabilities. Keep
+real model validation blocked on explicit approval. The two assistants
+retain separate identities, routes and authorities. Further cross-session
+browser work is pending. Stable feat/security-automation-suite remains at
+b0c13d07b994d188eb19862dfce6f49ee99b9a3b.
+
+../build-full5.log passed TypeScript and Vite. ../nvr-full5.log started
+1,008 strict tests with two workers and the Debian review bridge against
+8ae001bc1. Preserve this web source and output during the run. Check
+../integration3.log and ../mypy-full4.log before reporting their results.
