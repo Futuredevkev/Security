@@ -225,6 +225,22 @@ class SecurityChat(unittest.TestCase):
         )
         self.assertEqual({row["site"] for row in self.ask("Sensors")["rows"]}, {"lab"})
 
+    def test_expired_session_cannot_replay_evidence(self) -> None:
+        """A previous revision does not authorize reads past session expiry."""
+        revision = self.ask("Events last night")["revision"]
+        expired = create_encoded_jwt(
+            "alex", "admin", int(time.time()) - 60, self.app.jwt_token
+        )
+        for question in ("", "Events last night", "Only deposito"):
+            with self.subTest(question=question):
+                reply = self.client.post(
+                    self.path,
+                    json={"question": question, "revision": revision},
+                    headers={"authorization": "Bearer " + expired},
+                )
+                self.assertEqual(reply.status_code, 403)
+                self.assertNotIn("rows", reply.json())
+
     def test_sources(self):
         """Keep simultaneous incidents separate and verify event ownership."""
         repo = self.lab.svc.repo
