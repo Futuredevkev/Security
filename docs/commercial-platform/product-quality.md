@@ -206,6 +206,9 @@ visual, WCAG 2.2 AA, and HTTP-LAN gap:
 | 5fa25da55 | Removed read-only `orders`/`campaigns` list endpoints from SQLite writer lock, streamlined `sales.read` release re-authorization, and narrowed single-interval `campaign_rules.py` seeks while keeping 512-row gen-0 batching. Symmetric desktop `order_load` passed all gates with 0 errors. |
 | 3a7eed6bc | Upgraded `commercial/web` WCAG 2.2 AA contrast tokens (Light `--muted-foreground` 6.2:1, HC Light 12.4:1), uniform `<textarea>`/`<select>`/`Team.tsx` `<Input>` styling, `forced-colors` button/panel borders, `prefers-reduced-motion`, and keyboard-focusable `SalesReports.tsx` table scrolling (`tabIndex=0`). |
 | 55d9fdfb7 | Upgraded NVR `theme-default.css` and `theme-high-contrast.css` WCAG 2.2 AA tokens (Dark muted/secondary 5.92:1/6.72:1, Light selected 6.46:1, Dark input 0 0% 42%), styled `ReviewLab.tsx` `<select>` controls, added keyboard-focusable `Sensors.tsx` open-incidents list (`tabIndex=0`), and added `crypto.getRandomValues` UUIDv4 fallback in `SecurityChat.tsx` for plain-HTTP LAN NVR deployments. |
+| 86831d2d8 | Completed individual evaluation of all 1,050 rows in `quality-handoff/matrix.csv` (0 unassessed), regenerated `modules.csv` (619 Python files) and `inventory.csv` (all four control points), and updated benchmark and audit documentation. |
+| 4a5122486 | Mounted NVR chrome and `#pageRoot` atomically after `AuthProvider` settles, redirected unauthenticated sessions before mounting child routes, and disabled redundant SWR `"profile"` retries/revalidations (closing 14 strict-mode NVR E2E failures). |
+| 76b4401fd | Switched `SecurityChat.tsx` thread updates to functional updaters and guarded post-reply focus restoration so it never steals focus from `Chat name` or active controls (achieving 858/858 strict NVR Playwright passes, 0 failures). |
 
 ### Visual before/after evidence and WCAG 2.2 AA checks
 

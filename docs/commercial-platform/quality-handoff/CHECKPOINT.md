@@ -809,3 +809,50 @@ Docker containers left untouched.
   HOLD (conditional), Production NOT APPROVED (HOLD).
 - Next: commit Step 6 documentation updates and run Step 7 final serial
   revalidation across all suites on the committed final candidate.
+
+### Final serial revalidation (runtime HEAD 76b4401fd)
+
+Final serial validation uncovered and closed two additional NVR frontend races
+before sealing the candidate:
+
+- `4a5122486`: Mounted NVR chrome (`Sidebar`, `Statusbar`, `CommandMenu`,
+  `Bottombar`) and `#pageRoot` atomically only after `AuthProvider` settles
+  (redirecting unauthenticated sessions to `/login` without mounting child
+  routes), disabled `shouldRetryOnError` on `AuthProvider` `"profile"`, and set
+  `revalidateIfStale: false, revalidateOnFocus: false` in `AccountSettings.tsx`
+  and `GeneralSettings.tsx`. Resolved 14 strict-mode failures observed during
+  the first full 1,010-test NVR run (`auth.spec.ts` profile abort + 12
+  `command-menu`/`RestartDialog` early-mount races).
+- `76b4401fd`: Switched `SecurityChat.tsx` thread updates (`ask`, rename, new,
+  delete) to functional `setThreads((old) => ...)` updaters and guarded the
+  post-reply `requestAnimationFrame` focus restoration so it never steals focus
+  from `Chat name` or other focused controls. Resolved the final 1/1,010 race
+  failure (`chat.spec.ts:597`, verified 30/30 on 5x repeats).
+
+Preserved prior attempts during Step 7:
+
+- First `commercial/web` Playwright run after harness server restart timed out
+  on test 1 cold Chromium screenshot (`74/75`); immediate clean repeat passed
+  `75/75` (test 1 in 3.4 s).
+- First full strict NVR Playwright run at `86831d2d8` produced 14 failures
+  (fixed in `4a5122486`); second run at `4a5122486` produced 1 failure (fixed
+  in `76b4401fd`); third run at `76b4401fd` passed with zero failures.
+
+Final verified results (all run serially, zero relaxed gates):
+
+- `python testing-scripts/check_continuation.py`: PASS (12 normalized match + 1 identical digest).
+- `ruff check` and `ruff format --check` (`commercial sensors frigate local_ai.py`): PASS (621 files formatted, 0 errors).
+- `mypy --strict --follow-imports=silent commercial sensors local_ai.py`: PASS (102 source files, 0 issues).
+- `unittest discover -s sensors -t .`: **22/22 OK** (2.7 s).
+- `unittest discover -s commercial/tests`: **200/200 OK** (120.7 s; Staff bank 40: 13.57 / 19.02 / 23.04 ms).
+- `commercial.deployment.package` + `zipfile -t` + `rehearse.py` (`COMMERCIAL_PREVIOUS=afcf97583`): **2/2 OK** (1.04 s; ZIP SHA-256 `d58d41d4bc35faadc903f0579f2a63adc261fee7849221ef81d1b37bf27ec4e8`, 937,309 bytes; DB 1,036,288 bytes, backup 31 ms, restore 15 ms, schema 14, `sales_freeze=1`, `sessions=0`).
+- Clean-archive `order_load` (paired + mixed, 100 / 1,000 / 10,000 profiles, 0 errors): 10k paired `purchase 12.94/20.66/23.67`, `list 7.49/12.17/24.56`, `ranking 46.09/60.91/64.68`, `review 82.25/97.72/135.27 ms` (peak 101.7 MiB); 10k mixed `purchase 21.86/37.22/42.27`, `list 14.22/27.51/46.35`, `ranking 41.69/79.56/90.59`, `review 86.16/107.01/112.91 ms` (peak 101.2 MiB).
+- Offline Linux Docker (`security-local-frigate:latest`, `--network none --cpus 2 --memory 3g --tmpfs /tmp:size=1024m,exec`):
+  - `generate_api_auth_spec.py --check`: PASS (`docs/static/frigate-api.yaml is up to date`).
+  - `generate_config_translations.py`: PASS (`global.json` and `cameras.json` byte-identical after LF normalization).
+  - 30-module integration suite: **463/463 OK** (22.6 s).
+  - Full `python3 -u -m frigate.test -j 1`: **12/12 groups, 2,763/2,763 OK** (142.3 s).
+- `commercial/web` (`i18n:check`, `lint`, `build`, `playwright test --workers=1` with real OpenCV `ORDER_QR_PYTHON`): **75/75 passed** (0 failed, 0 skipped, 5.0 m).
+- `web` (`i18n:extract:ci` 2,682 keys 0 diff, `e2e:lint` 50 specs OK, `e2e:build`, full strict Playwright `E2E_STRICT_ERRORS=1` with offline Linux ASGI `FRIGATE_REVIEW_TEST_IMAGE=security-local-frigate:latest`): **858 passed, 152 skipped (desktop-only on mobile project), 0 failed** (6.9 m).
+- Temporary staging directories retired; repository clean; `feat/security-automation-suite` untouched at `b0c13d07b994d188eb19862dfce6f49ee99b9a3b`; no `git push` performed.
+- Independent decisions: Laboratory **APPROVED**; Pilot **HOLD (conditional)**; Production **NOT APPROVED (HOLD)**.
