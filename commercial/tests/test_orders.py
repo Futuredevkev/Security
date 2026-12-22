@@ -138,6 +138,62 @@ class Orders(fixtures.SalesFixture):
         item = self.order("save", draft=self.draft)
         return self.order("send", id=item["id"], version=1)
 
+    def test_order_policy_scope_and_price_boundaries(self) -> None:
+        """Apply the tightest cap at each step and reject stale policy snapshots."""
+        owner = self.owner_session
+        self.order("configure", owner, level="organization", rules={"discount": 1000})
+        self.order("configure", owner, level="business", rules={"discount": 500})
+        self.order("configure", owner, rules=dict(RULES, discount=800))
+        self.order(
+            "configure",
+            owner,
+            status=409,
+            level="register",
+            register_id=self.register,
+            rules={"prices": {"A": 1}},
+        )
+        policy = self.order("list")["policy"]
+        self.assertEqual(policy["discount"], 500)
+        self.assertEqual(policy["origins"]["discount"], "business")
+
+        def draft(amount: int) -> Row:
+            return dict(self.draft, items=[dict(sku="A", quantity=2, amount=amount)])
+
+        self.order("save", status=409, draft=draft(56999))
+        self.order("save", status=409, draft=draft(60001))
+        item = self.order("save", draft=draft(57000))
+        sent = self.order("send", id=item["id"], version=item["version"])
+        self.order(
+            "configure",
+            owner,
+            level="register",
+            register_id=self.register,
+            rules={"discount": 300},
+        )
+        desk = dict(register_id=self.register, token=sent["token"])
+        self.order("claim", self.desk, status=409, **desk)
+        self.assertEqual(self.order("list")["items"][0]["state"], "sent")
+        self.order(
+            "configure",
+            owner,
+            level="register",
+            register_id=self.register,
+            version=1,
+            rules={"discount": 900},
+        )
+        self.order(
+            "configure", owner, level="business", version=1, rules={"discount": 600}
+        )
+        # The new cap would permit this amount, but the seller saw older terms.
+        self.order("claim", self.desk, status=409, **desk)
+        saved = self.order(
+            "save", id=item["id"], version=sent["version"], draft=draft(57000)
+        )
+        fresh = self.order("send", id=item["id"], version=saved["version"])
+        self.assertTrue(self.order("claim", self.desk, **desk)["denied"])
+        desk["token"] = fresh["token"]
+        self.assertEqual(self.order("claim", self.desk, **desk)["state"], "taken")
+
     def test_atomic(self) -> None:
         self.order("save", status=409, draft=self.draft)
         self.call("overview", 403, client=self.seller)
