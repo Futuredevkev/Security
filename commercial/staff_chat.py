@@ -321,17 +321,20 @@ def _report(
         if q.days != 1 or snap["currency"] != c.currency:
             warnings.append("flowWindow")
             return
-        rows = _hours(c, *_bounds(end, 1, c.zone)) if not warnings else []
-        if (
-            rows
-            and sum(r["gross"] for r in rows) == current["gross"]
-            and sum(r["tickets"] for r in rows) == current["tickets"]
+        if warnings:
+            return
+        rows = _hours(c, *_bounds(end, 1, c.zone))
+        if not rows:
+            warnings.append("coverage")
+        elif (
+            sum(r["gross"] for r in rows) != current["gross"]
+            or sum(r["tickets"] for r in rows) != current["tickets"]
         ):
+            warnings.append("check")
+        else:
             out["rows"] = rows
             if not any(r["contrast"] for r in rows):
                 warnings.append("noContrast")
-        else:
-            warnings.append("coverage")
         return
     if tool == "repeat":
         cohort = snap["cohort"]

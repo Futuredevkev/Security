@@ -229,6 +229,15 @@ class StaffChat(SalesFixture):
             101,
         )
 
+    def test_expired_session_cannot_replay_evidence(self) -> None:
+        """Reject a repeated question after the staff session expires."""
+        ask(self.owner_session, self.branch_id, "Sales", evidence=True)
+        with self.db.transaction(write=True) as db:
+            db.execute(
+                "UPDATE sessions SET expires=0 WHERE organization_id=?", (self.org,)
+            )
+        ask(self.owner_session, self.branch_id, "Sales", 401, evidence=True)
+
     def test_access(self) -> None:
         """Test two identically named organizations each with two branches."""
         second = self.branch("South")
@@ -396,12 +405,35 @@ class StaffChat(SalesFixture):
         )
         with self.db.transaction(write=True) as db:
             db.execute("UPDATE flow_bucket SET late=1 WHERE ts=1735700400")
-        self.assertFalse(read()["rows"])
+        late = read()
+        self.assertFalse(late["rows"])
+        self.assertIn("coverage", late["warnings"])
+        self.assertNotIn("check", late["warnings"])
         with self.db.transaction(write=True) as db:
             db.execute("UPDATE flow_bucket SET late=0, entries=8 WHERE ts=1735700400")
         recovered = read()["rows"]
         self.assertEqual(sum(r["entries"] for r in recovered), 295)
         self.assertEqual(sum(r["gross"] for r in recovered), 100)
+
+        # Keep all traffic samples intact while the two sales sources disagree.
+        def set_totals(gross: int, tickets: int) -> None:
+            with self.db.transaction(write=True) as db:
+                db.execute(
+                    """UPDATE sales_day SET gross=?, tickets=?
+                    WHERE organization_id=? AND branch_id=?
+                    AND currency='UYU' AND day='2025-01-01'""",
+                    (gross, tickets, self.org, self.branch_id),
+                )
+
+        for gross, tickets in ((101, 1), (100, 2)):
+            with self.subTest(gross=gross, tickets=tickets):
+                set_totals(gross, tickets)
+                conflict = read()
+                self.assertFalse(conflict["rows"])
+                self.assertIn("check", conflict["warnings"])
+                self.assertNotIn("coverage", conflict["warnings"])
+                set_totals(100, 1)
+                self.assertEqual(read()["rows"], recovered)
 
     def test_selector(self) -> None:
         """Malformed and unavailable selectors cannot replace verified rows."""
