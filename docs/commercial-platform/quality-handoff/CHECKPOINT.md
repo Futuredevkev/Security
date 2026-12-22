@@ -462,3 +462,46 @@ a deliberate model-list 429. Investigate ../grid3.log on a separate
 package mounted privately for type analysis. The headless package alone
 lacked cv2.face. MYPYPATH incorrectly treated vendor code as project code
 in the second attempt. Preserve all attempts and the single working CSV.
+
+## History, selection and grid regression review
+
+Continue the full owner.txt and PROMPT-AUDITORIA-INTEGRAL mandate. Only
+codex/product-quality is writable. No push, deployment, camera, private
+data, real model or scheduled work. Preserve the external lab logs.
+
+- ../mypy-full3.log passed 516 source files with the private OpenCV contrib
+  type mount. The earlier isolated Linux baseline in ../linux-full3.log
+  reported 2,762 tests OK. ../integration2.log reported 462 OK with overlap.
+- ../nvr-full4.log finished with 843 passes, 152 profile skips and seven
+  failures. Four Live transitions involved camera frames, two cases used
+  an intentional model-list 429 and mobile storage reached a missing mock.
+  fefca0d2a waits for the measured grid. bdb28c335 scopes the expected
+  response and provides synthetic admin storage. ../grid3.log passed 16
+  with two skips, ../grid4.log passed 48 with six skips and the worktree
+  rerun ../grid-final.log passed 21 with 17 profile skips. A full repeat
+  is still required.
+- e6f2b8de5 makes History actions operable with Shift+F10 and Enter or
+  touch. The drawer has a title and deletion returns focus on cancellation.
+  Viewer review retries require confirmation. The API owns authorization.
+  ../history2.log passed four cases. ../history3.log passed 16 including
+  exports. The synthetic timeline provides no playback quality evidence.
+- a5c63d16c shares the request between ReviewCard and ReviewActionGroup.
+  They used different criteria for the same POST. Both now require a true
+  success flag, keep failed items available and stop duplicate submission
+  in the mounted control. Only the submitted IDs leave the selection.
+  A 15-second timeout does not cancel server work. Refresh before retrying.
+  ../delete1.log passed six cases including 320 px and delayed responses.
+  ../deletelint1.log found an unused import, fixed before deletelint2.log.
+  test_post_reviews_delete_non_existent_id documents idempotent success.
+  Do not infer physical removal from this response. Reverting the UI
+  cannot restore video. No actual footage was used.
+- The received tree contains all 15 commercial guides in mandate line 9
+  and root AGENTS.md. No separately named final sensor transfer was found.
+  Keep the guide check separate from functional acceptance. The two table
+  markup rows remain in the matrix. 1,049 IDs include 942 unassessed.
+
+../delete2.log passed all six cases with the revised success notice. Check
+../linux-full4.log, ../integration3.log and ../mypy-full4.log for the
+isolated snapshot updated with the three Python changes since d22cfe56e.
+Run the full strict browser suite with the documented WSL review bridge.
+Continue individual matrix review, storage failure tests and role flows.
