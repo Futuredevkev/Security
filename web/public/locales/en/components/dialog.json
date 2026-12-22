@@ -187,7 +187,7 @@
       "selection_one": "Delete all recorded video associated with {{count}} selected review item? This cannot be undone.",
       "selection_other": "Delete all recorded video associated with {{count}} selected review items? This cannot be undone.",
       "toast": {
-        "success": "Video footage associated with the selected review items has been deleted successfully.",
+        "success": "The server processed the deletion request.",
         "error": "Failed to delete: {{error}}"
       }
     },

@@ -508,6 +508,9 @@ test.describe("Review select all @high @mobile", () => {
     } finally {
       release();
     }
+    await expect(
+      page.getByText("The server processed the deletion request."),
+    ).toBeVisible();
     await expect(page.getByText(/1.*selected/i)).toBeVisible();
     await expect(select(2)).toHaveAttribute("aria-pressed", "true");
     const ids = selectAllReviews.slice(0, 2).map((review) => review.id);
