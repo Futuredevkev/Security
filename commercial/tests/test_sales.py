@@ -809,6 +809,54 @@ os._exit(38)
         self.assertNotIn(proof, dump)
         self.assertNotIn(code, dump)
 
+    def test_ranking_release_rechecks_the_complete_page_once(self) -> None:
+        """Preserve order and recheck every grant before stripping internal IDs."""
+        from commercial.sales_benchmark import _seed
+        from commercial.sales_reports import release_ranking
+        from commercial.service import Refusal
+
+        self.member()
+        _seed(self, 1, 51)
+        scope = self.org, self.branch_id
+
+        def page() -> Row:
+            return {
+                "items": [
+                    dict(subject=f"{i:032x}", member_id=f"{i:032x}", name=f"Member {i}")
+                    for i in range(50, 0, -1)
+                ]
+            }
+
+        with self.db.transaction(write=True) as conn:
+            release_ranking(conn, scope, {"items": []})
+            stale = page()
+            stale["items"][-1]["name"] = "Previous name"
+            with self.assertRaises(Refusal):
+                release_ranking(conn, scope, stale)
+            wrong = page()
+            wrong["items"][0]["member_id"] = wrong["items"][1]["member_id"]
+            with self.assertRaises(Refusal):
+                release_ranking(conn, scope, wrong)
+            with self.assertRaises(Refusal):
+                release_ranking(conn, (self.org, "b" * 32), page())
+            result = page()
+            statements: list[str] = []
+            conn.set_trace_callback(statements.append)
+            try:
+                release_ranking(conn, scope, result)
+            finally:
+                conn.set_trace_callback(None)
+            self.assertEqual(
+                result["items"], [{"name": f"Member {i}"} for i in range(50, 0, -1)]
+            )
+            conn.execute(
+                "UPDATE loyalty_link SET segmentation=0 WHERE member_id=?",
+                (f"{24:032x}",),
+            )
+            with self.assertRaises(Refusal):
+                release_ranking(conn, scope, page())
+            self.assertEqual(len(statements), 1)
+
     def test_ranking_expired_lots_and_tied_pages(self) -> None:
         """Page by stable identity and subtract only the matching expired lots."""
         from commercial.sales_benchmark import _seed

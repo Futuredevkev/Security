@@ -176,17 +176,39 @@ def release_ranking(
     conn: sqlite3.Connection, scope: tuple[str, str], result: Row
 ) -> None:
     """Withhold the page on a concurrent withdrawal, closure or identity change."""
-    for item in result["items"]:
-        row = conn.execute(
-            """SELECT c.name FROM loyalty_link l JOIN customer c ON c.id=l.customer_id
-        JOIN loyalty_member m ON m.id=l.member_id
-        WHERE l.organization_id=? AND l.branch_id=? AND l.customer_id=? AND l.member_id=?
-        AND l.segmentation=1 AND c.active=1 AND m.active=1
-        AND NOT EXISTS(SELECT 1 FROM portal_request WHERE customer_id=c.id)""",
-            (*scope, item.pop("subject"), item.pop("member_id")),
-        ).fetchone()
-        if not row or row[0] != item["name"]:
-            raise Refusal(409, "stale_version")
+    items = result["items"]
+    if not items:
+        return
+    # This check holds the register writer. Fetch the entire bounded page in
+    # one statement, keeping the customer, member and display name together.
+    # Drive the join from the page. An IN filter alone can scan every
+    # segmented member in the branch before checking the requested IDs.
+    placeholders = ",".join("(?,?)" for _ in items)
+    identities = [
+        value for item in items for value in (item["subject"], item["member_id"])
+    ]
+    visible = {
+        (subject, member, name)
+        for subject, member, name in conn.execute(
+            f"""WITH requested(subject,member) AS (VALUES {placeholders})
+            SELECT l.customer_id,l.member_id,c.name
+            FROM requested r CROSS JOIN loyalty_link l
+            JOIN customer c ON c.id=l.customer_id
+            JOIN loyalty_member m ON m.id=l.member_id
+            WHERE l.organization_id=? AND l.branch_id=?
+            AND l.customer_id=r.subject AND l.member_id=r.member
+            AND l.segmentation=1 AND c.active=1 AND m.active=1
+            AND NOT EXISTS(SELECT 1 FROM portal_request WHERE customer_id=c.id)""",
+            (*identities, *scope),
+        )
+    }
+    if any(
+        (item["subject"], item["member_id"], item["name"]) not in visible
+        for item in items
+    ):
+        raise Refusal(409, "stale_version")
+    for item in items:
+        del item["subject"], item["member_id"]
 
 
 def report(
