@@ -175,6 +175,8 @@ def history(
                 local.hour,
                 local.minute,
                 local.fold,
+                # A dwell sample cannot stand in for a crossing in a matched slot.
+                bool(entries or exits),
                 access,
                 version,
             )
@@ -204,7 +206,9 @@ def history(
                 if cell not in cells:
                     cells[cell] = Totals()
                 cells[cell].add(values)
-                minutes[cell] = minutes.get(cell, 0) + 5
+                # Keep quality flags and dwell statistics from all buckets.
+                # Only crossing records contribute to the sampled rate.
+                minutes[cell] = minutes.get(cell, 0) + (5 if entries or exits else 0)
             if entries or exits:
                 key = f"{local.weekday()}-{local.hour}"
                 heat[key] = heat.get(key, 0) + entries

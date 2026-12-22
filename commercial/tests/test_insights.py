@@ -317,6 +317,40 @@ class Insights(AdministrationFixture):
         self.assertEqual(dwell["heat"], {})
         self.assertEqual(dwell["access_rates"], {})
 
+    def test_dwell_only_buckets_cannot_extend_crossing_rates(self) -> None:
+        """Require crossing evidence for each sampled slot in both windows."""
+        from datetime import datetime
+
+        start = int(datetime(2026, 1, 3, 15, tzinfo=UTC).timestamp())
+        query = "&days=7&end=2026-01-03&access_id=" + self.access
+        with self.db.transaction(write=True) as conn:
+            conn.executemany(
+                """INSERT INTO flow_bucket(organization_id,installation_id,
+                access_id,version,ts,entries,samples,dwell_seconds)
+                VALUES(?,?,?,1,?,?,10,300)""",
+                [
+                    (
+                        self.org,
+                        self.device,
+                        self.access,
+                        base + 300 * i,
+                        5 if not i else 0,
+                    )
+                    for base in (start - 604800, start)
+                    for i in range(12)
+                ],
+            )
+        sparse = self.read(query)
+        self.assertEqual(sparse["heat"], {"5-12": 5})
+        self.assertEqual(sparse["access_rates"], {})
+
+        with self.db.transaction(write=True) as conn:
+            conn.execute("UPDATE flow_bucket SET entries=1 WHERE ts>=?", (start,))
+        current = self.read(query)["access_rates"]["5-12"]
+        self.assertEqual(current["entriesPerHour"], 12)
+        self.assertNotIn("previousRate", current)
+        self.assertNotIn("hypothesis", current)
+
     def test_access_rates(self) -> None:
         """Keep sparse, ambiguous and multi-access data out of sampled rates."""
         from datetime import datetime
