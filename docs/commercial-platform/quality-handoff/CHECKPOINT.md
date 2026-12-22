@@ -691,3 +691,36 @@ the new mixed and paired runs and connection setup costs. Both runs
 completed without request errors but ranking still missed p95.
 No rollout. Continue checking attribution, recovery and the strict NVR
 suite in ../nvr-full6.log. Preserve prior attempts.
+
+## Credit evidence and independent roles
+
+37dce89a1 and 7ea0e6498 add commercial tests only. Repeat using the lab
+interpreter with python -m unittest -v and these fully qualified cases.
+
+- commercial.tests.test_orders.CreditAllocation
+- commercial.tests.test_orders.Orders.test_unassigned_credit_and_independent_correction
+- commercial.tests.test_orders.Orders.test_creator_is_not_the_credited_seller
+- commercial.tests.test_orders.Orders.test_pos
+
+The allocation check uses 103 amounts times three weight vectors (two,
+three and eight participants), forward and reversed. It verifies conservation,
+error below one minor unit per participant and stable ties. The first
+correction fixture supplied a reason outside the enum and got HTTP 422
+(../credit1.log). With a valid reason both checks passed (../credit2.log).
+A pending sale kept the original evidence, identified the reviewer, left
+the review queue and allowed acceptance by the new participant.
+
+../posbound1.log and ../posbound2.log preserve both POS attempts. In
+the final run, an exact mapping time qualified. Earlier and future sales,
+missing time or identity, unknown, remapped and deactivated staff each
+produced an empty allocation with pending credit. A distinct presale
+creator could not read the credited seller's history before being included.
+A separate cashier converted the order. The credited participant disputed
+it and a fourth account corrected it, requiring new responses. Both
+tests passed. Prior integration evidence for shared and collective sales,
+half-cent rounding, partial returns and symbolic opt-out comes from
+../commercial-after-a05.log. Repeat the whole suite after these additions.
+
+The matrix now has 870 unassessed entries. Keep browser and import
+provenance checks distinct from these synthetic API results. The NVR
+strict browser run is in ../nvr-full6.log after a successful build.
