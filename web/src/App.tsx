@@ -114,12 +114,23 @@ function DefaultAppView() {
     );
   }
 
+  const showChrome =
+    !auth.isLoading && (!auth.isAuthenticated || Boolean(auth.user));
+
   return (
     <div className="size-full overflow-hidden">
-      <ChromeErrorBoundary>{isDesktop && <Sidebar />}</ChromeErrorBoundary>
-      <ChromeErrorBoundary>{isDesktop && <Statusbar />}</ChromeErrorBoundary>
-      <ChromeErrorBoundary>{isDesktop && <CommandMenu />}</ChromeErrorBoundary>
-      <ChromeErrorBoundary>{isMobile && <Bottombar />}</ChromeErrorBoundary>
+      <ChromeErrorBoundary>
+        {showChrome && isDesktop && <Sidebar />}
+      </ChromeErrorBoundary>
+      <ChromeErrorBoundary>
+        {showChrome && isDesktop && <Statusbar />}
+      </ChromeErrorBoundary>
+      <ChromeErrorBoundary>
+        {showChrome && isDesktop && <CommandMenu />}
+      </ChromeErrorBoundary>
+      <ChromeErrorBoundary>
+        {showChrome && isMobile && <Bottombar />}
+      </ChromeErrorBoundary>
       {isIOS && isPWA && (
         // iOS 26+ blurs the top of a Home Screen web app unless an opaque,
         // fixed, full-width box sits under the status bar

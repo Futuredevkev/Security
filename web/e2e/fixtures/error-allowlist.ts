@@ -21,4 +21,14 @@ export const GLOBAL_ALLOWLIST: RegExp[] = [
   // on a stable connection.
   // -------------------------------------------------------------------------
   /failed: net::ERR_ABORTED.*\/assets\//,
+
+  // -------------------------------------------------------------------------
+  // Canceled static i18n locale bundle aborts during navigation/redirect.
+  //
+  // i18next-http-backend eagerly fetches all 28 /locales/<lng>/*.json files
+  // at app bootstrap. Fast redirects (such as unauthenticated -> /login) or
+  // rapid route transitions cancel in-flight locale JSON fetches with
+  // net::ERR_ABORTED while 4xx/5xx failures remain strictly reported.
+  // -------------------------------------------------------------------------
+  /failed: net::ERR_ABORTED.*\/locales\//,
 ];
