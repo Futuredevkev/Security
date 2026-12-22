@@ -403,3 +403,24 @@ activated Monaco's deferred clipboard workaround. Check ../editor3.log.
 The matrix now has 1,046 rows. Full review, outstanding original scope,
 fresh strict web run and Linux reruns remain open. Keep one writer in
 the quality worktree. No push, site access, models or deployment.
+
+### Editor follow-up and assistant boundaries
+
+../editor3.log reproduced Monaco cancellation failures with clipboard
+write permission for the Safari user agent in Chromium. Removed that
+permission. The two new keyboard cases use a Chromium mobile user agent
+at the same touch viewport. Existing mobile cases retain the original
+profile. ../editor4.log passed 16 with eight profile skips. Real WebKit
+and denied clipboard behavior remain unverified. d22cfe56e preserves
+newer edits during a save, blocks overlapping submissions and requires
+a confirmed response for restart. Deploy the API first and revert the
+client first. No actual recorder was restarted.
+
+36219353b extends architecture.md with the two read paths and lab pointer
+rollback. The matrix retains all original rows. Five historical rows
+received initial individual assessments. 953 rows remain unassessed.
+Linux reruns use ../linux-full3.log and ../integration2.log. The isolated
+snapshot matched all six changed Python, test and generated OpenAPI files
+relative to 92b953353. ../chat-build.log passed TypeScript and Vite with
+a chunk warning. Next verify chat, navigation, review lab and legacy grid
+loading in strict Playwright before repeating the complete browser suite.
