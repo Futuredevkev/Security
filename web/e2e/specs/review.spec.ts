@@ -458,6 +458,62 @@ test.describe("Review select all @high @mobile", () => {
     await expect(clear).toHaveCount(0);
   });
 
+  test("a delayed deletion clears only confirmed items and keeps failures selected", async ({
+    frigateApp,
+  }) => {
+    const { page } = frigateApp;
+    await page.setViewportSize({ width: 320, height: 640 });
+    const requests: unknown[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/reviews/delete", async (route) => {
+      requests.push(route.request().postDataJSON());
+      if (requests.length === 1)
+        return route.fulfill({ json: { success: false } });
+      await gate;
+      return route.fulfill({ json: { success: true } });
+    });
+    await frigateApp.goto("/review");
+    const review = new ReviewPage(page, !frigateApp.isMobile);
+    const select = (index: number) =>
+      review.reviewItems
+        .nth(index)
+        .getByRole("button", { name: /Select review item for/i });
+    await expect(review.reviewItems).toHaveCount(3);
+    await select(0).press("Space");
+    await select(1).press("Space");
+    const remove = page.getByRole("button", { name: "Delete", exact: true });
+    const dialog = page.getByRole("alertdialog");
+    const confirm = async () => {
+      await remove.press("Enter");
+      await expect(dialog).toContainText("2 selected review items");
+      await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(remove).toBeFocused();
+    };
+    await confirm();
+    await expect(
+      page.getByText("Could not confirm deletion.", { exact: false }),
+    ).toBeVisible();
+    await expect(select(0)).toHaveAttribute("aria-pressed", "true");
+    await expect(select(1)).toHaveAttribute("aria-pressed", "true");
+    try {
+      await confirm();
+      await expect(remove).toBeDisabled();
+      await select(2).press("Space");
+      await expect(select(2)).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(() => requests.length).toBe(2);
+    } finally {
+      release();
+    }
+    await expect(page.getByText(/1.*selected/i)).toBeVisible();
+    await expect(select(2)).toHaveAttribute("aria-pressed", "true");
+    const ids = selectAllReviews.slice(0, 2).map((review) => review.id);
+    expect(requests).toEqual([{ ids }, { ids }]);
+  });
+
   test("a delayed review leaves only newly added alerts selected", async ({
     frigateApp,
   }) => {

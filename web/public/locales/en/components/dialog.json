@@ -184,9 +184,8 @@
       "footage": "Do you want to delete all recorded video associated with this review item? This cannot be undone.",
       "unconfirmed": "Could not confirm deletion. Refresh the recording list before trying again.",
       "title": "Confirm Delete",
-      "desc": {
-        "selected": "Are you sure you want to delete all recorded video associated with this review item?<br /><br />Hold the <em>Shift</em> key to bypass this dialog in the future."
-      },
+      "selection_one": "Delete all recorded video associated with {{count}} selected review item? This cannot be undone.",
+      "selection_other": "Delete all recorded video associated with {{count}} selected review items? This cannot be undone.",
       "toast": {
         "success": "Video footage associated with the selected review items has been deleted successfully.",
         "error": "Failed to delete: {{error}}"

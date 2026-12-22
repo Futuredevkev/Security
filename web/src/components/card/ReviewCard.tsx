@@ -1,3 +1,4 @@
+import useReviewDeletion from "@/hooks/use-review-deletion";
 import { baseUrl } from "@/api/baseUrl";
 import { useFormattedTimestamp, use24HourTime } from "@/hooks/use-date-utils";
 import { FrigateConfig } from "@/types/frigateConfig";
@@ -75,7 +76,7 @@ export default function ReviewCard({
   const isAdmin = useIsAdmin();
   const skipConfirmation = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [deleting, setDeleting] = useState(false);
+  const { deleting, deleteReviews } = useReviewDeletion();
   const [deleted, setDeleted] = useState(false);
   const actionsLabel = t("recording.button.actionsAt", { time: formattedDate });
   const refreshReviews = useCallback(
@@ -138,29 +139,11 @@ export default function ReviewCard({
     setOptionsOpen(false);
   }, [event, t]);
 
-  const onDelete = useCallback(async () => {
-    if (!isAdmin || deleting) return;
-    setDeleting(true);
-    try {
-      const { data } = await axios.post<{ success: boolean }>(
-        "reviews/delete",
-        { ids: [event.id] },
-      );
-      if (data?.success !== true) {
-        toast.error(t("recording.confirmDelete.unconfirmed"));
-        return;
-      }
-      setDeleted(true);
-      toast.success(t("recording.confirmDelete.toast.success"));
-    } catch (error) {
-      if (!axios.isAxiosError(error)) throw error;
-      toast.error(t("recording.confirmDelete.unconfirmed"));
-      return;
-    } finally {
-      setDeleting(false);
-    }
+  const onDelete = async () => {
+    if (!isAdmin || !(await deleteReviews([event.id]))) return;
+    setDeleted(true);
     await refreshReviews();
-  }, [event.id, isAdmin, deleting, refreshReviews, t]);
+  };
 
   const confirmDelete = () => {
     setOptionsOpen(false);
