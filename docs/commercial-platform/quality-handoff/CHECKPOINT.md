@@ -680,3 +680,14 @@ Recheck the 50-lookups release path in commercial/sales_reports.py.
 ../ranking-page1.log showed 50 statements for 50 members. Check
 ../ranking-page2.log and ../ranking-benchmark1.log before deciding on
 the batched implementation. The working matrix has 885 unassessed rows.
+
+## Batched ranking release and follow-up load
+
+baad2f556 replaces per-member release queries with indexed pair lookups.
+The first IN approach regressed and was discarded. Four focused tests
+passed in ../ranking-page3.log and mypy passed on 88 files. See
+[register comparison](register-comparison.md) for both page sizes,
+the new mixed and paired runs and connection setup costs. Both runs
+completed without request errors but ranking still missed p95.
+No rollout. Continue checking attribution, recovery and the strict NVR
+suite in ../nvr-full6.log. Preserve prior attempts.

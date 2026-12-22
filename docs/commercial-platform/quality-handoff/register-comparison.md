@@ -155,3 +155,116 @@ set was 104,144,896 bytes. No activation is authorized by these results.
 Keep the system in the lab. Use the same receipt key to look up an
 uncertain checkout and verify the journal before considering another
 attempt. A review outage must never become a second payment.
+
+## Ranking release experiment
+
+The staff API computes a page on a read snapshot. Before release it
+acquires the writer, rechecks the staff scope, checks each member and
+records an audit entry. The original release function ran one statement
+per person. The page has a maximum of 50 rows. The first proposed IN
+filter passed the functional checks but SQLite searched sales_segment
+by organization, branch and segmentation only. It could examine all
+10,000 members. The median for 50 rows increased from 0.8666 to 13.8764
+ms in ../ranking-benchmark1.log. This version was discarded.
+
+baad2f556 drives the query from the requested pairs using VALUES. In
+../ranking-benchmark2.log the plan scans 50 constants and also constrains
+member_id and customer_id on sales_segment. A changed name, membership,
+branch, eligibility, active state or pending portal request must withhold
+the page. The checks run inside the existing writer transaction. Internal
+identifiers are stripped before delivery. No schema changes are needed.
+
+| Members | Version | Median ms | p95 ms | p99 ms | Mean ms |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Original | 0.0416 | 0.4629 | 0.8317 | 0.1133 |
+| 1 | Requested pairs | 0.0517 | 0.7145 | 1.7480 | 0.1696 |
+| 50 | Original | 0.4831 | 7.2285 | 15.6533 | 1.7055 |
+| 50 | Requested pairs | 0.3652 | 6.0779 | 8.4024 | 1.1706 |
+
+These are isolated release times inside an open transaction. They exclude
+lock acquisition, page construction, commit, transport and rendering.
+The one-row case costs more. Do not use this experiment as evidence that
+a 503 or an end-to-end latency failure is resolved.
+
+To reproduce, use the Sales test fixture from commercial.tests.test_sales,
+call setUp and member, then call commercial.sales_benchmark._seed in batches
+of 500 over IDs 1 through 10,000. Use a single write transaction for both
+functions. Load the original commercial/sales_reports.py from 45dff2f3d
+as a second module in the commercial package. For each page size use five
+warmups and 200 samples per version. Alternate the first function on
+each iteration. Start at 1 + (47 * iteration modulo 9,900) and feed each
+function a fresh list of sequential members with the fixture names.
+Measure only release_ranking with perf_counter_ns. Assert output names
+in order and absence of internal IDs. Use inclusive quantiles. Call
+doCleanups in a finally block. To roll back, revert baad2f556 and repeat
+the privacy, pagination and saturation checks before any pilot decision.
+
+## Batched release at baad2f556
+
+The same harness ran mixed first, then paired. All requests completed
+in these runs. The earlier HTTP 503 remains unresolved. Rates below use
+the original budgets. Times are milliseconds. Overview has no separate
+gate in this comparison.
+
+### Mixed
+
+Elapsed 127.28 seconds, peak working set in bytes 105627648 and CPU seconds (105.6875, 52.109375).
+
+| Profiles | Operation | p50 | p95 | p99 | Gate |
+|---:|---|---:|---:|---:|---|
+| 100 | purchase | 127.42 | 228.82 | 269.58 | Pass |
+| 100 | list | 126.28 | 228.49 | 274.27 | Pass |
+| 100 | ranking | 200.09 | 312.4 | 400.93 | Miss |
+| 100 | review | 153.23 | 343.04 | 378.92 | Pass |
+| 1000 | purchase | 134.05 | 275.75 | 340.58 | Miss |
+| 1000 | list | 129.16 | 248.05 | 267.58 | Pass |
+| 1000 | ranking | 201.18 | 406.9 | 501.85 | Miss |
+| 1000 | review | 220.36 | 465.49 | 490.09 | Pass |
+| 10000 | purchase | 136.96 | 295.21 | 357.76 | Miss |
+| 10000 | list | 120.43 | 283.49 | 618.44 | Miss |
+| 10000 | ranking | 281.42 | 678.87 | 733.55 | Miss |
+| 10000 | review | 592.68 | 1231.2 | 1696.86 | Miss |
+
+### Paired
+
+Elapsed 162.45 seconds, peak working set in bytes 103964672 and CPU seconds (105.625, 55.515625).
+
+| Profiles | Operation | p50 | p95 | p99 | Gate |
+|---:|---|---:|---:|---:|---|
+| 100 | overview | 83.95 | 176.52 | 253.67 | Unrated |
+| 100 | purchase | 95.7 | 196.52 | 336.79 | Pass |
+| 100 | list | 87.32 | 227.5 | 262.96 | Pass |
+| 100 | ranking | 159.66 | 355.14 | 478.68 | Miss |
+| 100 | review | 170.52 | 269.84 | 353.49 | Pass |
+| 1000 | overview | 88.68 | 251.41 | 450.15 | Unrated |
+| 1000 | purchase | 95.01 | 190.42 | 325.47 | Pass |
+| 1000 | list | 73.8 | 167.07 | 219.14 | Pass |
+| 1000 | ranking | 143.84 | 249.48 | 308.0 | Pass |
+| 1000 | review | 196.28 | 345.03 | 380.38 | Pass |
+| 10000 | overview | 68.52 | 128.33 | 208.88 | Unrated |
+| 10000 | purchase | 69.94 | 112.51 | 133.67 | Pass |
+| 10000 | list | 61.54 | 139.43 | 194.38 | Pass |
+| 10000 | ranking | 271.87 | 425.6 | 522.31 | Miss |
+| 10000 | review | 497.37 | 669.42 | 723.01 | Pass |
+
+### Connection setup
+
+A disposable migrated database with an idle WAL connection ran 10 warmups
+and 200 samples per variant. Alternate fresh, prepared, held and the
+reverse order. For prepared, read one row of sqlite_schema before taking
+the write reservation. Each transaction uses BEGIN IMMEDIATE, _version,
+a lookup for a missing organization by ID and commit. Include open and
+close in fresh and prepared totals. Use perf_counter_ns and inclusive
+quantiles. See ../connectionbench1.log.
+
+| Variant | p50 ms | p95 ms | p99 ms |
+|---|---:|---:|---:|
+| Fresh | 4.4476 | 30.6872 | 40.6448 |
+| Prepared | 3.9593 | 26.9350 | 36.6575 |
+| Held | 0.0421 | 0.3023 | 0.5640 |
+
+Preparing the schema reduced median reservation through commit from
+0.0988 to 0.0717 ms but increased p99 from 1.2052 to 2.1020 ms. This
+single-threaded experiment excludes authorization and HTTP overhead.
+It does not establish safe reuse across sessions or explain the 503.
+Keep per-request connections and the one-second timeout for now.
