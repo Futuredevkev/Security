@@ -183,6 +183,7 @@ export class ApiMocker {
           });
     });
 
+    await this.page.route("**/api/recordings/storage", adminOnly({}));
     await this.page.route("**/api/audio_labels", adminOnly({ 0: "speech" }));
     await this.page.route(
       "**/api/ffmpeg/presets",
