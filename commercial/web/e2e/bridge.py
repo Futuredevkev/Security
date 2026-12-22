@@ -91,6 +91,36 @@ def main() -> None:
                             "INSERT INTO flow_bucket(organization_id,installation_id,access_id,version,ts,entries,exits) VALUES(?,?,?,1,?,4,3)",
                             (org, device, "a" * 32, int(time.time()) // 300 * 300),
                         )
+                if (
+                    request["path"] == "/api/v1/installations"
+                    and request["method"] == "POST"
+                    and response.status_code == 200
+                    and response.json()["name"] == "Rates"
+                ):
+                    source = (
+                        response.json()["organization_id"],
+                        response.json()["id"],
+                        "b" * 32,
+                    )
+                    start = int(time.time()) // 3600 * 3600 - 10800
+                    with Database(settings.database).transaction(write=True) as conn:
+                        conn.execute(
+                            "INSERT INTO access_revision VALUES(?,?,?,1,'','door','A','B','Gate',1,0,0,1)",
+                            source,
+                        )
+                        conn.executemany(
+                            """INSERT INTO flow_bucket(organization_id,installation_id,
+                            access_id,version,ts,entries,samples,dwell_seconds)
+                            VALUES(?,?,?,1,?,?,5,30)""",
+                            [
+                                (
+                                    *source,
+                                    start + 300 * i,
+                                    2 if i < 12 else 6 if i < 24 else 0,
+                                )
+                                for i in range(36)
+                            ],
+                        )
                 print(
                     json.dumps(
                         {

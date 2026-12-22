@@ -297,76 +297,7 @@ function Dashboard({ session, id }: { session: Session; id: string }) {
               )}
               <Heat heat={data.heat} />
               {access_id && calibration !== "true" && (
-                <div className="panel overflow-x-auto">
-                  <table className="w-full text-left">
-                    <caption>{t("flow.rateNote")}</caption>
-                    <thead>
-                      <tr>
-                        {[
-                          "day",
-                          "minutes",
-                          "rate",
-                          "priorRate",
-                          "dwell_seconds",
-                          "priorDwell",
-                          "rateDelta",
-                          "dwellDelta",
-                          "trial",
-                        ].map((k) => (
-                          <th key={k} scope="col">
-                            {t("flow." + k)}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Object.entries(data.access_rates).map(([key, cell]) => {
-                        const [day, hour] = key.split("-").map(Number);
-                        return (
-                          <tr key={key}>
-                            <th scope="row">
-                              {new Date(2024, 0, day + 1, hour).toLocaleString(
-                                i18n.language,
-                                { weekday: "short", hour: "numeric" },
-                              )}
-                            </th>
-                            <td>{cell.minutes}</td>
-                            <td>
-                              <meter
-                                min={0}
-                                max={Math.max(
-                                  1,
-                                  ...Object.values(data.access_rates).map((v) =>
-                                    Math.max(
-                                      v.entriesPerHour,
-                                      v.previousRate ?? 0,
-                                    ),
-                                  ),
-                                )}
-                                value={cell.entriesPerHour}
-                                aria-label={t("flow.rate")}
-                              />{" "}
-                              {format(cell.entriesPerHour)}
-                            </td>
-                            <td>{format(cell.previousRate ?? null)}</td>
-                            <td>{format(cell.dwell)}</td>
-                            <td>{format(cell.previousDwell ?? null)}</td>
-                            <td>{format(cell.rateDelta ?? null)}</td>
-                            <td>{format(cell.dwellDelta ?? null)}</td>
-                            <td>
-                              {cell.hypothesis
-                                ? t("flow." + cell.hypothesis)
-                                : t("flow.unknown")}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                  {!Object.keys(data.access_rates).length && (
-                    <p>{t("flow.unknown")}</p>
-                  )}
-                </div>
+                <AccessRates rates={data.access_rates} format={format} />
               )}
               <div className="panel min-w-0">
                 <Table>
@@ -464,6 +395,123 @@ function Calibration({ metrics }: { metrics: Metrics }) {
     </fieldset>
   );
 }
+const rateFields = [
+  "minutes",
+  "rate",
+  "priorRate",
+  "dwell_seconds",
+  "priorDwell",
+  "rateDelta",
+  "dwellDelta",
+  "trial",
+] as const;
+
+function AccessRates({
+  rates,
+  format,
+}: {
+  rates: Report["access_rates"];
+  format: (value: number | null) => string;
+}) {
+  const { t, i18n } = useTranslation();
+  const rows = Object.entries(rates).map(([key, cell]) => {
+    const [day, hour] = key.split("-").map(Number);
+    const label = new Date(2024, 0, day + 1, hour).toLocaleString(
+      i18n.language,
+      {
+        weekday: "short",
+        hour: "numeric",
+      },
+    );
+    const values = {
+      minutes: cell.minutes,
+      rate: (
+        <span className="inline-flex flex-col gap-1 tabular-nums">
+          {format(cell.entriesPerHour)}
+          <span
+            aria-hidden="true"
+            className="h-2 w-20 overflow-hidden rounded bg-muted"
+          >
+            <span
+              className="block h-full bg-selected"
+              style={{
+                width: Math.min(100, (cell.entriesPerHour * 100) / 60) + "%",
+              }}
+            />
+          </span>
+        </span>
+      ),
+      priorRate: format(cell.previousRate ?? null),
+      dwell_seconds: format(cell.dwell),
+      priorDwell: format(cell.previousDwell ?? null),
+      rateDelta: format(cell.rateDelta ?? null),
+      dwellDelta: format(cell.dwellDelta ?? null),
+      trial: cell.hypothesis ? t("flow." + cell.hypothesis) : t("flow.unknown"),
+    };
+    return { key, label, values };
+  });
+  return (
+    <section aria-label={t("flow.rate")} className="panel min-w-0 space-y-3">
+      <h3 className="font-semibold">{t("flow.rate")}</h3>
+      <p>{t("flow.rateNote")}</p>
+      {!rows.length ? (
+        <p>{t("flow.unknown")}</p>
+      ) : (
+        <>
+          <div className="grid gap-4 md:grid-cols-2 xl:hidden">
+            {rows.map(({ key, label, values }) => (
+              <div key={key} className="border-t pt-3">
+                <h4 className="mb-2 font-semibold">{label}</h4>
+                <dl className="space-y-2">
+                  {rateFields.map((field) => (
+                    <div
+                      key={field}
+                      className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] gap-2"
+                    >
+                      <dt>{t("flow." + field)}</dt>
+                      <dd className="text-right font-medium [overflow-wrap:anywhere]">
+                        {values[field]}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+          </div>
+          <div tabIndex={0} className="hidden overflow-x-auto xl:block">
+            <table className="w-full text-left">
+              <caption className="sr-only">{t("flow.rate")}</caption>
+              <thead>
+                <tr>
+                  {["day", ...rateFields].map((field) => (
+                    <th className="p-2" key={field} scope="col">
+                      {t("flow." + field)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ key, label, values }) => (
+                  <tr key={key} className="border-t">
+                    <th scope="row" className="p-2">
+                      {label}
+                    </th>
+                    {rateFields.map((field) => (
+                      <td className="p-2" key={field}>
+                        {values[field]}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Heat({ heat }: { heat: Record<string, number> }) {
   const { t, i18n } = useTranslation();
 

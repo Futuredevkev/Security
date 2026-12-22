@@ -461,7 +461,7 @@
     "checkUse": "Posible uso bajo. Revisá horarios y señalización, luego compará el flujo y las esperas medidas tras una prueba.",
     "priorRate": "Entradas previas por hora de muestra",
     "priorDwell": "Permanencia previa (s)",
-    "rateNote": "Acceso elegido por día y hora local. La tasa usa solo intervalos de cinco minutos con entradas o salidas registradas. Esos intervalos no demuestran cobertura continua. Se requiere una revisión, 60 minutos sin errores y cinco entradas. La permanencia requiere cinco muestras y no mide la espera en fila.",
+    "rateNote": "Acceso elegido por día y hora local. La tasa usa solo intervalos de cinco minutos con entradas o salidas registradas. Esos intervalos no demuestran cobertura continua. La barra completa indica 60 entradas o más por hora de muestra. El número muestra la tasa. Se requiere una revisión, 60 minutos sin errores y cinco entradas. La permanencia requiere cinco muestras y no mide la espera en fila.",
     "minutes": "Minutos con muestras",
     "rate": "Entradas por hora con muestras",
     "heat": "Entradas por día y hora local.",

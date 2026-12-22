@@ -461,7 +461,7 @@
     "checkUse": "Possible underuse. Check opening hours and signage, then compare flow and measured waits after a trial.",
     "priorRate": "Previous entries per sampled hour",
     "priorDwell": "Previous dwell (s)",
-    "rateNote": "Selected access, local weekday and hour. Rates use only five-minute intervals with recorded entries or exits. These intervals do not prove continuous coverage. Requires one revision, 60 clean minutes and five entries. Dwell requires five samples and does not measure queue time.",
+    "rateNote": "Selected access, local weekday and hour. Rates use only five-minute intervals with recorded entries or exits. These intervals do not prove continuous coverage. A full bar means 60 or more entries per sampled hour. The number shows the rate. Requires one revision, 60 clean minutes and five entries. Dwell requires five samples and does not measure queue time.",
     "minutes": "Sampled minutes",
     "rate": "Entries per sampled hour",
     "heat": "Entries by weekday and local hour.",

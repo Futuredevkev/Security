@@ -367,6 +367,61 @@ test("Insights empty, degraded and calibration filters", async ({
   await page.screenshot({ path: info.outputPath("insights.png") });
 });
 
+test("Insights uses a fixed scale and excludes dwell-only hours", async ({
+  admin: page,
+}, info) => {
+  await setup(page);
+  await create(page, "Businesses", "business", "Test");
+  await create(page, "Branches", "branch", "Demo");
+  await create(page, "Installations", "installation", "Rates");
+  await navigate(page, "Business Insights");
+  await page
+    .getByRole("combobox", { name: "Access point", exact: true })
+    .selectOption({ label: "Gate" });
+  const region = page.getByRole("region", {
+    name: "Entries per sampled hour",
+    exact: true,
+  });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(region.getByRole("row")).toHaveCount(3);
+  await expect(page.getByText(/A full bar means 60/)).toBeVisible();
+  for (const [rate, percent] of [
+    ["24", 40],
+    ["72", 100],
+  ] as const) {
+    const cell = region.getByRole("cell", { name: rate, exact: true });
+    await expect(cell).toBeVisible();
+    const bar = cell.locator('[aria-hidden="true"]');
+    expect(
+      await bar.evaluate((el) =>
+        Math.round(
+          (100 * el.firstElementChild!.getBoundingClientRect().width) /
+            el.getBoundingClientRect().width,
+        ),
+      ),
+    ).toBe(percent);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(region.getByRole("table")).toHaveCount(0);
+  await expect(region.getByRole("definition")).toHaveCount(16);
+  await expect(
+    region.getByRole("definition").filter({ hasText: "72" }),
+  ).toBeVisible();
+  await expect
+    .poll(() => region.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    .toBe(true);
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    )
+    .toBe(true);
+  await region
+    .locator("dl")
+    .first()
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.screenshot({ path: info.outputPath("rates.png") });
+});
+
 test("Insights measurements, owner calibration, keyboard and download", async ({
   admin: page,
 }, info) => {
