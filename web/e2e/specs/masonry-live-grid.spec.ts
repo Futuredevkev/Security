@@ -75,9 +75,9 @@ test.describe("Masonry live grid @critical", () => {
       timeout: 10_000,
     });
 
-    await live.editLayoutButton.click();
-
     const cameras = ["front_door", "backyard"] as const;
+    await live.expectGridFrames(cameras);
+    await live.editLayoutButton.click();
     const { front_door: fixedBefore, backyard: draggedBox } = await cameraBoxes(
       frigateApp.page,
       cameras,

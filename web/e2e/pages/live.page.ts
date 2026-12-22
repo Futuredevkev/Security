@@ -28,6 +28,20 @@ export class LivePage extends BasePage {
     await expect(frame).toHaveJSProperty("naturalHeight", 360);
   }
 
+  // Layout resets detach the images. Verify the fresh frame after the
+  // cached placeholder so a reload cannot cancel the request under test.
+  async expectGridFrames(cameras: readonly string[]) {
+    for (const camera of cameras) {
+      if (camera === "birdseye") continue;
+      await this.expectIdleFrame(camera);
+      const frame = this.cameraCard(camera)
+        .first()
+        .locator('img[src*="latest.webp"]:not([src*="store=1"])');
+      await expect(frame).toHaveJSProperty("complete", true);
+      await expect(frame).toHaveJSProperty("naturalWidth", 640);
+    }
+  }
+
   /** Back button on the single-camera view header (desktop text). */
   get backButton(): Locator {
     return this.page.getByText("Back", { exact: true });

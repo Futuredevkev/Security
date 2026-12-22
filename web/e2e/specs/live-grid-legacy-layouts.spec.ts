@@ -134,6 +134,7 @@ test.describe("Live grid 0.18 layouts @critical", () => {
       await frigateApp.goto(`/?group=${group}`);
       const key = await persistedLayoutKey(frigateApp.page, group);
       await seedLayout(frigateApp.page, key, stored);
+      await new LivePage(frigateApp.page, true).expectGridFrames(cameras);
       await frigateApp.page.reload();
 
       await expect
