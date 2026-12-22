@@ -1,3 +1,7 @@
+import { chatAvailability } from "@/utils/chatAvailability";
+import type { FrigateConfig } from "@/types/frigateConfig";
+import ActivityIndicator from "@/components/indicators/activity-indicator";
+import { Navigate } from "react-router-dom";
 import SecurityChat from "@/components/chat/SecurityChat";
 import { Button } from "@/components/ui/button";
 import { LuCircleAlert, LuMessageSquarePlus } from "react-icons/lu";
@@ -59,6 +63,21 @@ type ResumeOptions = {
 
 export default function ChatPage() {
   const { t } = useTranslation(["views/chat"]);
+  const { data: config, error } = useSWR<FrigateConfig>("config");
+  const { local, assistant } = chatAvailability(config);
+
+  useEffect(() => {
+    document.title = t("documentTitle");
+  }, [t]);
+
+  if (!config)
+    return error ? <p role="alert">{t("error")}</p> : <ActivityIndicator />;
+  if (!assistant) return local ? <SecurityChat /> : <Navigate to="/" replace />;
+  return <AssistantChat local={local} />;
+}
+
+function AssistantChat({ local }: { local: boolean }) {
+  const { t } = useTranslation(["views/chat"]);
   const [security, setSecurity] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -109,10 +128,6 @@ export default function ChatPage() {
     }
     return false;
   }, [genaiInfo]);
-
-  useEffect(() => {
-    document.title = t("documentTitle");
-  }, [t]);
 
   // Auto-scroll to bottom when messages change, but only if near bottom
   useEffect(() => {
@@ -492,17 +507,20 @@ export default function ChatPage() {
     </div>
   );
 
-  if (security) return <SecurityChat back={() => setSecurity(false)} />;
+  if (local && security)
+    return <SecurityChat back={() => setSecurity(false)} />;
   return (
     <div className="flex size-full flex-col">
       <div className="flex shrink-0 items-center justify-end gap-2 px-2 pb-3 pt-2 md:px-4 md:pt-4">
-        <Button
-          variant="outline"
-          disabled={isLoading}
-          onClick={() => setSecurity(true)}
-        >
-          {t("security")}
-        </Button>
+        {local && (
+          <Button
+            variant="outline"
+            disabled={isLoading}
+            onClick={() => setSecurity(true)}
+          >
+            {t("security")}
+          </Button>
+        )}
         {hasStarted && (
           <Button
             className="flex items-center md:gap-2"

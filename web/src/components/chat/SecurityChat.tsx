@@ -33,7 +33,7 @@ const fresh = (): Thread => ({
   expires: Date.now() + 900000,
 });
 
-export default function SecurityChat({ back }: { back: () => void }) {
+export default function SecurityChat({ back }: { back?: () => void }) {
   const { t, i18n } = useTranslation(["views/securityChat"]);
   const [threads, setThreads] = useState<Thread[]>(() => [fresh()]);
   const [current, ...others] = threads;
@@ -44,8 +44,16 @@ export default function SecurityChat({ back }: { back: () => void }) {
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   const revision = useRef("");
+  // An outstanding check must never reauthorize a discarded session.
+  const sessionGeneration = useRef(0);
+  const selection = useRef(0);
   const input = useRef<HTMLInputElement>(null);
+  const invalidateChecks = useCallback(() => {
+    sessionGeneration.current++;
+    selection.current++;
+  }, []);
   const clear = useCallback(() => {
+    invalidateChecks();
     active.current?.abort();
     active.current = null;
     revision.current = "";
@@ -55,14 +63,16 @@ export default function SecurityChat({ back }: { back: () => void }) {
     setSensors(false);
     setViews([]);
     setError("expired");
-  }, []);
+  }, [invalidateChecks]);
   const verify = useCallback(async () => {
+    const generation = sessionGeneration.current;
     try {
       const { data } = await axios.post<{
         revision: string;
         sensors: boolean;
         learning?: string[];
       }>("chat/security", { revision: revision.current }, { timeout: 4000 });
+      if (generation !== sessionGeneration.current) return false;
       if (
         !data.revision ||
         (revision.current && revision.current !== data.revision)
@@ -73,13 +83,14 @@ export default function SecurityChat({ back }: { back: () => void }) {
       setViews(data.learning ?? []);
       return true;
     } catch {
-      clear();
+      if (generation === sessionGeneration.current) clear();
       return false;
     }
   }, [clear]);
   useEffect(() => {
     void verify();
-  }, [verify]);
+    return invalidateChecks;
+  }, [verify, invalidateChecks]);
   useEffect(() => {
     const refresh = () => {
       if (current.expires <= Date.now()) {
@@ -104,6 +115,7 @@ export default function SecurityChat({ back }: { back: () => void }) {
   const latest = current.turns.at(-1);
   async function ask(question: string, anchor = "") {
     if (!question.trim() || active.current) return;
+    selection.current++;
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
@@ -195,9 +207,11 @@ export default function SecurityChat({ back }: { back: () => void }) {
       aria-label={t("title")}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" onClick={back}>
-          {t("back")}
-        </Button>
+        {back && (
+          <Button variant="outline" onClick={back}>
+            {t("back")}
+          </Button>
+        )}
         <h1 className="text-lg font-semibold">{t("title")}</h1>
       </div>
       <p>{t("limits")}</p>
@@ -224,6 +238,7 @@ export default function SecurityChat({ back }: { back: () => void }) {
         />
         <Button
           onClick={() => {
+            selection.current++;
             setThreads([fresh(), ...threads.slice(0, 4)]);
             setDraft("");
             setError("");
@@ -234,6 +249,7 @@ export default function SecurityChat({ back }: { back: () => void }) {
         <Button
           variant="outline"
           onClick={() => {
+            selection.current++;
             setThreads([fresh(), ...others]);
             setDraft("");
             setError("");
@@ -246,7 +262,12 @@ export default function SecurityChat({ back }: { back: () => void }) {
             variant="outline"
             key={thread.id}
             onClick={async () => {
-              if ((await verify()) && thread.expires > Date.now()) {
+              const request = ++selection.current;
+              if (
+                (await verify()) &&
+                selection.current === request &&
+                thread.expires > Date.now()
+              ) {
                 setThreads([
                   thread,
                   ...threads.filter((x) => x.id !== thread.id),
@@ -400,7 +421,8 @@ export default function SecurityChat({ back }: { back: () => void }) {
                     <Button
                       disabled={busy}
                       onClick={async () => {
-                        if (await verify())
+                        const request = ++selection.current;
+                        if ((await verify()) && selection.current === request)
                           window.location.assign(
                             baseUrl +
                               "explore?event_id=" +

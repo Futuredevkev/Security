@@ -139,7 +139,6 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
       );
       await frigateApp.goto("/chat");
       const button = (name: RegExp) => page.getByRole("button", { name });
-      await button(/Local security|Seguridad local/i).click();
       for (const question of [
         /^(Sensor status|Estado de sensores)$/,
         /^(Image health|Salud de imagen)$/,

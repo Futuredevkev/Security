@@ -1,3 +1,4 @@
+import { chatAvailability } from "@/utils/chatAvailability";
 import { ENV } from "@/env";
 import { FrigateConfig } from "@/types/frigateConfig";
 import { NavData } from "@/types/navigation";
@@ -28,13 +29,7 @@ export default function useNavigation(
   });
   const isAdmin = useIsAdmin();
 
-  const hasChatAgent = useMemo(
-    () =>
-      Object.values(config?.genai ?? {}).some((agent) =>
-        agent?.roles?.includes("chat"),
-      ),
-    [config?.genai],
-  );
+  const { available: chatAvailable } = chatAvailability(config);
 
   return useMemo(
     () =>
@@ -97,16 +92,9 @@ export default function useNavigation(
           icon: MdChat,
           title: "menu.chat",
           url: "/chat",
-          enabled:
-            isDesktop && isAdmin && (hasChatAgent || config?.auth?.enabled),
+          enabled: isDesktop && isAdmin && chatAvailable,
         },
       ] as NavData[],
-    [
-      config?.auth?.enabled,
-      config?.face_recognition?.enabled,
-      hasChatAgent,
-      variant,
-      isAdmin,
-    ],
+    [config?.face_recognition?.enabled, chatAvailable, variant, isAdmin],
   );
 }

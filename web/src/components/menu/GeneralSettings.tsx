@@ -1,3 +1,4 @@
+import { chatAvailability } from "@/utils/chatAvailability";
 import {
   LuActivity,
   LuGithub,
@@ -97,13 +98,7 @@ export default function GeneralSettings({
     useSWR<ProfilesApiResponse>("profiles");
   const logoutUrl = config?.proxy?.logout_url || "/api/logout";
 
-  const hasChatAgent = useMemo(
-    () =>
-      Object.values(config?.genai ?? {}).some((agent) =>
-        agent?.roles?.includes("chat"),
-      ),
-    [config?.genai],
-  );
+  const { available: chatAvailable } = chatAvailability(config);
 
   // languages
 
@@ -541,7 +536,7 @@ export default function GeneralSettings({
                       <span>{t("menu.classification")}</span>
                     </MenuItem>
                   </Link>
-                  {(hasChatAgent || config?.auth?.enabled) && (
+                  {chatAvailable && (
                     <Link to="/chat">
                       <MenuItem
                         className="flex w-full items-center p-2 text-sm"

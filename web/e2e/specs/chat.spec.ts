@@ -75,6 +75,17 @@ async function installChatStreamOverride(
   );
 }
 
+// Exercise the assistant and the switch to the local reader together.
+test.beforeEach(async ({ frigateApp }) => {
+  await frigateApp.installDefaults({
+    config: {
+      genai: {
+        fixture: { provider: "ollama", model: "synthetic", roles: ["chat"] },
+      },
+    },
+  });
+});
+
 test.describe("Chat — starting state @medium", () => {
   test("empty message list renders ChatStartingState with title and input", async ({
     frigateApp,
@@ -689,4 +700,70 @@ test.describe(() => {
       release();
     }
   });
+});
+
+test("late verification cannot restore a revoked thread @high @mobile", async ({
+  frigateApp,
+}) => {
+  const { page } = frigateApp;
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let state: "normal" | "hold" | "revoked" = "normal";
+  let holding = false;
+  await page.route("**/api/chat/security", async (route) => {
+    if (state === "hold") {
+      holding = true;
+      state = "revoked";
+      await delayed;
+      return route.fulfill({
+        headers: { "x-fixture": "delayed" },
+        json: { revision: "original", sensors: true },
+      });
+    }
+    return route.fulfill({
+      json: {
+        revision: state === "revoked" ? "new" : "original",
+        sensors: true,
+      },
+    });
+  });
+  await frigateApp.goto("/chat");
+  await page.getByRole("button", { name: "Local security" }).click();
+  const title = page.getByRole("textbox", { name: "Chat name" });
+  await expect(
+    page.getByRole("button", { name: "Sensor status", exact: true }),
+  ).toBeVisible();
+  await title.fill("First thread");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await title.fill("Second thread");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  state = "hold";
+  const late = page.waitForResponse(
+    (response) => response.headers()["x-fixture"] === "delayed",
+  );
+  try {
+    await page.getByRole("button", { name: "First thread" }).click();
+    await expect.poll(() => holding).toBe(true);
+    await page.getByRole("button", { name: "Second thread" }).click();
+    await expect(page.getByText(/access expired/i)).toBeVisible();
+  } finally {
+    release();
+  }
+  await (await late).finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await expect(
+    page.getByRole("button", { name: "Sensor status", exact: true }),
+  ).toHaveCount(0);
+  await expect(title).toHaveValue("");
+  await expect(
+    page.getByRole("button", { name: /First thread|Second thread/ }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/access expired/i)).toBeVisible();
 });
