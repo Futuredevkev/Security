@@ -8,6 +8,9 @@
 
 import type { Locator } from "@playwright/test";
 import { test, expect } from "../fixtures/frigate-test";
+import { seedLayout } from "../helpers/grid-layout";
+import { openRecordingView } from "../helpers/recording-view";
+import { viewerProfile } from "../fixtures/mock-data/profile";
 import { LivePage } from "../pages/live.page";
 import { ReviewPage } from "../pages/review.page";
 import {
@@ -651,4 +654,123 @@ test.describe("Review select all @high @mobile", () => {
       frigateApp.page.getByRole("button", { name: "All", exact: true }),
     ).toHaveCount(0);
   });
+});
+
+test.describe("History event actions @critical @mobile", () => {
+  for (const viewer of [false, true]) {
+    test(
+      viewer
+        ? "a viewer can review but cannot delete"
+        : "deletion explains footage loss and cancel leaves the recording intact",
+      async ({ frigateApp }) => {
+        const { page, isMobile } = frigateApp;
+        if (viewer)
+          await frigateApp.installDefaults({ profile: viewerProfile() });
+        if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
+        await frigateApp.goto("/review");
+        await seedLayout(page, "recordingTimelineType:admin", "events");
+        await seedLayout(page, "recordingTimelineType:viewer", "events");
+        let deletes = 0;
+        await page.route("**/api/reviews/delete", (route) => {
+          deletes++;
+          return route.fulfill({ json: { success: false } });
+        });
+        await openRecordingView(frigateApp);
+        const trigger = page
+          .getByRole("button", {
+            name: isMobile ? /^Recording actions at/ : /^Play recording at/,
+          })
+          .first();
+        await expect(trigger).toBeVisible();
+        const action = (name: string) =>
+          page.getByRole(isMobile ? "button" : "menuitem", {
+            name,
+            exact: true,
+          });
+        const open = async () => {
+          if (isMobile) await trigger.tap();
+          else {
+            await trigger.focus();
+            await trigger.press("Shift+F10");
+          }
+          await expect(action("Export")).toBeVisible();
+        };
+        await open();
+        if (viewer) {
+          await expect(action("Delete")).toHaveCount(0);
+          const mark = action("Mark as reviewed");
+          await expect(mark).toBeVisible();
+          await page.route(
+            "**/api/reviews/viewed",
+            (route) => route.fulfill({ json: { success: true } }),
+            { times: 1 },
+          );
+          if (isMobile) await mark.tap();
+          else await mark.press("Enter");
+          const warning = page.getByText(
+            "Could not confirm the review status.",
+            { exact: false },
+          );
+          await expect(warning).toBeVisible();
+          if (!isMobile) await open();
+          await expect(mark).toBeVisible();
+          const saved = page.waitForResponse((response) =>
+            response.url().endsWith("/api/reviews/viewed"),
+          );
+          if (isMobile) await mark.tap();
+          else {
+            await mark.focus();
+            await page.keyboard.press("Enter");
+          }
+          expect(await (await saved).json()).toMatchObject({
+            success: true,
+            confirmed: true,
+          });
+          await expect(action("Export")).toHaveCount(0);
+          await expect
+            .poll(async () =>
+              page.evaluate(
+                async () =>
+                  (await (await fetch("/api/review")).json()).find(
+                    (row: { id: string }) => row.id === "review-alert-001",
+                  )?.has_been_reviewed,
+              ),
+            )
+            .toBe(true);
+          await open();
+          await expect(action("Mark as reviewed")).toHaveCount(0);
+        } else {
+          if (isMobile) await action("Delete").tap();
+          else {
+            await action("Delete").focus();
+            await page.keyboard.press("Enter");
+          }
+          const dialog = page.getByRole("alertdialog");
+          await expect(dialog).toContainText("delete all recorded video");
+          await dialog.getByRole("button", { name: "Cancel" }).click();
+          await expect(dialog).toHaveCount(0);
+          await expect(trigger).toBeFocused();
+          expect(deletes).toBe(0);
+          await open();
+          if (isMobile) await action("Delete").tap();
+          else await action("Delete").press("Enter");
+          await dialog
+            .getByRole("button", { name: "Delete", exact: true })
+            .click();
+          await expect(
+            page.getByText("Could not confirm deletion.", { exact: false }),
+          ).toBeVisible();
+          await expect(trigger).toBeFocused();
+          await open();
+          await expect(action("Delete")).toBeEnabled();
+        }
+        expect(deletes).toBe(viewer ? 0 : 1);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+      },
+    );
+  }
 });

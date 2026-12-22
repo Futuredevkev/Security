@@ -130,6 +130,7 @@
       "batchQueuedPartial": "Queued {{successful}} of {{total}} exports. Failed cameras: {{failedCameras}}",
       "batchQueueFailed": "Failed to queue {{total}} exports. Failed cameras: {{failedCameras}}",
       "error": {
+        "unknown": "Unknown error",
         "failed": "Failed to queue export: {{error}}",
         "endTimeMustAfterStartTime": "End time must be after start time",
         "noValidTimeSelected": "No valid time range selected"
@@ -180,6 +181,8 @@
       "shareTitle": "Frigate Review Timestamp: {{camera}}"
     },
     "confirmDelete": {
+      "footage": "Do you want to delete all recorded video associated with this review item? This cannot be undone.",
+      "unconfirmed": "Could not confirm deletion. Refresh the recording list before trying again.",
       "title": "Confirm Delete",
       "desc": {
         "selected": "Are you sure you want to delete all recorded video associated with this review item?<br /><br />Hold the <em>Shift</em> key to bypass this dialog in the future."
@@ -191,6 +194,8 @@
     },
     "button": {
       "export": "Export",
+      "playAt": "Play recording at {{time}}",
+      "actionsAt": "Recording actions at {{time}}",
       "markAsReviewed": "Mark as reviewed",
       "markAsUnreviewed": "Mark as unreviewed",
       "deleteNow": "Delete Now",
