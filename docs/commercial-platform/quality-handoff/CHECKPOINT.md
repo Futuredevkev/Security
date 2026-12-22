@@ -657,3 +657,26 @@ in ../hist-seed1.log. Preserve the original web tree until the run ends.
   No performance conclusion until all four runs finish. Follow with
   the test_order_policy_scope_and_price_boundaries case under development.
   Keep commercial Python tests separate from latency measurements.
+
+## Register load and scope precedence
+
+e85ed73fb exercises the price boundary on a two-unit line. The business
+cap rejects an amount one minor unit below the minimum. A tighter register
+cap prevents claiming the order. Even a later relaxation needs a fresh
+seller review. The old code cannot claim the new revision. See
+../order-policy1.log and Orders.test_order_policy_scope_and_price_boundaries.
+
+The [register comparison](register-comparison.md) records 45dff2f3d
+against afcf97583. The first candidate mixed run failed with HTTP 503
+DatabaseBusy during a 100-profile review. The initial paired candidate
+passed the latency gates. Both post-resume mixed runs exceeded thresholds.
+Keep all original attempts including ../quality-ramp01/trace1.log. In that
+trace a system suspension affected the synthetic seed transaction. A later
+review waited up to 578 ms to enter a write transaction, including setup.
+The trace cannot locate the original timeout. Do not increase the one-second
+writer deadline, discard observations, or activate the service.
+
+Recheck the 50-lookups release path in commercial/sales_reports.py.
+../ranking-page1.log showed 50 statements for 50 members. Check
+../ranking-page2.log and ../ranking-benchmark1.log before deciding on
+the batched implementation. The working matrix has 885 unassessed rows.
