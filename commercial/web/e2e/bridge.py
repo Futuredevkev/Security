@@ -34,6 +34,7 @@ def main() -> None:
             }
         )
         with TestClient(create_app(settings), base_url=settings.origin) as client:
+            print("ready", flush=True)
             for line in sys.stdin:
                 request: dict[str, Any] = json.loads(line)
                 client.cookies.clear()

@@ -47,7 +47,7 @@ const test = base.extend<{ admin: Page }>({
         body: req.postData(),
         headers,
       };
-      sequence = sequence.then(async () => {
+      const runRequest = async () => {
         processApi.stdin.write(JSON.stringify(payload) + "\n");
         const line = await lines.next();
         if (line.done) throw new Error("ASGI bridge stopped");
@@ -60,12 +60,18 @@ const test = base.extend<{ admin: Page }>({
         ) {
           await route.abort("connectionfailed");
         } else await route.fulfill(response);
-      });
-      await sequence;
+      };
+      const pending = sequence.then(runRequest, runRequest);
+      sequence = pending.catch(() => undefined);
+      await pending;
     };
     bridges.set(page, bridge);
     await page.route("**/*", bridge);
     try {
+      const ready = await lines.next();
+      if (ready.done || ready.value !== "ready") {
+        throw new Error("ASGI bridge failed to initialize");
+      }
       await page.goto("https://admin.test");
       await run(page);
       expect(unexpected).toEqual([]);
@@ -78,6 +84,11 @@ const test = base.extend<{ admin: Page }>({
       });
     }
   },
+});
+test.beforeAll(async ({ browser }) => {
+  // Keep cold Chromium launch out of the first test's 45s budget.
+  const warmup = await browser.newPage();
+  await warmup.close();
 });
 const password = "Example!staff42";
 async function setup(page: Page) {
@@ -1181,8 +1192,8 @@ test("orders: separate seller and register recover a lost confirmation", async (
     await button(seller, "Accept").click();
     await expect(seller.getByRole("alert")).toHaveCount(0);
   } finally {
-    await seller.close();
-    await cashier.close();
+    if (!seller.isClosed()) await seller.close();
+    if (!cashier.isClosed()) await cashier.close();
   }
 });
 test("campaigns: owner simulates, approves and pauses", async ({

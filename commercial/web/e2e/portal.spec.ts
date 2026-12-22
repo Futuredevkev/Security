@@ -56,13 +56,15 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
         headers: await req.allHeaders(),
         body: req.postData(),
       };
-      sequence = sequence.then(async () => {
+      const runRequest = async () => {
         bridge.stdin.write(JSON.stringify(payload) + "\n");
         const line = await lines.next();
         if (line.done) throw Error("Bridge stopped");
         await route.fulfill(JSON.parse(line.value));
-      });
-      await sequence;
+      };
+      const pending = sequence.then(runRequest, runRequest);
+      sequence = pending.catch(() => undefined);
+      await pending;
     };
     await page.route("**/*", bridgeRoute(false));
     const button = (name: string) =>
