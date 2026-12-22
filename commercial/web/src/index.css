@@ -32,18 +32,33 @@
   html:root.theme-high-contrast {
     --selected: 228 75% 52%;
   }
+  html:root:not(.dark):not(.theme-high-contrast) {
+    --muted-foreground: 215.4 10% 38%;
+  }
+  html:root.theme-high-contrast.light {
+    --muted-foreground: 222.2 17.4% 22%;
+  }
   html.dark:not(.theme-high-contrast) {
     --secondary-foreground: 0 0% 76%;
     --muted-foreground: 0 0% 76%;
   }
+  .light {
+    color-scheme: light;
+  }
   .dark {
     color-scheme: dark;
+  }
+  legend {
+    @apply px-1;
   }
   label {
     @apply grid min-w-0 gap-2 font-medium;
   }
   select {
     @apply h-10 w-full min-w-0 rounded-md border border-input bg-background px-2 font-normal dark:bg-background_alt;
+  }
+  textarea {
+    @apply min-h-24 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 font-normal dark:bg-background_alt;
   }
   input {
     @apply font-normal;
@@ -52,8 +67,31 @@
     @apply outline outline-2 outline-offset-2 outline-selected dark:outline-blue-300;
   }
   button:focus-visible,
-  input:focus-visible {
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
     @apply outline outline-2 outline-offset-2 outline-selected dark:outline-blue-300 !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  .panel {
+    border-color: CanvasText;
+  }
+  button {
+    border: 1px solid ButtonText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight !important;
   }
 }
 @media print {

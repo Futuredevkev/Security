@@ -477,7 +477,10 @@ export default function Campaigns({ session, branch_id }: Scope) {
               )}
             </div>
             {current && (
-              <div role="status" className="grid gap-2 break-all">
+              <div
+                role="status"
+                className="grid gap-2 [overflow-wrap:anywhere]"
+              >
                 {current.receipt}
                 {current.claims?.map((claimant) => (
                   <Button

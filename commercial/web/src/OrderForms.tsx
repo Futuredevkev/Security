@@ -286,7 +286,6 @@ export function Settings({ policy, run }: { policy: Policy; run: Run }) {
           <label>
             {t("orders.prices")}
             <textarea
-              className="w-full bg-background"
               name="prices"
               defaultValue={Object.entries(layer.rules.prices ?? {})
                 .map(([k, n]) => k + " " + n)

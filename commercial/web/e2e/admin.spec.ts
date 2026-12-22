@@ -1339,6 +1339,22 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBeTruthy();
+    await button(page, "Imports").click();
+    const ta = await page.locator("textarea").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        border: parseFloat(style.borderTopWidth),
+        padding: parseFloat(style.paddingLeft),
+      };
+    });
+    expect(ta.border).toBeGreaterThanOrEqual(1);
+    expect(ta.padding).toBeGreaterThan(0);
+    await button(page, "Reports").click();
+    await expect(page.getByText("Sales comparison")).toBeVisible();
+    await expect(page.locator("div.overflow-auto").first()).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
   } finally {
     if (!seller1.isClosed()) await seller1.close();
     if (!cashier.isClosed()) await cashier.close();

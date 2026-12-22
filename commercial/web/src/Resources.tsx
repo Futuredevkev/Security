@@ -407,7 +407,7 @@ export function Resources({
                   key={row.id}
                   className="flex items-center justify-between gap-2 p-4 hover:bg-background_alt"
                 >
-                  <div className="min-w-0 space-y-1 break-all">
+                  <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
                     <p className="font-medium">
                       {user ? row.username : row.name}
                     </p>

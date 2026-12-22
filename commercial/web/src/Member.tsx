@@ -90,7 +90,7 @@ function Summary({ desk, code }: { desk: Desk; code: string }) {
   const admin = ["owner", "admin"].includes(session.role);
   return (
     <>
-      <section className="panel grid gap-3 break-all">
+      <section className="panel grid gap-3 [overflow-wrap:anywhere]">
         <h2 className="text-xl font-semibold">{name}</h2>
         <p>{customer_id}</p>
         {session.role !== "cashier" && (

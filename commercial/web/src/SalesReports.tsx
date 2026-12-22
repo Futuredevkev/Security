@@ -215,7 +215,11 @@ function Overview({ desk, period }: { desk: Desk; period: Period }) {
         )}
       </div>
       <ErrorNotice error={error} />
-      <div className="max-h-96 overflow-auto print:max-h-none">
+      <div
+        className="max-h-96 overflow-auto print:max-h-none"
+        tabIndex={0}
+        aria-label={t("pos.report")}
+      >
         <table className="w-full text-left tabular-nums">
           <thead>
             <tr>

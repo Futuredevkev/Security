@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
+import { Input } from "@ui/input";
 import { ErrorNotice, Loading } from "./Common";
 import { useRead, useWrite, type Session } from "./api";
 import { useTime } from "./Monitoring";
@@ -86,32 +87,21 @@ export default function Team({
             </p>
             <label>
               {t("team.hours")}
-              <input
-                className="block w-full bg-background"
-                type="number"
-                min={1}
-                max={12}
-                required
-                name="hours"
-              />
+              <Input type="number" min={1} max={12} required name="hours" />
             </label>
             <label>
               {t("team.rate")}
-              <input
-                className="block w-full bg-background"
-                type="number"
-                min={1}
-                max={5}
-                required
-                name="rate"
-              />
+              <Input type="number" min={1} max={5} required name="rate" />
             </label>
             <Button type="submit">{t("team.offer")}</Button>
           </form>
         )}
       {!items.length && <p role="status">{t("team.empty")}</p>}
       {items.map((g) => (
-        <section className="panel grid min-w-0 gap-3 break-all" key={g.badge}>
+        <section
+          className="panel grid min-w-0 gap-3 [overflow-wrap:anywhere]"
+          key={g.badge}
+        >
           <h3>
             {t("team.badge")} · {g.badge} · {t("pos.actor")} · {g.worker}
           </h3>
@@ -159,7 +149,7 @@ export default function Team({
               >
                 <label>
                   {t("team.reason")}
-                  <select className="block w-full bg-background" name="reason">
+                  <select name="reason">
                     {["opportunity", "credit", "returns"].map((r) => (
                       <option key={r} value={r}>
                         {t("team." + r)}
@@ -181,9 +171,8 @@ export default function Team({
               >
                 <label>
                   {t("team.sale")}
-                  <input
+                  <Input
                     required
-                    className="block w-full bg-background"
                     name="sale"
                     autoComplete="off"
                     pattern="[0-9a-f]{32}"

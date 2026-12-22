@@ -185,7 +185,10 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
         ))}
       </div>
       {result && (
-        <div role="status" className="panel space-y-2 break-all print:hidden">
+        <div
+          role="status"
+          className="panel space-y-2 [overflow-wrap:anywhere] print:hidden"
+        >
           <strong>
             {t("saved")} · {result.id}
           </strong>

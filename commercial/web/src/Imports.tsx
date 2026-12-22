@@ -139,7 +139,6 @@ export default function Imports({ session, branch_id, register_id }: Scope) {
         <label>
           {t("imports.input")}
           <textarea
-            className="block w-full"
             rows={5}
             maxLength={7400}
             value={payload}

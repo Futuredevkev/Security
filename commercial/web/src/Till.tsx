@@ -343,7 +343,7 @@ function Review({
   const money = useMoney(desk.session);
   const { op } = desk;
   return (
-    <section className="panel grid gap-4 break-all print:hidden">
+    <section className="panel grid gap-4 [overflow-wrap:anywhere] print:hidden">
       <h2 className="text-xl font-semibold">
         {t("pos.preview")} · {sale.reference}
       </h2>
@@ -496,7 +496,10 @@ export function RequestForm(desk: Desk) {
       </div>
       {!q.data.items.length && <p>{t("empty")}</p>}
       {q.data.items.map((r) => (
-        <article key={r.id} className="panel grid gap-2 break-all">
+        <article
+          key={r.id}
+          className="panel grid gap-2 [overflow-wrap:anywhere]"
+        >
           <div className="flex flex-wrap justify-between gap-2">
             <strong>
               {t([
@@ -673,7 +676,7 @@ export function Decisions(desk: Desk) {
       </Button>
       {!q.data.items.length && <p>{t("empty")}</p>}
       {q.data.items.map((r) => (
-        <div key={r.id} className="panel grid gap-2 break-all">
+        <div key={r.id} className="panel grid gap-2 [overflow-wrap:anywhere]">
           <strong>
             {t("pos." + r.kind)} ·{" "}
             {r.kind === "adjust" ? r.amount : money(r.amount, r.currency)}

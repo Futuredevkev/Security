@@ -168,7 +168,6 @@ export default function Intelligence({
           <label>
             {t("brief.copy")}
             <textarea
-              className="w-full"
               maxLength={500}
               key={d.digest}
               spellCheck={false}
