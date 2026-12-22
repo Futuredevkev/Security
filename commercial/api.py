@@ -7,7 +7,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, Header, Query, Request, Response
@@ -16,8 +16,6 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
-
-from local_ai import Planner
 
 from . import (
     assistance,
@@ -61,6 +59,10 @@ from .sales_verification import Verification
 from .service import Refusal, Service, Session
 from .store import Row
 
+if TYPE_CHECKING:
+    from local_ai import Planner
+
+
 logger = logging.getLogger(__name__)
 _COOKIE = "__Host-commercial"
 _Key = Annotated[UUID, Header(alias="Idempotency-Key")]
@@ -81,7 +83,9 @@ def _error(status: int, code: str) -> JSONResponse:
     )
 
 
-def create_app(settings: Settings, *, staff_planner: Planner | None = None) -> FastAPI:
+def create_app(
+    settings: Settings, *, staff_planner: "Planner | None" = None
+) -> FastAPI:
     """Construct the commercial application without importing Frigate."""
     service = Service(settings)
     runtime = Runtime(service)

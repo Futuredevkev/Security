@@ -8,14 +8,12 @@ import threading
 import time
 import unicodedata
 from datetime import date, datetime, timedelta
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from pydantic import Field
-
-from local_ai import Domain, Failure, Plan, Planner, Scope
 
 from . import campaigns, incentives, orders, sales
 from .insights import UNUSABLE_CROSSING_SQL, forecast, modules
@@ -25,6 +23,9 @@ from .order_rules import policy, require
 from .sales_inputs import Brief, Currency
 from .service import Refusal, Service, Session, read_interrupted
 from .store import Row, Store
+
+if TYPE_CHECKING:
+    from local_ai import Planner, Scope
 
 Tool = Literal[
     "capacity",
@@ -622,7 +623,9 @@ def _project(
             out["warnings"].append("restricted")
 
 
-async def _select(planner: Planner, scope: Scope, question: str) -> bool:
+async def _select(planner: "Planner", scope: "Scope", question: str) -> bool:
+    from local_ai import Failure, Plan
+
     async def proposal() -> bool:
         try:
             async with asyncio.timeout(4):
@@ -653,7 +656,7 @@ async def ask(
     service: Service,
     session: Session,
     q: Question,
-    planner: Planner | None,
+    planner: "Planner | None",
 ) -> Row:
     """Stop abandoned reads and bound concurrent work without occupying the API loop."""
     if not _slots.acquire(blocking=False):
@@ -687,7 +690,7 @@ async def ask(
 
 
 def answer(
-    service: Service, session: Session, q: Question, planner: Planner | None = None
+    service: Service, session: Session, q: Question, planner: "Planner | None" = None
 ) -> Row:
     """Authorize every turn and evidence replay, including after slow selection."""
     with service.store() as store:
@@ -716,6 +719,8 @@ def answer(
         local="rules",
     )
     if planner is not None and tool == "sales":
+        from local_ai import Domain, Failure, Scope
+
         scope = Scope(
             Domain.STAFF,
             access["org"],

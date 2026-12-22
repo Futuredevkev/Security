@@ -2,6 +2,8 @@
 
 import ast
 import json
+import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from graphlib import TopologicalSorter
@@ -33,6 +35,24 @@ RULES = dict(orders=True, attribution=True, prices={"A": 30000, "B": 40000})
 
 
 class OrderArchitecture(TestCase):
+    def test_checkout_without_optional_modules(self) -> None:
+        """Start a fresh API and complete an order without media or AI modules."""
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys, unittest; "
+                "sys.modules.update(dict.fromkeys(('local_ai','frigate','sensors','cv2'))); "
+                "unittest.main(module=None, argv=['test',"
+                "'commercial.tests.test_orders.Orders.test_atomic'])",
+            ],
+            cwd=Path(__file__).resolve().parents[2],
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_standalone(self) -> None:
         """Keep the order path independent from media, inference and the NVR."""
         root = Path(__file__).resolve().parents[1]
