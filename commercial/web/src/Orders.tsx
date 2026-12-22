@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
@@ -29,6 +29,11 @@ type Evidence = {
     source: string;
     responses: Record<string, string>;
     creator?: string;
+    order?: string;
+    order_version?: number;
+    batch?: string;
+    kind?: string;
+    seller?: string;
     cashier: string;
     versions: Record<string, number>;
     reason?: string;
@@ -62,7 +67,16 @@ export default function Orders({
     currency: string;
   }>();
   const [saved, setSaved] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const newOrder = useRef<HTMLButtonElement>(null);
   const seller = session.role === "seller";
+
+  const restoreFocus = () => {
+    requestAnimationFrame(() => {
+      (newOrder.current ?? heading.current)?.focus();
+    });
+  };
 
   useEffect(() => {
     if (!token) return;
@@ -71,12 +85,17 @@ export default function Orders({
   }, [token]);
   useEffect(() => {
     if (edit === undefined) return;
-    const timer = setTimeout(() => setEdit(undefined), 900000);
+    const timer = setTimeout(() => {
+      setEdit(undefined);
+      setExpired(true);
+      restoreFocus();
+    }, 900000);
     return () => clearTimeout(timer);
   }, [edit]);
   const run: Run = async (body) => {
     fail("");
     setSaved(false);
+    setExpired(false);
     await write<{
       token?: string;
       denied?: boolean;
@@ -107,7 +126,7 @@ export default function Orders({
     });
   };
   if (!q.data) return <Loading {...q} />;
-  const { policy, items, currency, operate } = q.data;
+  const { policy, items, currency, operate, mine } = q.data;
   return (
     <fieldset
       className="grid min-w-0 gap-4 break-words"
@@ -115,12 +134,15 @@ export default function Orders({
       aria-busy={busy}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto font-semibold">{t("pos.orders")}</h2>
+        <h2 ref={heading} tabIndex={-1} className="mr-auto font-semibold">
+          {t("pos.orders")}
+        </h2>
         <Button
           disabled={edit !== undefined}
           onClick={() => {
             setToken("");
             setReview(undefined);
+            setExpired(false);
             q.refresh();
           }}
         >
@@ -129,6 +151,7 @@ export default function Orders({
       </div>
       <ErrorNotice error={error || transport} />
       {saved && <p role="status">{t("saved")}</p>}
+      {expired && <p role="status">{t("orders.draftExpired")}</p>}
       {seller && (
         <code className="break-all">
           {t("orders.person")} · {session.id}
@@ -137,13 +160,28 @@ export default function Orders({
       {session.role === "owner" && <Settings policy={policy} run={run} />}
       {token && (
         <div className="panel grid gap-2">
-          <QRCodeSVG title={t("orders.token")} value={token} marginSize={4} />
-          <code>{token}</code>
+          <QRCodeSVG
+            size={208}
+            level="M"
+            marginSize={4}
+            bgColor="#ffffff"
+            fgColor="#000000"
+            title={t("orders.token")}
+            value={token}
+          />
+          <code className="break-all">{token}</code>
           <p>{t("orders.transient")}</p>
         </div>
       )}
       {seller && policy.orders && edit === undefined && (
-        <Button variant="select" onClick={() => setEdit(null)}>
+        <Button
+          ref={newOrder}
+          variant="select"
+          onClick={() => {
+            setExpired(false);
+            setEdit(null);
+          }}
+        >
           {t("orders.new")}
         </Button>
       )}
@@ -156,7 +194,11 @@ export default function Orders({
             initial: edit,
             user: session.id,
             customers: !!session.customers,
-            close: () => setEdit(undefined),
+            close: () => {
+              setEdit(undefined);
+              setExpired(false);
+              restoreFocus();
+            },
           }}
         />
       )}
@@ -196,7 +238,7 @@ export default function Orders({
           </Button>
         );
         return (
-          <article className="panel grid min-w-0 gap-3 break-all" key={id}>
+          <article className="panel grid min-w-0 gap-3 break-words" key={id}>
             <strong>
               {t("orders." + state)} ·{" "}
               {money(
@@ -204,17 +246,21 @@ export default function Orders({
                 draft.currency,
               )}
             </strong>
-            <code>
+            <code className="break-all">
               {id} · v{version} · {time(row.expires)}
             </code>
             <p>
-              {t("orders.creator")} · {row.creator}
+              {t("orders.creator")} ·{" "}
+              <code className="break-all">{row.creator}</code>
             </p>
             <p>
               {t("orders." + credit.mode)}{" "}
-              {Object.entries(credit.shares)
-                .map(([person, bp]) => person + " " + bp / 100 + "%")
-                .join(" · ")}
+              {Object.entries(credit.shares).map(([person, bp], index) => (
+                <span key={person}>
+                  {index > 0 ? " · " : ""}
+                  <code className="break-all">{person}</code> {bp / 100}%
+                </span>
+              ))}
             </p>
             {draft.items.map((x, i) => (
               <p key={i}>
@@ -244,7 +290,12 @@ export default function Orders({
                 <>
                   {policy.orders && (
                     <>
-                      <Button onClick={() => setEdit(row)}>
+                      <Button
+                        onClick={() => {
+                          setExpired(false);
+                          setEdit(row);
+                        }}
+                      >
                         {t("orders.edit")}
                       </Button>
                       {button("send")}
@@ -255,8 +306,9 @@ export default function Orders({
               )}
               {row.sale && (
                 <>
-                  <code>{row.sale}</code>
-                  {credit.shares[session.id] && (
+                  <code className="break-all">{row.sale}</code>
+                  {(mine.includes(row.sale) ||
+                    ["owner", "manager"].includes(session.role)) && (
                     <Button
                       onClick={() => run({ action: "history", id: row.sale })}
                     >
@@ -321,23 +373,59 @@ export default function Orders({
         </form>
       )}
       {review?.events.map(({ version, actor, ts, action, evidence: x }, i) => (
-        <section key={version} className="panel grid gap-2 break-all">
+        <section key={version} className="panel grid gap-2 break-words">
           <strong>
             {t("orders." + action)} · {time(ts)} · v{version}
           </strong>
           <p>
-            {actor} · {t("orders." + x.source)} · {t("orders." + x.credit.mode)}{" "}
+            <code className="break-all">{actor}</code> ·{" "}
+            {t("orders." + x.source)} · {t("orders." + x.credit.mode)}{" "}
             {x.reason && t("orders." + x.reason)}
           </p>
           <p>
-            {t("roles.cashier")} · {x.cashier} ·{" "}
+            {t("roles.cashier")} ·{" "}
+            <code className="break-all">{x.cashier}</code> ·{" "}
             {Object.entries(x.versions)
               .map(([level, v]) => t("orders." + level) + " v" + v)
               .join(" · ")}
           </p>
+          {(x.order || x.creator) && (
+            <p>
+              {x.order && (
+                <>
+                  {t("orders.order")} ·{" "}
+                  <code className="break-all">{x.order}</code>
+                  {x.order_version ? ` · v${x.order_version}` : ""}
+                </>
+              )}
+              {x.order && x.creator ? " · " : ""}
+              {x.creator && (
+                <>
+                  {t("orders.creator")} ·{" "}
+                  <code className="break-all">{x.creator}</code>
+                </>
+              )}
+            </p>
+          )}
+          {(x.batch || x.kind || x.seller) && (
+            <p>
+              {[
+                x.kind ? t("imports." + x.kind) : "",
+                x.seller ? `${t("orders.mapping")} · ${x.seller}` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              {x.batch && (
+                <>
+                  {x.kind || x.seller ? " · " : ""}
+                  <code className="break-all">{x.batch}</code>
+                </>
+              )}
+            </p>
+          )}
           {Object.entries(x.credit.shares).map(([person, bp]) => (
             <p key={person}>
-              {person} · {bp / 100}% ·{" "}
+              <code className="break-all">{person}</code> · {bp / 100}% ·{" "}
               {money(x.allocated[person], review.currency)} ·{" "}
               {t("orders." + (x.responses[person] ?? "pending"))}
             </p>

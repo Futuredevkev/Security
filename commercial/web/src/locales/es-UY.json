@@ -620,6 +620,7 @@
     "self_purchase": "Autocompra declarada",
     "other": "Otro",
     "local": "Los cambios sin enviar vencen a los 15 minutos. Guardá o cancelá antes de actualizar o responder a una propuesta de mérito.",
+    "draftExpired": "Los cambios sin guardar del pedido vencieron a los 15 minutos.",
     "manual": "Totales manuales por línea. Verificá precios en caja. No se reserva stock.",
     "note": "Observación de entrega",
     "gift": "Regalo",

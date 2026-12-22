@@ -203,7 +203,14 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
           {result.code && (
             <>
               <p>{t("pos.handoff")}</p>
-              <QRCodeSVG value={result.code} marginSize={4} />
+              <QRCodeSVG
+                size={208}
+                level="M"
+                marginSize={4}
+                bgColor="#ffffff"
+                fgColor="#000000"
+                value={result.code}
+              />
               <code>{result.code}</code>
             </>
           )}

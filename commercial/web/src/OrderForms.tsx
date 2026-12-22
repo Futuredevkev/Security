@@ -79,6 +79,7 @@ export function Editor({
               name={"sku" + i}
               title="sku"
               maxLength={48}
+              pattern="[A-Za-z0-9_.\-]{1,48}"
               defaultValue={x?.sku}
             />
             <Field
@@ -93,7 +94,7 @@ export function Editor({
               name={"line" + i}
               title="line"
               decimal
-              defaultValue={x ? x.amount / 100 : undefined}
+              defaultValue={x ? (x.amount / 100).toFixed(2) : undefined}
             />
           </div>
         );
@@ -186,8 +187,9 @@ export function Settings({ policy, run }: { policy: Policy; run: Run }) {
           const prices: Record<string, number> = Object.create(null);
           for (const line of String(f.get("prices") ?? "")
             .split("\n")
+            .map((entry) => entry.trim())
             .filter(Boolean)) {
-            const [sku, value, ...extra] = line.trim().split(/\s+/);
+            const [sku, value, ...extra] = line.split(/\s+/);
             prices[sku] =
               extra.length || sku in prices || !/^[0-9]+$/.test(value)
                 ? 0

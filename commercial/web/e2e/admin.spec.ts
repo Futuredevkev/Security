@@ -85,11 +85,6 @@ const test = base.extend<{ admin: Page }>({
     }
   },
 });
-test.beforeAll(async ({ browser }) => {
-  // Keep cold Chromium launch out of the first test's 45s budget.
-  const warmup = await browser.newPage();
-  await warmup.close();
-});
 const password = "Example!staff42";
 async function setup(page: Page) {
   await page.getByLabel("Setup token").fill("t".repeat(32));
@@ -1049,6 +1044,7 @@ test("orders: separate seller and register recover a lost confirmation", async (
   admin: page,
   browser,
 }) => {
+  test.slow();
   await salesSetup(page);
   await navigate(page, "Staff access");
   for (const role of ["seller", "cashier"]) {
@@ -1194,6 +1190,159 @@ test("orders: separate seller and register recover a lost confirmation", async (
   } finally {
     if (!seller.isClosed()) await seller.close();
     if (!cashier.isClosed()) await cashier.close();
+  }
+});
+test("orders: draft expiry, provenance, 320px layout and credit reassignment", async ({
+  admin: page,
+  browser,
+}) => {
+  test.slow();
+  await salesSetup(page);
+  await navigate(page, "Staff access");
+  const ids: Record<string, string> = {};
+  for (const [username, role] of [
+    ["seller1", "seller"],
+    ["seller2", "seller"],
+    ["cashier", "cashier"],
+  ] as const) {
+    await button(page, "Add user").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Username").fill(username);
+    await dialog.getByLabel("Password").fill(password);
+    await dialog.locator('[name="role"]').selectOption(role);
+    await dialog.getByLabel("Branch").selectOption({ index: 1 });
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith("/users") && r.request().method() === "POST",
+    );
+    await button(page, "Save").click();
+    ids[username] = (await (await saved).json()).id;
+    await expect(page.getByText(username, { exact: true })).toBeVisible();
+  }
+  await selectTill(page);
+  await button(page, "Orders").click();
+  await page.getByText("Order and credit settings").click();
+  await page.locator('[name="orders"]').selectOption("on");
+  await page.locator('[name="attribution"]').selectOption("on");
+  await button(page, "Approve now · v1").click();
+  await expect(page.getByText("Changes saved", { exact: true })).toBeVisible();
+  const orgId = await page.evaluate(() =>
+    localStorage.getItem("organization_id")!,
+  );
+  const seller1 = await browser.newPage({
+    viewport: { width: 320, height: 640 },
+    locale: "en-US",
+  });
+  const cashier = await browser.newPage({
+    viewport: page.viewportSize(),
+    locale: "en-US",
+  });
+  const seller2 = await browser.newPage({
+    viewport: { width: 320, height: 640 },
+    locale: "en-US",
+  });
+  try {
+    await seller1.clock.install();
+    await seller1.route("**/*", bridges.get(page)!);
+    await seller1.goto("https://admin.test");
+    await seller1.getByLabel("Organization ID").fill(orgId);
+    await seller1.getByLabel("Username").fill("seller1");
+    await seller1.getByLabel("Password").fill(password);
+    await button(seller1, "Sign in").click();
+    await expect(button(seller1, "New order")).toBeVisible();
+    await button(seller1, "New order").click();
+    await button(seller1, "Cancel").click();
+    await expect(button(seller1, "New order")).toBeFocused();
+    await button(seller1, "New order").click();
+    await seller1.getByLabel("Product code").first().fill("SKU-1");
+    await seller1.clock.fastForward(900000);
+    await expect(
+      seller1.getByText("Unsaved order changes expired after 15 minutes."),
+    ).toBeVisible();
+    await expect(button(seller1, "New order")).toBeFocused();
+    await button(seller1, "New order").click();
+    await seller1.getByLabel("Product code").first().fill("SKU-1");
+    await seller1.getByLabel("Quantity").first().fill("2");
+    await seller1.getByLabel("Line total").first().fill("500");
+    await button(seller1, "Save").click();
+    await button(seller1, "Send to register").click();
+    const token = await seller1.getByText(/^O-[A-F0-9]{16}$/).innerText();
+    expect(
+      await seller1.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBeTruthy();
+    await cashier.route("**/*", bridges.get(page)!);
+    await cashier.goto("https://admin.test");
+    await cashier.getByLabel("Organization ID").fill(orgId);
+    await cashier.getByLabel("Username").fill("cashier");
+    await cashier.getByLabel("Password").fill(password);
+    cashier.on("dialog", (dialog) => dialog.accept());
+    await button(cashier, "Sign in").click();
+    await navigate(cashier, "Sales and loyalty");
+    await cashier
+      .getByRole("combobox", { name: "Register", exact: true })
+      .selectOption({ index: 1 });
+    await cashier.getByLabel("Opening cash").fill("50");
+    await button(cashier, "Open shift").click();
+    await expect(cashier.getByText(/Expected cash ·/)).toBeVisible();
+    await button(cashier, "Orders").click();
+    await cashier.getByLabel("Order code").fill(token);
+    await cashier.getByLabel("Order code").press("Enter");
+    await button(cashier, "Review purchase").click();
+    await button(cashier, "Confirm purchase").click();
+    await expect(cashier.getByText(/Changes saved/)).toBeVisible();
+    await button(seller1, "Refresh").click();
+    await expect(seller1.getByText(/Sale confirmed/)).toBeVisible();
+    await button(seller1, "Review credit").first().click();
+    await expect(
+      seller1.getByText(/Mobile order · [a-f0-9]{32} · v\d+ · Prepared by/),
+    ).toBeVisible();
+    await expect(seller1.getByText(ids.seller1).first()).toBeVisible();
+    await button(seller1, "Dispute").click();
+    await button(page, "Refresh").click();
+    await page
+      .getByRole("button", { name: /^Review credit · [a-f0-9]{32}$/ })
+      .click();
+    await page.getByLabel("Staff ID 1", { exact: true }).fill(ids.seller2);
+    await button(page, "Correct credit").click();
+    await expect(
+      page.getByText("Changes saved", { exact: true }),
+    ).toBeVisible();
+    await button(seller1, "Refresh").click();
+    await expect(seller1.locator("article")).toContainText("Sale confirmed");
+    await expect(
+      seller1.locator("article").getByRole("button", { name: "Review credit" }),
+    ).toHaveCount(0);
+    await button(seller1, "New order").click();
+    await seller1.getByLabel("Product code").first().fill("UNSAVED");
+    await seller1.getByRole("button", { name: "Sign out" }).click();
+    await seller1.getByLabel("Username").fill("seller1");
+    await seller1.getByLabel("Password").fill(password);
+    await button(seller1, "Sign in").click();
+    await expect(seller1.getByLabel("Product code")).toHaveCount(0);
+    await seller2.route("**/*", bridges.get(page)!);
+    await seller2.goto("https://admin.test");
+    await seller2.getByLabel("Organization ID").fill(orgId);
+    await seller2.getByLabel("Username").fill("seller2");
+    await seller2.getByLabel("Password").fill(password);
+    await button(seller2, "Sign in").click();
+    await seller2
+      .getByRole("button", { name: /^Review credit · [a-f0-9]{32}$/ })
+      .click();
+    await expect(
+      seller2.getByText(/Mobile order · [a-f0-9]{32} · v\d+ · Prepared by/),
+    ).toBeVisible();
+    await button(seller2, "Accept").click();
+    await expect(seller2.getByRole("alert")).toHaveCount(0);
+    expect(
+      await seller2.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBeTruthy();
+  } finally {
+    if (!seller1.isClosed()) await seller1.close();
+    if (!cashier.isClosed()) await cashier.close();
+    if (!seller2.isClosed()) await seller2.close();
   }
 });
 test("campaigns: owner simulates, approves and pauses", async ({

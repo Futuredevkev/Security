@@ -620,6 +620,7 @@
     "self_purchase": "Declared self-purchase",
     "other": "Other",
     "local": "Unsent changes expire after 15 minutes. Save or cancel before refreshing or responding to a credit proposal.",
+    "draftExpired": "Unsaved order changes expired after 15 minutes.",
     "manual": "Manual line totals. Verify prices at checkout. No inventory reservation.",
     "note": "Fulfillment note",
     "gift": "Gift",
