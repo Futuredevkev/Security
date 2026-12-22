@@ -168,6 +168,18 @@ test("review lifecycle with isolated ASGI @medium @mobile", async ({
         .click();
       await button(/Load or refresh|Cargar o actualizar/).click();
       if (width === 1440) {
+        const selectStyle = await page
+          .locator("select")
+          .first()
+          .evaluate((el) => {
+            const style = getComputedStyle(el);
+            return {
+              border: parseFloat(style.borderTopWidth),
+              padding: parseFloat(style.paddingLeft),
+            };
+          });
+        expect(selectStyle.border).toBeGreaterThanOrEqual(1);
+        expect(selectStyle.padding).toBeGreaterThan(0);
         await button(/Load synthetic examples/).click();
         await button(/Train and compare/).click();
         await button(/^Approve$/).click();

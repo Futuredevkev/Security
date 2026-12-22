@@ -76,6 +76,9 @@ test("simulate, acknowledge and close a local incident @mobile", async ({
   });
   await frigateApp.goto("/sensors");
   await expect(page.getByText(/Simulation · operator/)).toBeVisible();
+  await expect(
+    page.locator('div.overflow-y-auto[aria-label="Open incidents"]'),
+  ).toHaveAttribute("tabindex", "0");
   await page.getByRole("button", { name: "Simulate open" }).click();
   await page.getByRole("button", { name: /high · contact/ }).click();
   await page.getByRole("button", { name: "Acknowledge", exact: true }).click();

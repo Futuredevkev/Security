@@ -767,3 +767,21 @@ test("late verification cannot restore a revoked thread @high @mobile", async ({
   ).toHaveCount(0);
   await expect(page.getByText(/access expired/i)).toBeVisible();
 });
+
+test("security chat initializes without crypto.randomUUID on HTTP LAN", async ({
+  frigateApp,
+}) => {
+  const { page } = frigateApp;
+  await page.addInitScript(() => {
+    Object.defineProperty(window.crypto, "randomUUID", {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  await page.route("**/api/chat/security", async (route) =>
+    route.fulfill({ json: { revision: "lan-1", sensors: false } }),
+  );
+  await frigateApp.goto("/chat");
+  await page.getByRole("button", { name: "Local security" }).click();
+  await expect(page.getByRole("textbox", { name: "Chat name" })).toBeVisible();
+});

@@ -48,8 +48,8 @@
     --muted: hsl(0, 0%, 94.1%);
     --muted: 0 0% 94.1%;
 
-    --muted-foreground: hsl(215.4, 6.3%, 46.9%);
-    --muted-foreground: 215.4 6.3% 46.9%;
+    --muted-foreground: hsl(222.2, 17.4%, 22%);
+    --muted-foreground: 222.2 17.4% 22%;
 
     --accent: hsl(0, 0%, 94.1%);
     --accent: 0 0% 94.1%;
@@ -78,8 +78,8 @@
     --ring: hsla(0, 0%, 25%, 0%);
     --ring: 0 0% 25% 0%;
 
-    --selected: hsl(228, 89%, 63%);
-    --selected: 228 89% 63%;
+    --selected: hsl(228, 75%, 48%);
+    --selected: 228 75% 48%;
 
     --selected-foreground: hsl(0 0% 100%);
     --selected-foreground: 0 0% 100%;

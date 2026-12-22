@@ -244,7 +244,7 @@ export default function ReviewLab({
           <label>
             {t("field.camera")}{" "}
             <select
-              className="max-w-full bg-background"
+              className="max-w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               value={camera}
               onChange={(e) => {
                 select(e.target.value);
@@ -339,7 +339,7 @@ export default function ReviewLab({
                 <label>
                   {label("light")}{" "}
                   <select
-                    className="bg-background"
+                    className="max-w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={light}
                     onChange={(e) => illuminate(e.target.value)}
                   >
@@ -460,7 +460,7 @@ export default function ReviewLab({
             <label className="block">
               {label("case")}
               <select
-                className="block w-full bg-background"
+                className="block w-full max-w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={sequence}
                 onChange={(e) => {
                   const id = e.target.value;
@@ -500,7 +500,7 @@ export default function ReviewLab({
               <label>
                 {label("decision")}{" "}
                 <select
-                  className="bg-background"
+                  className="max-w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   disabled={!sequence}
                   value={decision}
                   onChange={(e) => decide(e.target.value)}
@@ -524,7 +524,7 @@ export default function ReviewLab({
               <label>
                 {label("state")}{" "}
                 <select
-                  className="bg-background"
+                  className="max-w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={outcome}
                   onChange={(e) => mark(e.target.value)}
                 >

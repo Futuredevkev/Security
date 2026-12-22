@@ -298,7 +298,11 @@ function Station({ site }: { site: Site }) {
             <h2 className="text-lg font-semibold">{t("cases")}</h2>
             {data.cases.length > 200 && <p role="alert">{t("truncated")}</p>}
             {!cases.length && <p>{t("empty")}</p>}
-            <div className="max-h-80 space-y-3 overflow-y-auto">
+            <div
+              className="max-h-80 space-y-3 overflow-y-auto"
+              tabIndex={0}
+              aria-label={t("cases")}
+            >
               {cases.map((i) => (
                 <button
                   disabled={busy}
