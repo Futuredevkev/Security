@@ -424,3 +424,41 @@ snapshot matched all six changed Python, test and generated OpenAPI files
 relative to 92b953353. ../chat-build.log passed TypeScript and Vite with
 a chunk warning. Next verify chat, navigation, review lab and legacy grid
 loading in strict Playwright before repeating the complete browser suite.
+
+### Assistant replay and offline verification
+
+../linux-full3.log reports OK for 2,762 tests in 413.9 seconds across
+12 groups. ../integration2.log reports 462 tests OK in 40.517 seconds.
+These overlap. The later 65ddb2372 adds one expiry test to the security
+module. Run the final suites again after the candidate stabilizes.
+
+../chat-nav1.log reproduced the late permission response after a newer
+check cleared access. d83946f4d waits for decoded images before layout
+reload. df2758855 separates model chat from authenticated evidence and
+invalidates pending checks when a session is cleared. ../chat-nav2.log
+passed 52 with 16 profile or environment skips. ../review-bridge.log
+then passed both browser projects against isolated ASGI using the offline
+WSL wrapper ../linux-tools/python-review, synthetic sensor and lab data,
+FRIGATE_REVIEW_TEST_WSL=Debian and FRIGATE_REVIEW_TEST_PYTHON set to
+/var/tmp/security-quality.hhRMWk8t/python-review. Use one worker for
+the bridge when running it separately. The full run includes this path.
+
+../security-bank1.log passed 27 tests including 40 reference questions,
+session expiry, changed camera access and conflicting late sensor readings.
+../staff-conflict1.log reproduced mislabeled hourly evidence when either
+gross or ticket count disagreed with the daily total. f5a61e344 withholds
+the breakdown and requests reconciliation. A late bucket instead needs
+coverage review. Restoring totals restores the same rows. ../staff-conflict2.log
+passed 15 tests including 40 questions and expired commercial sessions.
+Both banks used fixtures and deterministic reads. Selector tests use
+doubles. No model was downloaded or invoked. The matrix has 948 unassessed
+rows. No production or hardware acceptance is implied.
+
+../build-full4.log passed with a chunk warning. ../nvr-full4.log is a strict
+1,002-case run of df2758855 with the bridge. Keep its source and artifacts
+stable. The first five unexpected failures include grid transitions and
+a deliberate model-list 429. Investigate ../grid3.log on a separate
+4186 preview. Check ../mypy-full3.log using the pinned OpenCV contrib
+package mounted privately for type analysis. The headless package alone
+lacked cv2.face. MYPYPATH incorrectly treated vendor code as project code
+in the second attempt. Preserve all attempts and the single working CSV.
