@@ -51,6 +51,7 @@ test.describe("Masonry live grid @critical", () => {
     });
 
     await seedLayout(frigateApp.page, "naturalAspectLayout:admin", true);
+    await live.expectGridFrames(["front_door", "backyard"]);
     await frigateApp.page.reload();
     await expect(live.cameraCard("backyard").first()).toBeVisible({
       timeout: 10_000,
@@ -121,6 +122,7 @@ test.describe("Masonry live grid @critical", () => {
     await expect(live.cameraCard("front_door").first()).toBeVisible({
       timeout: 10_000,
     });
+    await live.expectGridFrames(["front_door"]);
     await live.editLayoutButton.click();
 
     const tile = frigateApp.page.locator(".react-grid-item", {
@@ -229,6 +231,7 @@ test.describe("Masonry live grid @critical", () => {
       naturalAspect: false,
       layout: [{ i: "front_door", x: 0, y: 0, w: 32, h: 400 }],
     });
+    await live.expectGridFrames(["front_door", "backyard"]);
     await frigateApp.page.reload();
 
     await expect
@@ -257,6 +260,7 @@ test.describe("Masonry live grid @critical", () => {
       layout: [{ i: "front_door", x: 0, y: 0, w: 4, h: 3 }],
     });
 
+    await live.expectGridFrames(["front_door", "backyard"]);
     await frigateApp.page.reload();
     await frigateApp.page.waitForSelector("#pageRoot", { timeout: 10_000 });
 

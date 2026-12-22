@@ -564,8 +564,7 @@ export default function DraggableGridLayout({
   }, [containerRef, containerHeight]);
 
   const cellHeight = useMemo(() => {
-    const width = availableWidth || window.innerWidth;
-    const columnWidth = width / GRID_COLS;
+    const columnWidth = availableWidth / GRID_COLS;
     return columnWidth / VERTICAL_RESOLUTION;
   }, [availableWidth]);
 
@@ -708,158 +707,169 @@ export default function DraggableGridLayout({
             currentGroups={groups}
             activeGroup={group}
           />
-          <Responsive
-            className="grid-layout"
-            width={availableWidth || window.innerWidth}
-            layouts={{
-              lg: layoutWithConstraints,
-              md: layoutWithConstraints,
-              sm: layoutWithConstraints,
-              xs: layoutWithConstraints,
-              xxs: layoutWithConstraints,
-            }}
-            rowHeight={cellHeight}
-            breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
-            cols={{
-              lg: GRID_COLS,
-              md: GRID_COLS,
-              sm: GRID_COLS,
-              xs: GRID_COLS,
-              xxs: GRID_COLS,
-            }}
-            margin={[0, 0]}
-            compactor={FREE_PLACEMENT_COMPACTOR}
-            containerPadding={[0, isEditMode ? 6 : 3]}
-            resizeConfig={{
-              enabled: isEditMode,
-              // se only: top/left handles fight the aspect constraint at a grid
-              // boundary (RGL re-clamps the opposite edge) and distort the tile.
-              handles: isEditMode ? ["se"] : [],
-            }}
-            dragConfig={{
-              enabled: isEditMode,
-            }}
-            onDragStop={handleLayoutChange}
-            onResizeStart={() => setShowCircles(false)}
-            onResizeStop={handleLayoutChange}
-          >
-            {includeBirdseye && birdseyeConfig?.enabled && (
-              <BirdseyeLivePlayerGridItem
-                key="birdseye"
-                className={cn(
-                  isEditMode &&
-                    showCircles &&
-                    "outline outline-2 outline-muted-foreground hover:cursor-grab hover:outline-4 active:cursor-grabbing",
-                )}
-                birdseyeConfig={birdseyeConfig}
-                aspectRatio={layoutAspects["birdseye"] ?? DEFAULT_ASPECT}
-                liveMode={birdseyeConfig.restream ? "mse" : "jsmpeg"}
-                onClick={() => onSelectCamera("birdseye")}
-              ></BirdseyeLivePlayerGridItem>
-            )}
-            {cameras.map((camera) => {
-              const availableStreams = camera.live.streams || {};
-              const firstStreamEntry = Object.values(availableStreams)[0] || "";
+          {/* Wait for the grid bounds before requesting camera frames. */}
+          {availableWidth > 0 && (
+            <Responsive
+              className="grid-layout"
+              width={availableWidth}
+              layouts={{
+                lg: layoutWithConstraints,
+                md: layoutWithConstraints,
+                sm: layoutWithConstraints,
+                xs: layoutWithConstraints,
+                xxs: layoutWithConstraints,
+              }}
+              rowHeight={cellHeight}
+              breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
+              cols={{
+                lg: GRID_COLS,
+                md: GRID_COLS,
+                sm: GRID_COLS,
+                xs: GRID_COLS,
+                xxs: GRID_COLS,
+              }}
+              margin={[0, 0]}
+              compactor={FREE_PLACEMENT_COMPACTOR}
+              containerPadding={[0, isEditMode ? 6 : 3]}
+              resizeConfig={{
+                enabled: isEditMode,
+                // se only: top/left handles fight the aspect constraint at a grid
+                // boundary (RGL re-clamps the opposite edge) and distort the tile.
+                handles: isEditMode ? ["se"] : [],
+              }}
+              dragConfig={{
+                enabled: isEditMode,
+              }}
+              onDragStop={handleLayoutChange}
+              onResizeStart={() => setShowCircles(false)}
+              onResizeStop={handleLayoutChange}
+            >
+              {includeBirdseye && birdseyeConfig?.enabled && (
+                <BirdseyeLivePlayerGridItem
+                  key="birdseye"
+                  className={cn(
+                    isEditMode &&
+                      showCircles &&
+                      "outline outline-2 outline-muted-foreground hover:cursor-grab hover:outline-4 active:cursor-grabbing",
+                  )}
+                  birdseyeConfig={birdseyeConfig}
+                  aspectRatio={layoutAspects["birdseye"] ?? DEFAULT_ASPECT}
+                  liveMode={birdseyeConfig.restream ? "mse" : "jsmpeg"}
+                  onClick={() => onSelectCamera("birdseye")}
+                ></BirdseyeLivePlayerGridItem>
+              )}
+              {cameras.map((camera) => {
+                const availableStreams = camera.live.streams || {};
+                const firstStreamEntry =
+                  Object.values(availableStreams)[0] || "";
 
-              const streamNameFromSettings =
-                currentGroupStreamingSettings?.[camera.name]?.streamName || "";
-              const streamExists =
-                streamNameFromSettings &&
-                Object.values(availableStreams).includes(
-                  streamNameFromSettings,
-                );
+                const streamNameFromSettings =
+                  currentGroupStreamingSettings?.[camera.name]?.streamName ||
+                  "";
+                const streamExists =
+                  streamNameFromSettings &&
+                  Object.values(availableStreams).includes(
+                    streamNameFromSettings,
+                  );
 
-              const streamName = streamExists
-                ? streamNameFromSettings
-                : firstStreamEntry;
-              const streamType =
-                currentGroupStreamingSettings?.[camera.name]?.streamType;
-              const autoLive =
-                streamType !== undefined
-                  ? streamType !== "no-streaming"
-                  : undefined;
-              const showStillWithoutActivity =
-                currentGroupStreamingSettings?.[camera.name]?.streamType !==
-                "continuous";
-              const useWebGL =
-                currentGroupStreamingSettings?.[camera.name]
-                  ?.compatibilityMode || false;
-              return (
-                <GridLiveContextMenu
-                  className={CARD_FIT}
-                  aspectRatio={
-                    (naturalAspectLayout
-                      ? liveAspects[camera.name]
-                      : undefined) ??
-                    layoutAspects[camera.name] ??
-                    DEFAULT_ASPECT
-                  }
-                  key={camera.name}
-                  camera={camera.name}
-                  streamName={streamName}
-                  cameraGroup={cameraGroup}
-                  preferredLiveMode={preferredLiveModes[camera.name] ?? "mse"}
-                  isRestreamed={isRestreamedStates[camera.name]}
-                  supportsAudio={
-                    supportsAudioOutputStates[streamName]?.supportsAudio ??
-                    false
-                  }
-                  audioState={audioStates[camera.name]}
-                  toggleAudio={() => toggleAudio(camera.name)}
-                  statsState={statsStates[camera.name]}
-                  toggleStats={() => toggleStats(camera.name)}
-                  volumeState={volumeStates[camera.name] ?? 1}
-                  setVolumeState={(value) =>
-                    setVolumeStates((prev) => ({
-                      ...prev,
-                      [camera.name]: value,
-                    }))
-                  }
-                  muteAll={muteAll}
-                  unmuteAll={unmuteAll}
-                  resetPreferredLiveMode={() =>
-                    resetPreferredLiveMode(camera.name)
-                  }
-                  config={config}
-                  streamMetadata={streamMetadata}
-                >
-                  <LivePlayer
-                    key={camera.name}
-                    streamName={streamName}
-                    autoLive={autoLive ?? globalAutoLive}
-                    showStillWithoutActivity={showStillWithoutActivity ?? true}
-                    alwaysShowCameraName={displayCameraNames}
-                    useWebGL={useWebGL}
-                    cameraRef={cameraRef}
-                    className={cn(
-                      "size-full",
-                      naturalAspectLayout ? "bg-background" : "bg-black",
-                      isEditMode &&
-                        showCircles &&
-                        "outline-2 outline-muted-foreground hover:cursor-grab hover:outline-4 active:cursor-grabbing",
-                    )}
-                    windowVisible={
-                      windowVisible && visibleCameras.includes(camera.name)
+                const streamName = streamExists
+                  ? streamNameFromSettings
+                  : firstStreamEntry;
+                const streamType =
+                  currentGroupStreamingSettings?.[camera.name]?.streamType;
+                const autoLive =
+                  streamType !== undefined
+                    ? streamType !== "no-streaming"
+                    : undefined;
+                const showStillWithoutActivity =
+                  currentGroupStreamingSettings?.[camera.name]?.streamType !==
+                  "continuous";
+                const useWebGL =
+                  currentGroupStreamingSettings?.[camera.name]
+                    ?.compatibilityMode || false;
+                return (
+                  <GridLiveContextMenu
+                    className={CARD_FIT}
+                    aspectRatio={
+                      (naturalAspectLayout
+                        ? liveAspects[camera.name]
+                        : undefined) ??
+                      layoutAspects[camera.name] ??
+                      DEFAULT_ASPECT
                     }
-                    cameraConfig={camera}
+                    key={camera.name}
+                    camera={camera.name}
+                    streamName={streamName}
+                    cameraGroup={cameraGroup}
                     preferredLiveMode={preferredLiveModes[camera.name] ?? "mse"}
-                    playInBackground={false}
-                    showStats={statsStates[camera.name]}
-                    onClick={() => {
-                      if (!isEditMode) {
-                        onSelectCamera(camera.name);
+                    isRestreamed={isRestreamedStates[camera.name]}
+                    supportsAudio={
+                      supportsAudioOutputStates[streamName]?.supportsAudio ??
+                      false
+                    }
+                    audioState={audioStates[camera.name]}
+                    toggleAudio={() => toggleAudio(camera.name)}
+                    statsState={statsStates[camera.name]}
+                    toggleStats={() => toggleStats(camera.name)}
+                    volumeState={volumeStates[camera.name] ?? 1}
+                    setVolumeState={(value) =>
+                      setVolumeStates((prev) => ({
+                        ...prev,
+                        [camera.name]: value,
+                      }))
+                    }
+                    muteAll={muteAll}
+                    unmuteAll={unmuteAll}
+                    resetPreferredLiveMode={() =>
+                      resetPreferredLiveMode(camera.name)
+                    }
+                    config={config}
+                    streamMetadata={streamMetadata}
+                  >
+                    <LivePlayer
+                      key={camera.name}
+                      streamName={streamName}
+                      autoLive={autoLive ?? globalAutoLive}
+                      showStillWithoutActivity={
+                        showStillWithoutActivity ?? true
                       }
-                    }}
-                    onError={(e) => handleError(camera.name, e)}
-                    onResetLiveMode={() => resetPreferredLiveMode(camera.name)}
-                    playAudio={audioStates[camera.name]}
-                    volume={volumeStates[camera.name] ?? 1}
-                    onLiveAspectChange={liveAspectHandlers[camera.name]}
-                  />
-                </GridLiveContextMenu>
-              );
-            })}
-          </Responsive>
+                      alwaysShowCameraName={displayCameraNames}
+                      useWebGL={useWebGL}
+                      cameraRef={cameraRef}
+                      className={cn(
+                        "size-full",
+                        naturalAspectLayout ? "bg-background" : "bg-black",
+                        isEditMode &&
+                          showCircles &&
+                          "outline-2 outline-muted-foreground hover:cursor-grab hover:outline-4 active:cursor-grabbing",
+                      )}
+                      windowVisible={
+                        windowVisible && visibleCameras.includes(camera.name)
+                      }
+                      cameraConfig={camera}
+                      preferredLiveMode={
+                        preferredLiveModes[camera.name] ?? "mse"
+                      }
+                      playInBackground={false}
+                      showStats={statsStates[camera.name]}
+                      onClick={() => {
+                        if (!isEditMode) {
+                          onSelectCamera(camera.name);
+                        }
+                      }}
+                      onError={(e) => handleError(camera.name, e)}
+                      onResetLiveMode={() =>
+                        resetPreferredLiveMode(camera.name)
+                      }
+                      playAudio={audioStates[camera.name]}
+                      volume={volumeStates[camera.name] ?? 1}
+                      onLiveAspectChange={liveAspectHandlers[camera.name]}
+                    />
+                  </GridLiveContextMenu>
+                );
+              })}
+            </Responsive>
+          )}
           {isDesktop && (
             <div
               className={cn(

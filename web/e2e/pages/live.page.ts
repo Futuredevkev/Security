@@ -33,11 +33,13 @@ export class LivePage extends BasePage {
   async expectGridFrames(cameras: readonly string[]) {
     for (const camera of cameras) {
       if (camera === "birdseye") continue;
-      await this.expectIdleFrame(camera);
+      await expect(this.cameraCard(camera).first()).toBeInViewport();
       const frame = this.cameraCard(camera)
         .first()
         .locator('img[src*="latest.webp"]:not([src*="store=1"])');
+      await expect(frame).toBeVisible();
       await expect(frame).toHaveJSProperty("complete", true);
+      await expect(frame).toHaveJSProperty("naturalHeight", 360);
       await expect(frame).toHaveJSProperty("naturalWidth", 640);
     }
   }
