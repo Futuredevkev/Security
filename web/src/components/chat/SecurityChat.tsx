@@ -153,13 +153,13 @@ export default function SecurityChat({ back }: { back?: () => void }) {
         return;
       }
       revision.current = data.revision;
-      setThreads([
+      setThreads((old) => [
         {
-          ...current,
-          turns: [...current.turns, data].slice(-4),
+          ...old[0],
+          turns: [...old[0].turns, data].slice(-4),
           expires: Date.now() + 900000,
         },
-        ...others.filter((x) => x.expires > Date.now()),
+        ...old.slice(1).filter((x) => x.expires > Date.now()),
       ]);
       setDraft("");
     } catch (e) {
@@ -171,7 +171,15 @@ export default function SecurityChat({ back }: { back?: () => void }) {
       if (active.current === controller) {
         active.current = null;
         setBusy(false);
-        requestAnimationFrame(() => input.current?.focus());
+        requestAnimationFrame(() => {
+          const focused = document.activeElement;
+          if (
+            !focused ||
+            focused === document.body ||
+            focused === input.current
+          )
+            input.current?.focus();
+        });
       }
     }
   }
@@ -243,14 +251,15 @@ export default function SecurityChat({ back }: { back?: () => void }) {
           aria-label={t("rename")}
           placeholder={t("rename")}
           value={current.title}
-          onChange={(e) =>
-            setThreads([{ ...current, title: e.target.value }, ...others])
-          }
+          onChange={(e) => {
+            const title = e.target.value;
+            setThreads((old) => [{ ...old[0], title }, ...old.slice(1)]);
+          }}
         />
         <Button
           onClick={() => {
             selection.current++;
-            setThreads([fresh(), ...threads.slice(0, 4)]);
+            setThreads((old) => [fresh(), ...old.slice(0, 4)]);
             setDraft("");
             setError("");
           }}
@@ -261,7 +270,7 @@ export default function SecurityChat({ back }: { back?: () => void }) {
           variant="outline"
           onClick={() => {
             selection.current++;
-            setThreads([fresh(), ...others]);
+            setThreads((old) => [fresh(), ...old.slice(1)]);
             setDraft("");
             setError("");
           }}
