@@ -713,10 +713,10 @@ def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
     """Authorize before replay and serialize stock with ordinary redemptions."""
     if cmd.action == "review":
         return _review(service, session, cmd, key)
-    with service.store(write=True) as store:
+    write = cmd.action != "list"
+    with service.store(write=write) as store:
         actor = _authorize(service, store, session, cmd)
         org = actor["organization_id"]
-        write = cmd.action != "list"
         if write and (previous := store.previous(actor, key)):
             require(previous["fingerprint"] == service.customer_fingerprint(cmd))
             return dict(json.loads(previous["result"]))

@@ -86,8 +86,50 @@ def scores(
     )
     # A spend review needs neither date ordering nor the referral ledger.
     spend_only = r.metric == "spend" and observed is None
-    # Batch at most 512 receipts per SQLite/Python handoff. The sequence
-    # is unique in this branch. Keep exact unbounded totals in Python.
+    # Single-interval campaigns seek directly on sales_log(org, branch, seq).
+    intervals = loyalty.conn.execute(
+        "SELECT first_seq,last_seq FROM campaign_interval WHERE campaign=?",
+        (cid,),
+    ).fetchall()
+    params: dict[str, object] = dict(
+        org=loyalty.scope[0],
+        branch=loyalty.scope[1],
+        currency=loyalty.currency,
+        start=max(start, first),
+        stop=stop,
+    )
+    filters: list[str] = []
+    if len(intervals) == 1:
+        first_seq, last_seq = intervals[0]
+        params["first_seq"] = first_seq
+        if last_seq is None:
+            filters.append("AND e.seq>:first_seq")
+        else:
+            params["last_seq"] = last_seq
+            filters.append("AND e.seq>:first_seq AND e.seq<=:last_seq")
+    elif intervals:
+        params["cid"] = cid
+        filters.append(
+            "AND EXISTS(SELECT 1 FROM campaign_interval WHERE campaign=:cid "
+            "AND e.seq>first_seq AND (last_seq IS NULL OR e.seq<=last_seq))"
+        )
+    if observed is not None:
+        filters.append(
+            "AND NOT EXISTS(SELECT 1 FROM portal_request WHERE customer_id=c.id)"
+        )
+    if r.audience == "birthday":
+        filters.append("AND l.birthday_month=cast(substr(e.day,6,2) AS INTEGER)")
+    elif r.audience == "inactive":
+        params["first"] = first
+        filters.append(
+            "AND EXISTS(SELECT 1 FROM sales_entry h WHERE h.organization_id=e.organization_id "
+            "AND h.branch_id=e.branch_id AND h.member_id=l.member_id AND h.action='purchase' "
+            "AND h.ts<:first AND h.amount>h.refunded "
+            "GROUP BY h.member_id HAVING max(h.ts)<=:first-7776000)"
+        )
+    extra = "\n      ".join(filters)
+    # Batch at most 512 receipts per SQLite/Python handoff so temporary
+    # decoded rows stay in gen-0 while keeping exact arbitrary-precision sums.
     projection = (
         "json_group_array(json_array(l.member_id,e.amount-e.refunded))"
         if spend_only
@@ -103,27 +145,10 @@ def scores(
     JOIN customer c ON c.id=l.customer_id
     WHERE e.organization_id=:org AND e.branch_id=:branch AND e.currency=:currency
       AND e.action='purchase' AND e.amount>e.refunded AND e.ts>=:start AND e.ts<:stop
-      AND (NOT EXISTS(SELECT 1 FROM campaign_interval WHERE campaign=:cid)
-        OR EXISTS(SELECT 1 FROM campaign_interval WHERE campaign=:cid AND e.seq>first_seq
-        AND (last_seq IS NULL OR e.seq<=last_seq)))
       AND l.segmentation=1 AND c.active=1 AND m.active=1
-      AND (:analysis=0 OR NOT EXISTS(SELECT 1 FROM portal_request WHERE customer_id=c.id))
-      AND (:audience!='birthday' OR l.birthday_month=cast(substr(e.day,6,2) AS INTEGER))
-      AND (:audience!='inactive' OR EXISTS(SELECT 1 FROM sales_entry h WHERE h.organization_id=e.organization_id AND h.branch_id=e.branch_id
-        AND h.member_id=l.member_id AND h.action='purchase' AND h.ts<:first AND h.amount>h.refunded
-        GROUP BY h.member_id HAVING max(h.ts)<=:first-7776000))
+      {extra}
     {"GROUP BY e.seq/512" if spend_only else "ORDER BY l.member_id,e.day,e.ts"}""",
-        dict(
-            cid=cid,
-            org=loyalty.scope[0],
-            branch=loyalty.scope[1],
-            currency=loyalty.currency,
-            analysis=observed is not None,
-            start=max(start, first),
-            stop=stop,
-            first=first,
-            audience=r.audience,
-        ),
+        params,
     )
     result: dict[str, int] = {}
     if spend_only:

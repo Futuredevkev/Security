@@ -57,14 +57,80 @@ def _require(condition: object, status: int = 409, code: str = "conflict") -> No
         raise Refusal(status, code)
 
 
+_FROZEN_ALLOWED = {
+    "overview",
+    "history",
+    "reconcile",
+    "report",
+    "status",
+    "resume",
+    "requests",
+    "closures",
+    "export",
+    "rights",
+}
+
+
+def _authorize(
+    service: Service, store: Store, session: Session, body: s.Read | s.Write
+) -> tuple[Row, bool, bool]:
+    """Validate current staff grants, scope and freeze state in the active transaction."""
+    _require(service.settings.sales, 403, "forbidden")
+    actor = service.actor(store, session, write=True)
+    user = actor["id"]
+    role = actor["role"]
+    org = actor["organization_id"]
+    branch = body.branch_id
+    register = body.register_id
+    _require(not actor["branch_id"] or actor["branch_id"] == branch, 403, "forbidden")
+    _require(store.find("branches", org, branch), 404, "not_found")
+    if register:
+        reg = store.find("registers", org, register)
+        _require(reg and reg["branch_id"] == branch, 403, "forbidden")
+    if role == "cashier" or body.action in _REGISTER:
+        _require(register, 403, "forbidden")
+    if body.action in _OWNER:
+        _require(role == "owner", 403, "forbidden")
+    if body.action in _ADMIN:
+        _require(role in ("owner", "admin"), 403, "forbidden")
+    if body.action in _MANAGER:
+        _require(role != "cashier", 403, "forbidden")
+    if body.action in _CLIENT or isinstance(body, s.Purchase) and body.code:
+        _require(service.settings.customers, 403, "forbidden")
+    if body.action in {"activate", "invite"}:
+        _require(service.settings.portal_origin, 403, "forbidden")
+    if role == "cashier":
+        operate = True
+    elif body.action in _REGISTER or body.action == "overview":
+        operate = bool(
+            store.conn.execute(
+                f"SELECT 1 FROM sales_assignment WHERE {_SCOPE} AND actor_id=?",
+                (org, branch, user),
+            ).fetchone()
+        )
+    else:
+        operate = False
+    if body.action in _REGISTER and body.action != "close":
+        _require(operate, 403, "forbidden")
+    frozen = bool(
+        store.conn.execute(
+            "SELECT 1 FROM sales_freeze WHERE organization_id=?", (org,)
+        ).fetchone()
+    )
+    if frozen and body.action not in _FROZEN_ALLOWED:
+        raise Refusal(409, "frozen")
+    return actor, operate, frozen
+
+
 class Counter:
     """Validate effective grants and use the caller's single SQLite transaction."""
 
     def __init__(
         self, service: Service, store: Store, session: Session, body: s.Read | s.Write
     ):
-        _require(service.settings.sales, 403, "forbidden")
-        self.actor = service.actor(store, session, write=True)
+        self.actor, self.operate, self.frozen = _authorize(
+            service, store, session, body
+        )
         self.user = self.actor["id"]
         self.role = self.actor["role"]
         self.org = self.actor["organization_id"]
@@ -81,55 +147,6 @@ class Counter:
         self.action = body.action
         self.id = uuid4().hex
         self.ts = int(time.time())
-        _require(
-            not self.actor["branch_id"] or self.actor["branch_id"] == self.branch,
-            403,
-            "forbidden",
-        )
-        _require(store.find("branches", self.org, self.branch), 404, "not_found")
-        if self.register:
-            register = store.find("registers", self.org, self.register)
-            _require(
-                register and register["branch_id"] == self.branch, 403, "forbidden"
-            )
-        if self.role == "cashier" or body.action in _REGISTER:
-            _require(self.register, 403, "forbidden")
-        if body.action in _OWNER:
-            _require(self.role == "owner", 403, "forbidden")
-        if body.action in _ADMIN:
-            _require(self.role in ("owner", "admin"), 403, "forbidden")
-        if body.action in _MANAGER:
-            _require(self.role != "cashier", 403, "forbidden")
-        if body.action in _CLIENT or isinstance(body, s.Purchase) and body.code:
-            _require(service.settings.customers, 403, "forbidden")
-        if body.action in {"activate", "invite"}:
-            _require(service.settings.portal_origin, 403, "forbidden")
-        self.operate = self.role == "cashier" or bool(
-            self.sql(
-                f"SELECT 1 FROM sales_assignment WHERE {_SCOPE} AND actor_id=?",
-                (*self.scope, self.user),
-            ).fetchone()
-        )
-        if body.action in _REGISTER and body.action != "close":
-            _require(self.operate, 403, "forbidden")
-        self.frozen = bool(
-            self.sql(
-                "SELECT 1 FROM sales_freeze WHERE organization_id=?", (self.org,)
-            ).fetchone()
-        )
-        if self.frozen and body.action not in {
-            "overview",
-            "history",
-            "reconcile",
-            "report",
-            "status",
-            "resume",
-            "requests",
-            "closures",
-            "export",
-            "rights",
-        }:
-            raise Refusal(409, "frozen")
         self.currency, self.zone = self.sql(
             "SELECT currency,timezone FROM organizations WHERE id=?", (self.org,)
         ).fetchone()
@@ -782,22 +799,24 @@ def read(service: Service, session: Session, body: s.Read) -> Row:
             )
             return result
     with service.store(write=True) as store:
-        current = Counter(service, store, session, body)
+        actor, _, _ = _authorize(service, store, session, body)
+        org = actor["organization_id"]
+        scope = (org, body.branch_id)
         if body.action == "ranking":
-            sales_reports.release_ranking(store.conn, current.scope, result)
+            sales_reports.release_ranking(store.conn, scope, result)
         if body.action == "reconcile":
             store.conn.execute(
                 """INSERT INTO sales_check VALUES(?,?,?,?,?) ON CONFLICT DO UPDATE SET
             checked=excluded.checked,verified=excluded.verified,errors=excluded.errors""",
-                (*current.scope, current.ts, result["verified"], result["mismatches"]),
+                (*scope, int(time.time()), result["verified"], result["mismatches"]),
             )
             if result["mismatches"]:
                 store.conn.execute(
-                    "INSERT OR IGNORE INTO sales_freeze VALUES(?)", (current.org,)
+                    "INSERT OR IGNORE INTO sales_freeze VALUES(?)", (org,)
                 )
                 result["frozen"] = True
         store.audit(
-            current.actor,
+            actor,
             "sales." + body.action,
             result["digest"] if isinstance(body, s.Brief) else body.branch_id,
             body.branch_id,

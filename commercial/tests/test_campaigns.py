@@ -375,3 +375,39 @@ class Campaigns(PortalFixture):
         self.assertEqual(
             command(self, "review", id=cid, version=4)["plan"]["remaining"], 90
         )
+
+    def test_list_reads_without_writer_lock_and_tracks_intervals(self) -> None:
+        """Campaign listing reads without the writer and pause/resume intervals stay exact."""
+        self.prepare()
+        cid = launch(self)
+        self.enroll()
+        self.call("join", version=1, confirmed=True, segmentation=True)
+        with self.db.transaction(write=True):
+            listed = command(self, "list")
+        self.assertEqual([item["id"] for item in listed["items"]], [cid])
+
+        def buy(amount: int) -> None:
+            code = self.call("present")["code"]
+            preview = self.staff_action("preview", amount=amount, code=code)
+            self.staff_action(
+                "purchase",
+                amount=amount,
+                expected_points=preview["points"],
+                code=code,
+                version=preview["version"],
+                program_version=1,
+                payments={"cash": amount},
+            )
+
+        # Purchase in interval 1, pause, purchase while paused, resume, purchase in interval 2.
+        buy(10000)
+        self.assertEqual(
+            list(command(self, "review", id=cid, version=3)["plan"]["scores"].values()),
+            [10000],
+        )
+        command(self, "pause", id=cid, version=3)
+        buy(20000)
+        command(self, "resume", id=cid, version=4)
+        buy(30000)
+        review = command(self, "review", id=cid, version=5)
+        self.assertEqual(list(review["plan"]["scores"].values()), [40000])

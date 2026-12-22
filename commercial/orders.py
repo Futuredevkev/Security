@@ -152,7 +152,8 @@ def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
 
 def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
     """Serialize branch changes and retain retry receipts without handoff tokens."""
-    with service.store(write=True) as store:
+    write = cmd.action != "list"
+    with service.store(write=write) as store:
         actor = service.actor(store, session, write=True, allow_seller=True)
         require(
             service.settings.sales and actor["branch_id"] in (None, cmd.branch_id), 403

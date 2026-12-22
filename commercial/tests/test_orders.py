@@ -810,3 +810,11 @@ class Orders(fixtures.SalesFixture):
                 ).fetchone()[0],
                 1,
             )
+
+    def test_list_reads_without_writer_lock(self) -> None:
+        """Order queue listing reads a snapshot without blocking on the writer."""
+        self.order("configure", self.owner_session, rules=RULES)
+        self.sent()
+        with self.db.transaction(write=True):
+            listed = self.order("list", self.desk, register_id=self.register)
+        self.assertEqual(len(listed["items"]), 1)
