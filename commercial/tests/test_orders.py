@@ -34,6 +34,31 @@ RETURN: Row = dict(
 RULES = dict(orders=True, attribution=True, prices={"A": 30000, "B": 40000})
 
 
+class CreditAllocation(TestCase):
+    def test_remainder_and_order_independence(self) -> None:
+        """Conserve every minor unit, including ties and the largest sale."""
+        ids = [f"{i:032x}" for i in range(8)]
+        for weights in ([5000, 5000], [1, 3333, 6666], [1250] * 8):
+            shares = dict(zip(ids, weights))
+            forward = Credit(mode="shared", shares=shares)
+            reverse = Credit(mode="shared", shares=dict(reversed(list(shares.items()))))
+            for amount in (*range(101), 99999999999, 10**11):
+                with self.subTest(amount=amount, weights=weights):
+                    result = allocate(amount, forward)
+                    self.assertEqual(result, allocate(amount, reverse))
+                    self.assertEqual(sum(result.values()), amount)
+                    for user, weight in shares.items():
+                        self.assertLess(
+                            abs(result[user] * 10000 - amount * weight), 10000
+                        )
+                    if len(set(weights)) == 1:
+                        base, extra = divmod(amount, len(weights))
+                        self.assertEqual(
+                            list(result.values()),
+                            [base + (i < extra) for i in range(len(weights))],
+                        )
+
+
 class OrderArchitecture(TestCase):
     def test_checkout_without_optional_modules(self) -> None:
         """Start a fresh API and complete an order without media or AI modules."""
@@ -528,6 +553,45 @@ class Orders(fixtures.SalesFixture):
             status=422,
             draft={**self.draft, "items": [dict(sku="A", amount=1.5, quantity=1)]},
         )
+
+    def test_unassigned_credit_and_independent_correction(self) -> None:
+        """Avoid implicit cashier credit and retain the original proposal."""
+        owner = self.owner_session
+        self.order("configure", owner, rules=dict(attribution=True))
+        for mode in ("none", "collective", "pending"):
+            sale = self.call(
+                "purchase", **PURCHASE, reference=mode.upper(), credit=dict(mode=mode)
+            )
+            history = self.order("history", owner, id=sale["id"])
+            proof = history["events"][0]["evidence"]
+            self.assertEqual(proof["source"], "direct")
+            self.assertEqual(proof["cashier"], self.user["id"])
+            self.assertEqual(proof["credit"], dict(mode=mode, shares={}))
+            self.assertEqual(proof["allocated"], {})
+            self.assertEqual(
+                sale["id"] in self.order("list", owner)["reviews"], mode == "pending"
+            )
+        pending = self.order("list", owner)["reviews"][0]
+        original = self.order("history", owner, id=pending)["events"][0]
+        self.order(
+            "correct",
+            owner,
+            id=pending,
+            version=1,
+            reason="other",
+            credit=dict(mode="individual", shares={self.seller_id: 10000}),
+        )
+        self.assertNotIn(pending, self.order("list", owner)["reviews"])
+        self.order("accept", id=pending, version=2)
+        history = self.order("history", owner, id=pending)
+        accepted, corrected, proposed = history["events"]
+        self.assertEqual(proposed, original)
+        self.assertEqual(
+            corrected["evidence"]["allocated"], {self.seller_id: PURCHASE["amount"]}
+        )
+        self.assertEqual(corrected["evidence"]["approver"], corrected["actor"])
+        self.assertEqual(accepted["evidence"]["responses"], {self.seller_id: "accept"})
+        self.assertEqual(history["remaining"], PURCHASE["amount"])
 
     def test_shared_and_direct(self) -> None:
         """Reject invalid allocations and preserve anonymous checkout."""
