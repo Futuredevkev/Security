@@ -92,7 +92,10 @@ export default function GeneralSettings({
 }: GeneralSettingsProps) {
   const { t } = useTranslation(["common", "views/settings"]);
   const { getLocaleDocUrl } = useDocDomain();
-  const { data: profile } = useSWR("profile");
+  const { data: profile } = useSWR("profile", {
+    revalidateIfStale: false,
+    revalidateOnFocus: false,
+  });
   const { data: config } = useSWR<FrigateConfig>("config");
   const { data: profilesData, mutate: updateProfiles } =
     useSWR<ProfilesApiResponse>("profiles");

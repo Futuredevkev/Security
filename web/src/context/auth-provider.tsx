@@ -17,6 +17,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { data: profile, error } = useSWR("profile", {
     revalidateOnFocus: false,
     revalidateOnReconnect: true,
+    shouldRetryOnError: false,
     fetcher: (url) =>
       axios.get(url, { withCredentials: true }).then((res) => res.data),
   });

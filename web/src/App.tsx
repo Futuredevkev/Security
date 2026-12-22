@@ -15,7 +15,11 @@ import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import useSWR from "swr";
 import { FrigateConfig } from "./types/frigateConfig";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
-import { isRedirectingToLogin } from "@/api/auth-redirect";
+import {
+  getLoginUrl,
+  isRedirectingToLogin,
+  setRedirectingToLogin,
+} from "@/api/auth-redirect";
 import { AuthContext } from "@/context/auth-context";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { isSetupDismissed } from "@/utils/setupWizard";
@@ -89,9 +93,18 @@ function DefaultAppView() {
     ? Object.keys(config.auth.roles)
     : undefined;
 
-  // Show loading indicator during redirect to prevent React from attempting to render
-  // lazy components, which would cause error #426 (suspension during synchronous navigation)
-  if (isRedirectingToLogin()) {
+  const needsLogin = !auth.isLoading && auth.isAuthenticated && !auth.user;
+
+  useEffect(() => {
+    if (needsLogin && !isRedirectingToLogin()) {
+      setRedirectingToLogin(true);
+      window.location.href = getLoginUrl();
+    }
+  }, [needsLogin]);
+
+  // Show loading indicator until auth settles or during login redirect so
+  // chrome, #pageRoot, and child routes mount together only when authorized.
+  if (isRedirectingToLogin() || auth.isLoading || needsLogin) {
     return (
       <div className="size-full overflow-hidden">
         <ActivityIndicator className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
@@ -114,23 +127,12 @@ function DefaultAppView() {
     );
   }
 
-  const showChrome =
-    !auth.isLoading && (!auth.isAuthenticated || Boolean(auth.user));
-
   return (
     <div className="size-full overflow-hidden">
-      <ChromeErrorBoundary>
-        {showChrome && isDesktop && <Sidebar />}
-      </ChromeErrorBoundary>
-      <ChromeErrorBoundary>
-        {showChrome && isDesktop && <Statusbar />}
-      </ChromeErrorBoundary>
-      <ChromeErrorBoundary>
-        {showChrome && isDesktop && <CommandMenu />}
-      </ChromeErrorBoundary>
-      <ChromeErrorBoundary>
-        {showChrome && isMobile && <Bottombar />}
-      </ChromeErrorBoundary>
+      <ChromeErrorBoundary>{isDesktop && <Sidebar />}</ChromeErrorBoundary>
+      <ChromeErrorBoundary>{isDesktop && <Statusbar />}</ChromeErrorBoundary>
+      <ChromeErrorBoundary>{isDesktop && <CommandMenu />}</ChromeErrorBoundary>
+      <ChromeErrorBoundary>{isMobile && <Bottombar />}</ChromeErrorBoundary>
       {isIOS && isPWA && (
         // iOS 26+ blurs the top of a Home Screen web app unless an opaque,
         // fixed, full-width box sits under the status bar
