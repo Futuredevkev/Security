@@ -744,3 +744,68 @@ variant, expiry, logout, credit actions and all profiles on the main PC.
 Reverting eee1eb810 would restore the draft loss. No schema change.
 The owner requested a push and transfer now, before full validation.
 No other writer should continue on the laptop.
+
+## Main PC continuation and comprehensive audit (December 22, 2026)
+
+Host: Windows 11 x64, AMD Ryzen 5 7600X (6c/12t), 15.16 GiB RAM, RTX 4060,
+Node v24.16.0, isolated Python 3.11.18 venv (`D:\proyectos\.quality-lab\py311`),
+Docker Desktop (offline image `security-local-frigate:latest`). Stable branch
+`feat/security-automation-suite` remains untouched at
+`b0c13d07b994d188eb19862dfce6f49ee99b9a3b`; original baseline verified at
+`aa063a28da370fd4ef6951ed36f22256fec2be2a`; received handoff HEAD `b8600e19d`.
+No `git push`, no external messages, no real cameras or private data, and user
+Docker containers left untouched.
+
+### Implemented fixes and verified evidence (b8600e19d..55d9fdfb7)
+
+1. `c1ec25a5f`: Restored flow `"coverage"` warning in `commercial/staff_chat.py`
+   when day data is incomplete (regressed by `f5a61e344`); added two tests in
+   `commercial/tests/test_staff_chat.py` (15/15 unit + 3/3 Playwright OK).
+2. `c3a56c675`: Added `"ready"` handshake in `commercial/web/e2e/bridge.py` and
+   non-poisoning promise queues in `admin.spec.ts` and `portal.spec.ts`.
+3. `69cb1930a`: Fixed mobile `Orders.tsx` credit gating after reassignment,
+   15-minute draft expiry status notice and focus restoration, `break-words`
+   prose wrapping, order/POS provenance display, and upgraded `<QRCodeSVG>` to
+   `208x208` level M margin 4 (fixing real OpenCV `QRCodeDetector` failure on
+   mobile dark HC); added SKU pattern/trimming in `OrderForms.tsx` and full
+   Playwright regression coverage (75/75 `commercial/web` tests OK).
+4. `cc758fd49`: Unified NVR SWR `/api/profile` key (`"profile"`) and gated
+   unauthenticated chrome mounting in `web/src/App.tsx`, eliminating strict-mode
+   `net::ERR_ABORTED` on login redirect (`auth.spec.ts` + `error-collector`
+   215/215 passed across 5 repeats; `detection-models.spec.ts` 3/3 passed).
+5. `5fa25da55`: Moved read-only `orders`/`campaigns` list routes off the SQLite
+   writer lock, streamlined `sales.read` release re-authorization, and narrowed
+   single-interval `campaign_rules.py` seeks while preserving 512-row gen-0
+   batching. Symmetric desktop `order_load` (`afcf97583` vs `5fa25da55`, 0
+   errors, `_BUSY_SECONDS=1.0`, `synchronous=FULL`) passed all paired and mixed
+   gates (10k mixed p95/p99: purchase 30.92/34.61 ms, list 30.27/36.11 ms,
+   ranking 75.27/88.64 ms, review 111.97/124.75 ms, peak_wset 100.7 MiB). All
+   13 subsystem benchmarks plus offline Docker `sensors.console_benchmark` and
+   `frigate.test.adaptive_media_probe` (0.0096s max lag, 174.2 MiB RSS) ran
+   cleanly; see [register-comparison.md](register-comparison.md).
+6. `3a7eed6bc`: Upgraded `commercial/web` WCAG 2.2 AA contrast, uniform form
+   control borders/padding (`textarea`, `select`, `Team.tsx` `<Input>`),
+   `forced-colors` button/panel borders, `prefers-reduced-motion`, and keyboard
+   scroll on `SalesReports.tsx` (`tabIndex=0`).
+7. `55d9fdfb7`: Upgraded NVR `theme-default.css` and `theme-high-contrast.css`
+   WCAG 2.2 AA contrast tokens, styled `ReviewLab.tsx` `<select>` controls,
+   added `tabIndex=0` keyboard scroll to `Sensors.tsx` open incidents, and added
+   `crypto.getRandomValues` UUIDv4 fallback in `SecurityChat.tsx` for HTTP LAN
+   deployments. Captured and personally inspected 15 before/after PNGs under
+   `visual/`; targeted NVR strict Playwright (`sensors`, `chat`, `review-lab`
+   with offline Linux ASGI) passed 41/41 (1 desktop-only skip).
+
+### Matrix, inventories, and documentation completion
+
+- `matrix.csv`: all 1,050 rows individually evaluated with zero `unassessed`
+  entries (`691 complete`, `269 partial`, `80 out of scope`, `10 externally blocked`).
+- `modules.csv`: regenerated at `55d9fdfb7` across 619 Python files; AST audit
+  confirms 0 cross-domain leaks and 0 circular imports.
+- `inventory.csv`: preserved all 356 historical rows (`aa063a28d`, `b0c13d07b`,
+  `afcf97583`) and appended 166 candidate rows at `55d9fdfb7`.
+- `product-quality.md` and `register-comparison.md` updated with complete
+  desktop benchmarks, visual before/after evidence, quick role manuals,
+  rollback procedures, and independent decisions: Laboratory APPROVED, Pilot
+  HOLD (conditional), Production NOT APPROVED (HOLD).
+- Next: commit Step 6 documentation updates and run Step 7 final serial
+  revalidation across all suites on the committed final candidate.

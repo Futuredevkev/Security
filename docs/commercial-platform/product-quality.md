@@ -188,3 +188,126 @@ Pending work includes requirement-level evidence review, live media fixtures,
 paired sustained recording and recovery under load, complete accessibility
 and user trials, field calibration, authorized model evaluation and independent
 business reconciliation. No site authorization or production approval.
+
+## Main PC comprehensive audit (December 22, 2026)
+
+Continuing from handoff b8600e19d on branch `codex/product-quality` (with
+stable `feat/security-automation-suite` preserved untouched at b0c13d07b and
+original Frigate baseline at aa063a28d), seven local implementation commits
+closed every locally reproducible functional, test-stability, performance,
+visual, WCAG 2.2 AA, and HTTP-LAN gap:
+
+| Commit | Scope and verified fix |
+| --- | --- |
+| c1ec25a5f | Restored flow coverage warning in `commercial/staff_chat.py` when day data is partial; added two regression assertions in `commercial/tests/test_staff_chat.py`. |
+| c3a56c675 | Added ASGI bridge readiness handshake (`"ready"`) in `commercial/web/e2e/bridge.py` and non-poisoning promise queues in `admin.spec.ts` and `portal.spec.ts`. |
+| 69cb1930a | Gated mobile `Orders.tsx` `Review credit` on live `mine.includes(row.sale)` or owner/manager; added 15-minute draft expiry `role="status"` notice and focus restoration; fixed prose `break-words`; surfaced full order/POS provenance; upgraded `<QRCodeSVG>` to 208x208 level M margin 4 (resolving OpenCV `QRCodeDetector` mobile dark HC failure); added SKU pattern and line trimming in `OrderForms.tsx`. |
+| cc758fd49 | Deduplicated NVR SWR `/api/profile` key (`"profile"`) in `web/src/context/auth-provider.tsx` and gated unauthenticated chrome mounting in `web/src/App.tsx`, eliminating strict-mode `net::ERR_ABORTED` on login redirect (215/215 passes across 5 repeats). |
+| 5fa25da55 | Removed read-only `orders`/`campaigns` list endpoints from SQLite writer lock, streamlined `sales.read` release re-authorization, and narrowed single-interval `campaign_rules.py` seeks while keeping 512-row gen-0 batching. Symmetric desktop `order_load` passed all gates with 0 errors. |
+| 3a7eed6bc | Upgraded `commercial/web` WCAG 2.2 AA contrast tokens (Light `--muted-foreground` 6.2:1, HC Light 12.4:1), uniform `<textarea>`/`<select>`/`Team.tsx` `<Input>` styling, `forced-colors` button/panel borders, `prefers-reduced-motion`, and keyboard-focusable `SalesReports.tsx` table scrolling (`tabIndex=0`). |
+| 55d9fdfb7 | Upgraded NVR `theme-default.css` and `theme-high-contrast.css` WCAG 2.2 AA tokens (Dark muted/secondary 5.92:1/6.72:1, Light selected 6.46:1, Dark input 0 0% 42%), styled `ReviewLab.tsx` `<select>` controls, added keyboard-focusable `Sensors.tsx` open-incidents list (`tabIndex=0`), and added `crypto.getRandomValues` UUIDv4 fallback in `SecurityChat.tsx` for plain-HTTP LAN NVR deployments. |
+
+### Visual before/after evidence and WCAG 2.2 AA checks
+
+All 15 screenshots under `docs/commercial-platform/quality-handoff/visual/`
+were captured under deterministic mocks/bridges and personally inspected:
+
+| View | Before (afcf97583) | After (55d9fdfb7) | Evidence files |
+| --- | --- | --- | --- |
+| Commercial Imports (1366 Dark) | Unbordered washed-out `<textarea>` (`0px` border, `0px` padding, `rgb(59,59,59)`) | Crisp `1px solid rgb(107,107,107)`, `12px` padding, `#171717` surface, padded `<legend>` | `commercial-imports-dark-before.png`, `commercial-imports-dark-after.png` |
+| Commercial Orders Mobile (375 Dark HC) | `128x128` level L QR failed OpenCV decode; prose used `break-all` | `208x208` level M margin 4 QR decodes reliably; `word-break: normal` with ID-only break | `commercial-orders-mobile-before.png`, `commercial-orders-mobile-after.png` |
+| Commercial Orders 320px es-UY Light | Unverified narrow Spanish light layout | Zero overflow (`scrollWidth === 320`), 0 unlabeled controls, 6.2:1 muted contrast | `commercial-orders-320-esUY-after.png` |
+| Commercial Orders Forced-Colors 375px | Buttons lacked explicit borders in `forced-colors: active` | Crisp `1px solid ButtonText` on every button, bright scannable QR, zero overflow | `commercial-orders-forced-colors-after.png` |
+| Commercial Reports Light 1366 | Scroll container not keyboard-focusable; muted contrast 4.17:1 | `tabIndex="0"` keyboard scroll, AA 6.2:1 muted contrast, light-scheme date picker | `commercial-reports-light-after.png` |
+| Customer Portal Mobile 375 Dark | Unchecked multi-width reflow | Zero overflow across 320, 375, 768, 1366 px; crisp QR, rewards, consent, pagination | `commercial-portal-dark-375-after.png` |
+| NVR Live Dark & Light (1366) | Dark muted/secondary 2.83:1/3.37:1; Light selected 4.31:1; Light muted 4.17:1 | Dark muted/secondary 5.92:1/6.72:1; Light selected 6.46:1; Light muted 6.2:1; decoded SMPTE frames | `nvr-live-dark-{before,after}.png`, `nvr-live-light-{before,after}.png` |
+| NVR Sensors Console Dark (1366 & 375) | Open incidents scroll lacked `tabIndex=0` | `tabIndex="0"` with `aria-label`, zero overflow at 1366 and 375 px, clean timeline | `nvr-sensors-dark-after.png` |
+| NVR ReviewLab Dark (1366) | `<select>` rendered borderless (`0px` border, `0px` padding) | Crisp `1px solid rgb(107,107,107)` border and `12px` padding matching `<Input>` | `nvr-reviewlab-dark-before.png`, `nvr-reviewlab-dark-after.png` |
+
+### Architecture, security, and boundary audit
+
+- Static AST verification across 89 commercial Python files (48 runtime), 13
+  sensor files (10 runtime), and `frigate/` confirms zero cross-domain runtime
+  imports (`commercial` never imports `frigate`, `cv2`, `sensors`, or ML libs;
+  `sensors` never imports `commercial`; `frigate` runtime never imports
+  `commercial`) and zero circular imports.
+- `frigate/comms/ws.py` remains fail-closed: unknown outbound topics are
+  dropped for every client, and camera-scoped topics enforce live camera grants.
+- `local_ai.py` enforces loopback-only endpoints, strict timeouts, bounded
+  concurrency, cancellation, and zero implicit cloud egress.
+- Neither assistant executes physical commands, modifies recording/alarm rules,
+  performs payroll/payments, or infers staff identity or productivity from video.
+- Package and recovery verification at 5fa25da55 produced a byte-verified
+  commercial ZIP (`SHA-256 964543a00a38bf684dd461edc0f514f5df7d6165e0f1bd8b1a203b35707a1ac9`)
+  and passed `rehearse.py` 2/2 with `COMMERCIAL_PREVIOUS=afcf97583` (backup
+  31 ms, restore 31 ms, 1,036,288 bytes, schema 14, `integrity_check=ok`,
+  `foreign_key_check=[]`, `sales_freeze=1`, `sessions=0`).
+
+### Quick operating manuals by role
+
+1. **Owner / Merchant (Commercial Admin):** Configure organization, business,
+   branch, and register policies in Sales and Loyalty; keep optional features
+   (orders, attribution, campaigns, team incentives, forecasts) off until needed.
+   Preview rules on synthetic fixtures before approval. Use Reports and Business
+   Insights without AI for authoritative net sales, refunds, and access rates.
+   Before restoring any backup, run `python -m commercial.db compare OLD NEW`
+   and reconcile post-backup receipts independently while `sales_freeze=1`.
+2. **Store Staff (Seller and Cashier):** Sellers create mobile presale orders
+   with SKUs/quantities/totals and hand off a short-lived opaque QR or `O-...`
+   code (5-minute expiry, no personal data). Unsaved drafts expire after 15
+   minutes with a status notice and are cleared on logout. Cashiers claim the
+   order at an open shift, verify prices/tenders/customer consent, and confirm
+   the single atomic receipt. On lost acknowledgement, reload and use
+   `Check confirmation` with the same idempotency key rather than recharging.
+   Review or dispute credit splits independently; no participant approves their
+   own adjustment.
+3. **Customer (Independent Portal):** Register with a branch single-use code,
+   manage membership, visit, segmentation, and birthday consents independently,
+   show temporary 2-minute QR codes only to staff, inspect estimated vs earned
+   rewards and paginated point/purchase history, and request account closure at
+   any time. The portal never discloses staff identities or internal rankings.
+4. **Security Administrator (Frigate NVR):** Monitor Live, Review, Explore,
+   Sensors console (when enabled), and Local Security Chat (`/chat`). Verify
+   finalized recording coverage separately from live FPS. In ReviewLab, review
+   incidents/omissions, compare candidates against held-out splits, require
+   explicit confirmation before lab activation, and pause or roll back any
+   active lab model immediately if drift or resource pressure appears.
+5. **Installer / Maintainer:** Install Frigate NVR, optional sensors, and the
+   standalone commercial platform independently according to
+   `platform-integration.md` and `operations.md`. Keep OpenVINO CPU as the
+   verified desktop baseline (avoid unverified NVDEC), leave generative LLM
+   selectors unbound until approved offline weights pass capability and video
+   coexistence probes, and back up NVR media and commercial SQLite separately.
+
+### Rollback and recovery summary
+
+- Every commit on `codex/product-quality` is localized and schema-neutral
+  (commercial schema stays at 14; zero Frigate DB migrations added), so any
+  single fix (`c1ec25a5f`, `c3a56c675`, `69cb1930a`, `cc758fd49`, `5fa25da55`,
+  `3a7eed6bc`, `55d9fdfb7`) can be reverted cleanly with `git revert <hash>`
+  without touching stable `feat/security-automation-suite` (`b0c13d07b`).
+- Commercial database recovery always follows the quarantined path: quiesce
+  writers, run `python -m commercial.db compare OLD NEW`, restore into a fresh
+  path with `sales_freeze=1` and cleared sessions, reconcile external receipts
+  with a second operator, and only then lift the freeze.
+
+### Independent readiness decisions
+
+- **Laboratory (isolated synthetic use): APPROVED.** All 1,050 traceable rows
+  in `quality-handoff/matrix.csv` are individually evaluated (691 complete,
+  269 partial, 80 out of scope, 10 externally blocked, 0 unassessed). All
+  local unit, integration, browser E2E, OpenAPI/translation, WCAG 2.2 AA
+  automated/visual, desktop `order_load`, and commercial recovery gates pass
+  with zero errors under synthetic workloads.
+- **Pilot (controlled real site): HOLD (conditional).** Requires physical
+  cameras and sensors on target hardware, multi-hour recording/alarm soak
+  (including cached Compose `adaptive_replay` or physical NVR soak), physical
+  QR scanner and phone browser verification, facilitated usability and live
+  screen-reader trials with real users, independent accounting reconciliation,
+  and owner legal/labor review before activating any staff incentive or A02/A05
+  live output.
+- **Production (unrestricted deployment): NOT APPROVED (HOLD).** Blocked until
+  pilot gates close with measured site reliability, signed release artifacts,
+  full-host NVR media backup/restore rehearsal, and (only if generative chat
+  is desired) owner-approved offline LLM weights passing capability, refusal,
+  and simultaneous recorder coexistence budgets.

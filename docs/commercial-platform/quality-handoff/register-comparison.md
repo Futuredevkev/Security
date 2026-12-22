@@ -268,3 +268,98 @@ Preparing the schema reduced median reservation through commit from
 single-threaded experiment excludes authorization and HTTP overhead.
 It does not establish safe reuse across sessions or explain the 503.
 Keep per-request connections and the one-second timeout for now.
+
+## Main PC symmetric comparison (afcf97583 vs 5fa25da55)
+
+December 22, 2026. Executed on the owner's main desktop PC (Windows 11 x64,
+AMD Ryzen 5 7600X 6c/12t, 15.16 GiB usable RAM, RTX 4060, Python 3.11.18,
+SQLite WAL with synchronous=FULL and _BUSY_SECONDS=1.0). Both revisions were
+exported via clean git archive into isolated directories and run strictly
+serially in fresh processes using identical benchmark code.
+
+Three verified optimizations landed in 5fa25da55 without relaxing writer
+timeouts, durability, authorization, or schema 14:
+
+- commercial/orders.py and commercial/campaigns.py keep read-only list actions
+  off the SQLite writer lock (`write = cmd.action != "list"`) while preserving
+  CSRF validation on actor lookup.
+- commercial/sales.py extracts `_authorize(...)` so the write-lock release
+  phase of sales.read re-verifies session, CSRF, role, scope, and freeze
+  without reconstructing Loyalty or querying unrelated tables.
+- commercial/campaign_rules.py pre-reads campaign_interval, narrows single
+  interval seeks on sales_log (`e.seq > :first_seq`), and omits unused SQL
+  clauses when disabled while preserving 512-row `GROUP BY e.seq/512` gen-0
+  batching and exact Python integer arithmetic.
+
+Two profiled experiments were empirically rejected and reverted before commit:
+manually serializing JSON with `Response(json.dumps(...))` regressed 10,000
+profile review latency (88 ms to 113 ms) because FastAPI's compiled Rust
+pydantic_core serializer outperformed Python json and avoided GC pauses; and
+removing `GROUP BY e.seq/512` triggered 15 ms gen-2 GC spikes.
+
+### Mixed mode (afcf97583 vs 5fa25da55, 0 errors)
+
+| Profiles | Operation | Received p50 / p95 / p99 (ms) | Candidate p50 / p95 / p99 (ms) | Gate p95 / p99 (ms) | Status |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 100 | purchase | 16.62 / 34.41 / 37.69 | 16.79 / 29.64 / 41.26 | 250 / 1,000 | Pass |
+| 100 | list | 17.18 / 24.78 / 27.58 | 14.94 / 20.95 / 24.22 | 250 / 1,000 | Pass |
+| 100 | ranking | 25.87 / 41.04 / 46.80 | 27.33 / 39.39 / 45.89 | 250 / 1,000 | Pass |
+| 100 | review | 25.81 / 35.56 / 45.46 | 24.16 / 33.08 / 45.48 | 750 / 1,500 | Pass |
+| 1,000 | purchase | 18.13 / 29.21 / 33.83 | 18.81 / 29.26 / 43.18 | 250 / 1,000 | Pass |
+| 1,000 | list | 16.40 / 28.48 / 30.30 | 14.48 / 21.66 / 24.40 | 250 / 1,000 | Pass |
+| 1,000 | ranking | 28.27 / 48.69 / 50.31 | 27.43 / 48.30 / 52.84 | 250 / 1,000 | Pass |
+| 1,000 | review | 30.43 / 44.74 / 49.06 | 30.99 / 43.64 / 59.70 | 750 / 1,500 | Pass |
+| 10,000 | purchase | 20.33 / 36.09 / 52.56 | 19.01 / 30.92 / 34.61 | 250 / 1,000 | Pass (-14% p95, -34% p99) |
+| 10,000 | list | 17.93 / 32.07 / 41.97 | 15.55 / 30.27 / 36.11 | 250 / 1,000 | Pass (-13% p50, -14% p99) |
+| 10,000 | ranking | 42.88 / 77.90 / 95.33 | 43.35 / 75.27 / 88.64 | 250 / 1,000 | Pass (-7% p99) |
+| 10,000 | review | 90.11 / 121.09 / 123.37 | 87.98 / 111.97 / 124.75 | 750 / 1,500 | Pass (-8% p95) |
+
+Mixed process totals: received elapsed 19.61 s (peak working set 100.5 MiB),
+candidate elapsed 19.19 s (peak working set 100.7 MiB, budget 512 MiB).
+Full 10,000-profile review payload verified 786,762 bytes with 0 errors.
+
+### Paired mode (afcf97583 vs 5fa25da55, 0 errors)
+
+| Profiles | Operation | Received p50 / p95 / p99 (ms) | Candidate p50 / p95 / p99 (ms) | Gate p95 / p99 (ms) | Status |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 100 | overview | 12.63 / 19.45 / 23.78 | 10.68 / 16.25 / 16.86 | Unrated | Pass |
+| 100 | purchase | 11.88 / 17.07 / 21.65 | 13.02 / 18.71 / 22.29 | 250 / 1,000 | Pass |
+| 100 | list | 8.31 / 13.20 / 17.08 | 7.89 / 11.82 / 15.18 | 250 / 1,000 | Pass |
+| 100 | ranking | 18.92 / 27.13 / 29.40 | 19.43 / 24.64 / 31.24 | 250 / 1,000 | Pass |
+| 100 | review | 19.30 / 29.30 / 43.43 | 19.13 / 22.36 / 23.02 | 750 / 1,500 | Pass |
+| 1,000 | overview | 12.04 / 16.90 / 18.92 | 14.35 / 20.86 / 26.31 | Unrated | Pass |
+| 1,000 | purchase | 12.94 / 20.60 / 24.44 | 12.82 / 20.12 / 24.37 | 250 / 1,000 | Pass |
+| 1,000 | list | 8.44 / 12.90 / 14.32 | 8.34 / 13.19 / 19.06 | 250 / 1,000 | Pass |
+| 1,000 | ranking | 25.42 / 32.07 / 33.39 | 22.52 / 27.43 / 28.66 | 250 / 1,000 | Pass |
+| 1,000 | review | 27.28 / 33.47 / 48.10 | 26.94 / 35.02 / 43.38 | 750 / 1,500 | Pass |
+| 10,000 | overview | 10.82 / 16.13 / 17.06 | 12.22 / 18.42 / 24.09 | Unrated | Pass |
+| 10,000 | purchase | 13.19 / 23.04 / 28.56 | 13.09 / 19.84 / 48.08 | 250 / 1,000 | Pass |
+| 10,000 | list | 8.40 / 13.34 / 22.25 | 8.27 / 14.45 / 18.23 | 250 / 1,000 | Pass |
+| 10,000 | ranking | 49.00 / 60.39 / 64.11 | 54.59 / 59.43 / 63.79 | 250 / 1,000 | Pass |
+| 10,000 | review | 91.24 / 106.83 / 116.37 | 83.46 / 98.93 / 102.48 | 750 / 1,500 | Pass (-12% p99) |
+
+Paired process totals: received elapsed 23.94 s (peak working set 100.5 MiB),
+candidate elapsed 23.52 s (peak working set 101.9 MiB).
+
+### Subsystem and offline Linux probes at 5fa25da55
+
+| Benchmark / Probe | Environment | Key measured results |
+| --- | --- | --- |
+| commercial.benchmark (100k rows) | Desktop Py 3.11 | page 3.69 / 4.25 / 16.27 ms (250 req/s); 4w create 13.42 / 24.44 / 30.74 ms (265 req/s) |
+| commercial.customer_benchmark (100k profiles) | Desktop Py 3.11 | search 10.62 / 14.20 / 19.81 ms; visit 16.74 / 23.69 / 30.04 ms; traced peak 170 KB |
+| commercial.insights.benchmark | Desktop Py 3.11 | write 23.36 / 29.58 / 32.20 ms; history 38.34 / 52.49 / 54.62 ms |
+| commercial.lot_benchmark (10k lots) | Desktop Py 3.11 | expiry 208.02 ms; debit 97.28 ms |
+| commercial.sales_benchmark (10k, 4 desks) | Desktop Py 3.11 | purchase 25.76 / 34.39 / 46.31 ms (76.3 flows/s, 0 retries); redeem 26.57 / 40.71 / 54.83; approve 22.58 / 30.49 / 37.31; report 37.70 / 47.68 / 51.55; ranking 34.49 / 38.46 / 38.80 |
+| commercial.tests.adaptive_load | Desktop Py 3.11 | staff 15.0 / 16.0 / 25.3 ms; overview 15.0 / 16.0 / 16.0 ms; cpu 4.30 s |
+| commercial.tests.ai_load both | Desktop Py 3.11 | staff 94 / 125 / 125 ms; security 94 / 125 / 125 ms; peak 1; cpu 0.48 s |
+| commercial.tests.incentive_load (10k) | Desktop Py 3.11 | 14.90 / 19.56 / 27.05 ms |
+| commercial.tests.staff_load (10k) | Desktop Py 3.11 | ask 65.31 / 69.67 / 78.77 ms; overview 11.95 / 15.14 / 23.05 ms |
+| sensors.benchmark (30s off/on) | Desktop Py 3.11 | off 0.002 ms, 34.89 MiB, 10.033 fps; on 1.08 / 1.58 / 4.06 ms, 37.32 MiB, 0.0037 cores, 0 queue lag, 0 pts errors, 10.032 fps |
+| sensors.quality | Desktop Py 3.11 | video P=0.80/S=0.67/misses=2; sensor P=0.80/S=0.67/misses=2; fusion P=0.714/S=0.833/misses=1 (coverage 0.917, missing 300s) |
+| sensors.console_benchmark | Offline Docker Linux (2 CPU, 3 GiB) | off 0.0013 s CPU, 152 KB DB, edge 0.006 / 0.009 / 0.016 ms; on 0.251 s CPU, 4.96 MB DB, edge 99.96 / 366.59 / 618.14 ms, status 4.36 / 5.10 / 5.32 ms |
+| frigate.test.adaptive_media_probe | Offline Docker Linux (2 CPU, 3 GiB) | cold 10.19 s; off encoder CPU 1.56 s, RSS 174.2 MiB, max lag 0.256 s; security encoder CPU 1.47 s, RSS 174.2 MiB, max lag 0.0096 s, 269 reqs, 6.31 / 7.12 / 7.60 ms, training 0 |
+
+Limit: `frigate.test.adaptive_replay` requires host Docker Compose with pinned
+digest images not cached in the offline host environment and remains unrun
+offline. Do not extrapolate these single-host synthetic results to untested
+low-power hardware or real multi-camera store deployments.
