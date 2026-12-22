@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
@@ -1124,12 +1124,33 @@ test("orders: separate seller and register recover a lost confirmation", async (
         .locator("svg")
         .filter({ has: seller.locator("title", { hasText: "Order code" }) }),
     ).toHaveCount(1);
-    const token = await seller.getByText(/^O-[A-F0-9]{16}$/).innerText();
-    if (process.env.ORDER_QR_FIXTURE)
-      await seller
+    const displayed = await seller.getByText(/^O-[A-F0-9]{16}$/).innerText();
+    let token = displayed;
+    const decoder = process.env.ORDER_QR_PYTHON;
+    if (decoder || process.env.ORDER_QR_FIXTURE) {
+      const image = await seller
         .locator("svg")
         .filter({ has: seller.locator("title", { hasText: "Order code" }) })
         .screenshot({ path: process.env.ORDER_QR_FIXTURE });
+      if (decoder) {
+        // Feed the actual seller image to an optional test-only scanner.
+        const args = [
+          "-c",
+          "import cv2,numpy as np,sys; " +
+            "image=cv2.imdecode(np.frombuffer(sys.stdin.buffer.read(),np.uint8),0); " +
+            "print(cv2.QRCodeDetector().detectAndDecode(image)[0])",
+        ];
+        const distro = process.env.ORDER_QR_WSL;
+        const result = spawnSync(
+          distro ? "wsl.exe" : decoder,
+          distro ? ["-d", distro, "--exec", decoder, ...args] : args,
+          { input: image, encoding: "utf8", timeout: 30000, windowsHide: true },
+        );
+        expect(result.status, "Order QR decoder failed").toBe(0);
+        token = result.stdout.trim();
+        expect(token === displayed, "QR must match the manual code").toBe(true);
+      }
+    }
     await button(cashier, "Staff assistant").click();
     await button(cashier, "Which orders are waiting at my register?").click();
     await expect(cashier.getByRole("article")).toContainText("Reference");
