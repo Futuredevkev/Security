@@ -583,3 +583,39 @@ The Linux snapshot predates the following commercial-only changes.
   pixel motion. Inspect ../a05-build1.log, ../a05-browser1.log and rates.png
   for the separate commercial interface changes. Continue monitoring
   ../nvr-full5.log. Both tests use synthetic evidence only. No push.
+
+## A05 narrow screens, zone masks and A02 replay
+
+69a1e7978 uses a fixed visual ceiling of 60 entries per sampled hour.
+This is a presentation choice. A bar at 24 uses 40 percent and one at 72
+fills the bar while preserving the value. No staffing limit is implied.
+The initial change passed three profiles but inspection at 320 px showed
+tightly packed columns. The revised layout keeps a table on wide screens
+and pairs values with visible labels on narrow screens. Both versions
+used a real temporary ASGI service, two sampled hours and one dwell-only
+hour. The fixture uses relative timestamps so the displayed time can vary.
+
+| 320 px profile | Intermediate scale change | Labeled values |
+| --- | --- | --- |
+| Desktop, light | [Before](visual/a05-1-desktop-320.png) | [After](visual/a05-2-desktop-320.png) |
+| Mobile, dark | [Before](visual/a05-1-mobile-320.png) | [After](visual/a05-2-mobile-320.png) |
+
+These pairs compare iterations on this laptop, not upstream Frigate.
+Both commercial builds, locale checks, three browser cases in each run
+and ../a05-lint1.log passed. Run the commercial Playwright test matching
+'Insights uses a fixed' with COMMERCIAL_PYTHON set to the isolated Python.
+For b2e42b94b use python -m unittest -v commercial.tests.test_spatial.
+Five tests passed. project_zones accepts trusted disjoint cell sets and
+an explicit exclusion mask for one scope. It rejects overlaps, invalid
+indices and changed plans. It never combines camera sources. The offline
+contract cannot prove geometry or sensor quality. No online ingestion.
+
+../a05-econ3.log includes Weekly.test_independent_queue_replay. A wider
+margin removed four false warnings per hour in the plateau fixture. It
+lost the only peak on another trace. Identical totals can hide a swap of
+detected peaks. The replay rejects that trial. Live warnings remain off.
+
+Strict commercial mypy passed 88 files. Monitor ../commercial-after-a05.log
+and ../nvr-full5.log. Case 781 in the latter reported four aborted requests
+from the extra Review navigation. Inspect the isolated 4186 reproduction
+in ../hist-seed1.log. Preserve the original web tree until the run ends.
