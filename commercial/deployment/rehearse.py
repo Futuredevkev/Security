@@ -34,26 +34,50 @@ from pathlib import Path
 from commercial import db
 assert Path(db.__file__).resolve().parent == Path.cwd() / "commercial"
 store = db.Database(Path(sys.argv[1]))
-store.migrate()
-if sys.argv[2] == "seed":
+if sys.argv[2] == "version":
+    print(len(db._MIGRATIONS))
+elif sys.argv[2] == "seed":
+    store.migrate()
     with store.transaction(write=True) as c:
         c.execute("INSERT INTO organizations(id,name) VALUES('a','Prior')")
-else:
+elif sys.argv[2] == "read":
+    store.migrate()
     with store.transaction() as c:
         assert [r[0] for r in c.execute("SELECT name FROM organizations ORDER BY id")] == ["Prior", "Later"]
         assert c.execute("SELECT count(*) FROM sales_freeze").fetchone()[0] == 2
+elif sys.argv[2] == "read_prior":
+    store.migrate()
+    with store.transaction() as c:
+        assert [r[0] for r in c.execute("SELECT name FROM organizations ORDER BY id")] == ["Prior"]
+        assert c.execute("SELECT count(*) FROM sales_freeze").fetchone()[0] == 1
+elif sys.argv[2] == "reject_newer":
+    try:
+        store.migrate()
+    except db.InvalidDatabase:
+        pass
+    else:
+        raise AssertionError("Older binary must reject newer schema version")
 """
 
-        def prior(file: Path, mode: str) -> None:
-            subprocess.run(
+        def prior(file: Path, mode: str) -> str:
+            proc = subprocess.run(
                 [sys.executable, "-B", "-c", script, str(file), mode],
                 cwd=previous,
                 env={**os.environ, "PYTHONPATH": str(previous), "PYTHONOPTIMIZE": ""},
                 check=True,
+                capture_output=True,
+                text=True,
                 timeout=30,
             )
+            return proc.stdout.strip()
 
+        prior_version = int(prior(path, "version"))
         prior(path, "seed")
+        pre_upgrade = root / "pre_upgrade.db"
+        if prior_version < 20:
+            # Capture pre-upgrade snapshot so binary downgrade rollback is also verified.
+            with open(path, "rb") as src, open(pre_upgrade, "wb") as dst:
+                dst.write(src.read())
         store = Database(path)
         store.migrate()
         store.migrate()
@@ -61,7 +85,37 @@ else:
             conn.execute("INSERT INTO organizations(id,name) VALUES('b','Later')")
         isolated = root / "compatible.db"
         store.restore(isolated)
-        prior(isolated, "read")
+        with Database(isolated).transaction() as conn:
+            self.assertEqual(
+                [
+                    r[0]
+                    for r in conn.execute("SELECT name FROM organizations ORDER BY id")
+                ],
+                ["Prior", "Later"],
+            )
+            self.assertEqual(
+                conn.execute("SELECT count(*) FROM sales_freeze").fetchone()[0], 2
+            )
+        if prior_version == 20:
+            prior(isolated, "read")
+        else:
+            prior(isolated, "reject_newer")
+            prior_restore = root / "prior_restore.db"
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-B",
+                    "-c",
+                    "import sys; from pathlib import Path; from commercial import db; db.Database(Path(sys.argv[1])).restore(Path(sys.argv[2]))",
+                    str(pre_upgrade),
+                    str(prior_restore),
+                ],
+                cwd=previous,
+                env={**os.environ, "PYTHONPATH": str(previous), "PYTHONOPTIMIZE": ""},
+                check=True,
+                timeout=30,
+            )
+            prior(prior_restore, "read_prior")
         with store.transaction() as conn:
             self.assertFalse(conn.execute("SELECT 1 FROM sales_freeze").fetchone())
 
@@ -100,6 +154,10 @@ else:
                     self.assertEqual(
                         client.post("/api/v1/setup", json={}).status_code, 403
                     )
+                sw = customer.get("/sw.js")
+                self.assertEqual(sw.status_code, 200)
+                self.assertEqual(sw.headers.get("cache-control"), "no-store")
+                self.assertEqual(sw.headers.get("x-content-type-options"), "nosniff")
                 response = staff.post(
                     "/api/v1/setup",
                     headers={"Origin": settings.origin},
@@ -188,7 +246,7 @@ else:
                 ),
                 (1, 1),
             )
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 18)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 20)
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
             for table, expected in (
@@ -209,6 +267,9 @@ else:
                 ("reward_notice_dispatch", 0),
                 ("reward_notice_attempt", 0),
                 ("reward_manual_contact", 0),
+                ("campaign_award_voucher", 0),
+                ("customer_push_subscription", 0),
+                ("customer_push_event", 0),
             ):
                 self.assertEqual(
                     db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], expected

@@ -38,3 +38,5 @@ See [local video integration](phase-11.md), [installation and recovery](phase-12
 and the [fictional store pilot](phase-13.md). Field validation remains open.
 
 See the [desktop CPU and NVIDIA comparison](desktop-rtx4060.md).
+
+For rewards, private profiles, optional contact channels, and schema 20 recovery validation, see [rewards-contact-design.md](rewards-contact-design.md), [private-profiles.md](private-profiles.md), [reward-notices.md](reward-notices.md), and the [rewards operations and recovery guide](rewards-operations-guide.md).

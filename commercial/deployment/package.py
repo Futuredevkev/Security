@@ -21,6 +21,14 @@ def _check_assets(files: dict[str, bytes], folder: str) -> None:
         name = pending.pop()
         if name in seen:
             continue
+        if (
+            folder == "commercial/web/portal/dist"
+            and name == "sw.js"
+            and f"{folder}/sw.js" in files
+            and files[f"{folder}/sw.js"]
+        ):
+            seen.add(name)
+            continue
         seen.add(name)
         path = prefix + name
         if path not in files or not files[path]:

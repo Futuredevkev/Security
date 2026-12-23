@@ -93,6 +93,18 @@ class PackageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected"):
             collect(self.root)
         (self.web / "dist/sw.js").unlink()
+        # Regression: real Vite portal bundle registers root "/sw.js" inside assets/*.js.
+        (self.web / "portal/dist/assets/main.js").write_bytes(
+            b'navigator.serviceWorker.register("/sw.js")'
+        )
+        self.assertIn("commercial/web/portal/dist/sw.js", collect(self.root))
+        # Staff bundle referencing "/sw.js" must still fail closed.
+        (self.web / "dist/assets/main.js").write_bytes(
+            b'navigator.serviceWorker.register("/sw.js")'
+        )
+        with self.assertRaisesRegex(ValueError, "Missing entry or lazy asset"):
+            collect(self.root)
+        (self.web / "dist/assets/main.js").write_bytes(b"script")
 
     def test_reject_incomplete_or_unexpected_files(self) -> None:
         """Fail closed on stale inputs, missing chunks and extra state."""
