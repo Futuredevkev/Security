@@ -38,6 +38,10 @@ export interface Session extends Pick<
   team?: boolean;
   synthetic_assistance?: boolean;
   portal?: boolean;
+  private_profiles?: boolean;
+  private_photos?: boolean;
+  reward_notices?: boolean;
+  reward_dispatcher?: boolean;
 }
 export interface Audit {
   seq: number;
@@ -109,6 +113,21 @@ export async function api<T>(
     // A lost response body can follow a durable commit.
     throw new Error("unavailable");
   }
+}
+
+export async function uploadBinary<T>(
+  path: string,
+  body: Blob | ArrayBuffer,
+  contentType: string,
+  headers: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<T> {
+  return api<T>(path, {
+    method: "PUT",
+    body,
+    headers: { "Content-Type": contentType, ...headers },
+    signal,
+  });
 }
 
 export function useRead<T>(

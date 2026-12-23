@@ -1,13 +1,34 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Bell, PhoneCall, UserRound } from "lucide-react";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
-import { useRead, useWrite } from "./api";
-import { Loading, ErrorNotice } from "./Common";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@ui/table";
+import { api, useRead, useWrite } from "./api";
+import { Loading, ErrorNotice, Modal } from "./Common";
 import { type Scope, useMoney } from "./salesApi";
 import { useTime } from "./Monitoring";
+import { PrivateProfilePanel } from "./PrivateProfile";
+import {
+  badgeClass,
+  describeNoticeStatus,
+  ManualContactPanel,
+  nextActionLabel,
+  NoticeDetailPanel,
+  NoticeOperationsDeck,
+  type ReviewAwardRow,
+} from "./RewardNotices";
 
 type Prize = { reward: string; kind: string; threshold: number; cost: number };
+type NoticeMode = "local_only" | "manual" | "automatic";
+type DeliveryStrategy = "preferred_with_fallback" | "all_authorized_channels";
 type Rules = {
   name: string;
   start: string;
@@ -21,6 +42,8 @@ type Rules = {
   visible: boolean;
   manual: boolean;
   prizes: Prize[];
+  notice_mode?: NoticeMode;
+  delivery_strategy?: DeliveryStrategy;
 };
 type Item = {
   id: string;
@@ -59,15 +82,10 @@ type Review = {
   claims?: string[];
   signals?: { id: string; tickets: number }[];
   receipt?: string;
-  awards?: {
-    id: string;
-    state: string;
-    slot: number;
-    expires: number;
-    receipt?: string;
-  }[];
+  awards?: ReviewAwardRow[];
   events?: { ts: number; action: string; subject?: string; reason?: string }[];
 };
+
 const path = "sales/campaigns";
 const metrics = [
   "spend",
@@ -76,6 +94,11 @@ const metrics = [
   "average",
   "referrals",
   "streak",
+];
+const noticeModes: NoticeMode[] = ["manual", "local_only", "automatic"];
+const deliveryStrategies: DeliveryStrategy[] = [
+  "preferred_with_fallback",
+  "all_authorized_channels",
 ];
 const blank: Rules = {
   name: "",
@@ -90,7 +113,10 @@ const blank: Rules = {
   visible: false,
   manual: false,
   prizes: [],
+  notice_mode: "manual",
+  delivery_strategy: "preferred_with_fallback",
 };
+
 export default function Campaigns({ session, branch_id }: Scope) {
   const { t } = useTranslation();
   const label = (key: string) => t("campaign." + key);
@@ -107,6 +133,17 @@ export default function Campaigns({ session, branch_id }: Scope) {
   const [fixture, setFixture] = useState("50,40,30,30,20");
   const [reason, setReason] = useState("claim");
 
+  // Clear review projection whenever branch or active session changes.
+  useEffect(() => {
+    show(undefined);
+  }, [branch_id, session.csrf]);
+
+  const rewardNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const rew of q.data?.rewards ?? []) map[rew.id] = rew.name;
+    return map;
+  }, [q.data?.rewards]);
+
   if (!q.data) return <Loading {...q} />;
   const data = q.data;
   const run = (action: string, item?: Item, extra?: object) =>
@@ -119,6 +156,24 @@ export default function Campaigns({ session, branch_id }: Scope) {
         if (action !== "review") q.refresh();
       },
     );
+  const refreshReview = (item: Item) => {
+    void api<Review>(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": session.csrf,
+        "Idempotency-Key": crypto.randomUUID(),
+      },
+      body: JSON.stringify({
+        branch_id,
+        action: "review",
+        id: item.id,
+        version: item.version,
+      }),
+    })
+      .then((result) => show(result))
+      .catch(() => undefined);
+  };
   const options = (keys: string[]) =>
     keys.map((key) => (
       <option key={key} value={key}>
@@ -210,6 +265,17 @@ export default function Campaigns({ session, branch_id }: Scope) {
           {label(key)} · {label("deny")} · {label(level)}
         </p>
       ))}
+      {owner && session.reward_notices && (
+        <NoticeOperationsDeck
+          session={session}
+          branch_id={branch_id}
+          rewardNames={rewardNames}
+          onChanged={() => {
+            const activeItem = data.items.find((i) => i.id === review?.id);
+            if (activeItem) refreshReview(activeItem);
+          }}
+        />
+      )}
       {owner && (
         <details className="panel">
           <summary>{label("editor")}</summary>
@@ -287,6 +353,42 @@ export default function Campaigns({ session, branch_id }: Scope) {
                 </select>
               </label>
             ))}
+            <label>
+              {label("noticeMode")}
+              <select
+                value={rules.notice_mode ?? "manual"}
+                onChange={(e) =>
+                  edit({
+                    ...rules,
+                    notice_mode: e.target.value as NoticeMode,
+                  })
+                }
+              >
+                {noticeModes.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {t("campaign.noticeModes." + mode)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {label("deliveryStrategy")}
+              <select
+                value={rules.delivery_strategy ?? "preferred_with_fallback"}
+                onChange={(e) =>
+                  edit({
+                    ...rules,
+                    delivery_strategy: e.target.value as DeliveryStrategy,
+                  })
+                }
+              >
+                {deliveryStrategies.map((strategy) => (
+                  <option key={strategy} value={strategy}>
+                    {t("campaign.strategies." + strategy)}
+                  </option>
+                ))}
+              </select>
+            </label>
             {(["visible", "manual"] as const).map((k) => (
               <label key={k}>
                 <input
@@ -297,7 +399,10 @@ export default function Campaigns({ session, branch_id }: Scope) {
                 {label(k)}
               </label>
             ))}
-            <p>{label("terms")}</p>
+            <p className="text-xs text-secondary-foreground sm:col-span-2">
+              {label("standingsNote")}
+            </p>
+            <p className="sm:col-span-2">{label("terms")}</p>
             {rules.prizes.map((p, i) => {
               const update = (patch: Partial<Prize>) =>
                 edit({
@@ -421,6 +526,9 @@ export default function Campaigns({ session, branch_id }: Scope) {
           active: ["pause", "close"],
           paused: ["resume"],
         };
+        const noticeMode = r.notice_mode ?? "manual";
+        const deliveryStrategy =
+          r.delivery_strategy ?? "preferred_with_fallback";
         return (
           <section
             key={item.id}
@@ -437,11 +545,14 @@ export default function Campaigns({ session, branch_id }: Scope) {
               {r.manual && " · " + label("manual")}
               {r.metric === "average" &&
                 " · " + label("sample") + " " + r.sample}
+              {" · "}
+              {t("campaign.noticeModes." + noticeMode)} ·{" "}
+              {t("campaign.strategies." + deliveryStrategy)}
             </p>
             {r.prizes.map((p, i) => (
               <p key={i}>
-                {i + 1} · {p.reward} · {label(p.kind)} {p.threshold} ·{" "}
-                {money(p.cost, data.currency)}
+                {i + 1} · {rewardNames[p.reward] ?? p.reward} · {label(p.kind)}{" "}
+                {p.threshold} · {money(p.cost, data.currency)}
               </p>
             ))}
             <div className="flex flex-wrap gap-2">
@@ -473,15 +584,30 @@ export default function Campaigns({ session, branch_id }: Scope) {
                 ),
               )}
               {owner && (
-                <Button onClick={() => edit(r)}>{label("copy")}</Button>
+                <Button
+                  onClick={() =>
+                    edit({
+                      ...r,
+                      notice_mode: r.notice_mode ?? "manual",
+                      delivery_strategy:
+                        r.delivery_strategy ?? "preferred_with_fallback",
+                    })
+                  }
+                >
+                  {label("copy")}
+                </Button>
               )}
             </div>
             {current && (
               <div
                 role="status"
-                className="grid gap-2 [overflow-wrap:anywhere]"
+                className="grid min-w-0 gap-3 [overflow-wrap:anywhere]"
               >
-                {current.receipt}
+                {current.receipt && (
+                  <p className="rounded border border-green-600/40 bg-green-500/10 p-2 font-mono text-xs">
+                    {label("receipt")}: {current.receipt}
+                  </p>
+                )}
                 {current.claims?.map((claimant) => (
                   <Button
                     key={claimant}
@@ -506,49 +632,311 @@ export default function Campaigns({ session, branch_id }: Scope) {
                 {current.plan && (
                   <>
                     {label("private")}
+                    {r.visible && (
+                      <p className="text-xs text-secondary-foreground">
+                        {label("standingsNote")}
+                      </p>
+                    )}
                     {plan(current.plan)}
                   </>
                 )}
-                {current.awards?.map((a) => (
-                  <div key={a.id} className="grid gap-2">
-                    {a.id} · {r.prizes[a.slot].reward} · {label(a.state)} ·{" "}
-                    {date(a.expires)} · {a.receipt}
-                    {a.state === "earned" && owner && (
-                      <Button
-                        onClick={() => run("issue", item, { award: a.id })}
-                      >
-                        {label("issue")}
-                      </Button>
-                    )}
-                    {a.state === "available" && (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          void run("deliver", item, {
-                            award: a.id,
-                            proof: new FormData(e.currentTarget).get("proof"),
-                          });
-                        }}
-                      >
-                        <label>
-                          {label("proof")}
-                          <Input required name="proof" autoComplete="off" />
-                        </label>
-                        <Button type="submit">{label("deliver")}</Button>
-                      </form>
-                    )}
-                    {owner && !a.receipt && a.state !== "corrected" && (
-                      <Button
-                        onClick={() => {
-                          if (window.confirm(label("correct")))
-                            void run("correct", item, { award: a.id, reason });
-                        }}
-                      >
-                        {label("correct")}
-                      </Button>
-                    )}
+
+                {/* Fast awards results table (zero per-row private profile fetches) */}
+                {current.awards && current.awards.length > 0 && (
+                  <div
+                    className="overflow-x-auto rounded-lg border"
+                    tabIndex={0}
+                  >
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>{t("client.alias")}</TableHead>
+                          <TableHead>{label("reward")}</TableHead>
+                          <TableHead>{t("rewardUi.awardState")}</TableHead>
+                          {owner && (
+                            <TableHead>{t("rewardUi.noticeStatus")}</TableHead>
+                          )}
+                          {owner && (
+                            <TableHead>{t("rewardUi.nextStep")}</TableHead>
+                          )}
+                          <TableHead>{t("action")}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {current.awards.map((a) => {
+                          const rewKey =
+                            a.reward_id ?? r.prizes[a.slot]?.reward ?? "";
+                          const rewName = rewardNames[rewKey] ?? rewKey;
+                          const aliasText =
+                            a.alias ?? t("privateProfile.unnamed");
+                          const noticeStatus = owner
+                            ? describeNoticeStatus(
+                                t,
+                                a.state,
+                                a.notice?.state,
+                                a.notice?.reason,
+                              )
+                            : null;
+                          const nextStepText = owner
+                            ? nextActionLabel(t, a.next_action)
+                            : "";
+                          const noticeActionButtonLabel =
+                            a.next_action === "reconcile_notice"
+                              ? t("rewardUi.reconcileAction")
+                              : a.next_action === "dispatch_manual"
+                                ? t("rewardUi.sendNowAction")
+                                : t("rewardUi.reviewNotice");
+
+                          return (
+                            <TableRow key={a.id}>
+                              <TableCell className="font-medium">
+                                <div>{aliasText}</div>
+                                <div className="font-mono text-xs text-secondary-foreground">
+                                  {a.id.slice(-8)}
+                                </div>
+                              </TableCell>
+                              <TableCell>{rewName}</TableCell>
+                              <TableCell>
+                                <div>{label(a.state)}</div>
+                                <div className="text-xs text-secondary-foreground">
+                                  {date(a.expires)}
+                                </div>
+                                {a.receipt && (
+                                  <div className="font-mono text-xs">
+                                    {label("receipt")}: {a.receipt}
+                                  </div>
+                                )}
+                              </TableCell>
+                              {owner && noticeStatus && (
+                                <TableCell>
+                                  <span
+                                    className={badgeClass(noticeStatus.tone)}
+                                  >
+                                    {noticeStatus.badge}
+                                  </span>
+                                  {noticeStatus.detail && (
+                                    <div className="mt-1 text-xs text-secondary-foreground">
+                                      {noticeStatus.detail}
+                                    </div>
+                                  )}
+                                  {a.notice?.last_attempt_ts && (
+                                    <div className="mt-1 text-xs text-secondary-foreground">
+                                      {date(a.notice.last_attempt_ts)}
+                                    </div>
+                                  )}
+                                  {a.notice?.portal_read_ts && (
+                                    <div className="mt-0.5 text-xs text-secondary-foreground">
+                                      {t("rewardUi.portalReadAt")}{" "}
+                                      {date(a.notice.portal_read_ts)}
+                                    </div>
+                                  )}
+                                </TableCell>
+                              )}
+                              {owner && (
+                                <TableCell className="text-xs font-medium">
+                                  {nextStepText}
+                                </TableCell>
+                              )}
+                              <TableCell>
+                                <div className="grid gap-2">
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {owner &&
+                                      session.private_profiles &&
+                                      a.customer_id && (
+                                        <Modal
+                                          wide
+                                          title={
+                                            t("privateProfile.title") +
+                                            " · " +
+                                            aliasText
+                                          }
+                                          trigger={
+                                            <Button type="button">
+                                              <UserRound
+                                                size={14}
+                                                className="mr-1.5"
+                                              />
+                                              {t("privateProfile.openButton")}
+                                            </Button>
+                                          }
+                                          render={() => (
+                                            <PrivateProfilePanel
+                                              session={session}
+                                              branch_id={branch_id}
+                                              customerId={a.customer_id!}
+                                              alias={a.alias}
+                                              purpose="award_contact"
+                                              awardBanner={
+                                                noticeStatus
+                                                  ? {
+                                                      awardId: a.id,
+                                                      rewardName: rewName,
+                                                      awardState: a.state,
+                                                      expires: a.expires,
+                                                      receipt: a.receipt,
+                                                      statusLabel:
+                                                        noticeStatus.badge,
+                                                      reasonText:
+                                                        noticeStatus.detail,
+                                                      nextStepLabel:
+                                                        nextStepText,
+                                                      lastChannel:
+                                                        a.notice?.last_channel,
+                                                      lastAttemptTs:
+                                                        a.notice
+                                                          ?.last_attempt_ts,
+                                                      portalReadTs:
+                                                        a.notice
+                                                          ?.portal_read_ts,
+                                                      manualContactsCount:
+                                                        a.notice
+                                                          ?.manual_contacts_count,
+                                                    }
+                                                  : undefined
+                                              }
+                                              onUpdated={() =>
+                                                refreshReview(item)
+                                              }
+                                            />
+                                          )}
+                                        />
+                                      )}
+                                    {owner &&
+                                      session.reward_notices &&
+                                      a.notice && (
+                                        <Modal
+                                          wide
+                                          title={
+                                            t("rewardUi.reviewNoticeTitle") +
+                                            " · " +
+                                            aliasText
+                                          }
+                                          trigger={
+                                            <Button
+                                              type="button"
+                                              variant="select"
+                                            >
+                                              <Bell
+                                                size={14}
+                                                className="mr-1.5"
+                                              />
+                                              {noticeActionButtonLabel}
+                                            </Button>
+                                          }
+                                          render={() => (
+                                            <NoticeDetailPanel
+                                              session={session}
+                                              branch_id={branch_id}
+                                              noticeId={a.notice!.id}
+                                              rewardName={rewName}
+                                              onChanged={() =>
+                                                refreshReview(item)
+                                              }
+                                            />
+                                          )}
+                                        />
+                                      )}
+                                    {owner &&
+                                      session.reward_notices &&
+                                      !a.notice &&
+                                      a.state === "available" && (
+                                        <Modal
+                                          wide
+                                          title={
+                                            t("rewardUi.logManualContact") +
+                                            " · " +
+                                            aliasText
+                                          }
+                                          trigger={
+                                            <Button type="button">
+                                              <PhoneCall
+                                                size={14}
+                                                className="mr-1.5"
+                                              />
+                                              {t("rewardUi.logManualContact")}
+                                            </Button>
+                                          }
+                                          render={() => (
+                                            <ManualContactPanel
+                                              session={session}
+                                              branch_id={branch_id}
+                                              awardId={a.id}
+                                              awardState={a.state}
+                                              alias={a.alias}
+                                              rewardName={rewName}
+                                              onChanged={() =>
+                                                refreshReview(item)
+                                              }
+                                            />
+                                          )}
+                                        />
+                                      )}
+                                    {a.state === "earned" && owner && (
+                                      <Button
+                                        type="button"
+                                        variant="select"
+                                        onClick={() =>
+                                          run("issue", item, { award: a.id })
+                                        }
+                                      >
+                                        {label("issue")}
+                                      </Button>
+                                    )}
+                                    {owner &&
+                                      !a.receipt &&
+                                      a.state !== "corrected" && (
+                                        <Button
+                                          type="button"
+                                          onClick={() => {
+                                            if (
+                                              window.confirm(label("correct"))
+                                            )
+                                              void run("correct", item, {
+                                                award: a.id,
+                                                reason,
+                                              });
+                                          }}
+                                        >
+                                          {label("correct")}
+                                        </Button>
+                                      )}
+                                  </div>
+                                  {a.state === "available" && (
+                                    <form
+                                      className="flex flex-wrap items-end gap-2"
+                                      onSubmit={(e) => {
+                                        e.preventDefault();
+                                        void run("deliver", item, {
+                                          award: a.id,
+                                          proof: new FormData(
+                                            e.currentTarget,
+                                          ).get("proof"),
+                                        });
+                                      }}
+                                    >
+                                      <label className="min-w-36 flex-1">
+                                        {label("proof")}
+                                        <Input
+                                          required
+                                          name="proof"
+                                          autoComplete="off"
+                                        />
+                                      </label>
+                                      <Button type="submit">
+                                        {label("deliver")}
+                                      </Button>
+                                    </form>
+                                  )}
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
                   </div>
-                ))}
+                )}
+
                 {current.events?.map((e, i) => (
                   <p key={i}>
                     {date(e.ts)} · {label(e.action)} · {e.subject}{" "}

@@ -417,6 +417,10 @@ function App() {
             user.sales !== session.sales ||
             user.portal !== session.portal ||
             user.customers !== session.customers ||
+            user.private_profiles !== session.private_profiles ||
+            user.private_photos !== session.private_photos ||
+            user.reward_notices !== session.reward_notices ||
+            user.reward_dispatcher !== session.reward_dispatcher ||
             user.branch_id !== session.branch_id)
         )
           exit();

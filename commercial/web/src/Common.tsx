@@ -47,20 +47,28 @@ export function Modal({
   trigger,
   title,
   render,
+  wide = false,
+  onOpenChange,
 }: {
   trigger: ReactNode;
   title: string;
   render: (close: () => void) => ReactNode;
+  wide?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const content = useRef<HTMLDivElement>(null);
+  function change(value: boolean) {
+    setOpen(value);
+    onOpenChange?.(value);
+  }
   return (
     <Dialog.Root
       open={open}
       onOpenChange={(value) => {
         if (!content.current?.querySelector('[aria-busy="true"]'))
-          setOpen(value);
+          change(value);
       }}
     >
       <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
@@ -69,12 +77,15 @@ export function Modal({
         <Dialog.Content
           ref={content}
           aria-describedby={undefined}
-          className="fixed left-1/2 top-1/2 z-40 h-dvh w-screen -translate-x-1/2 -translate-y-1/2 overflow-y-auto bg-background p-4 pt-6 sm:h-auto sm:max-h-[92dvh] sm:w-[425px] sm:rounded-lg sm:border sm:p-6 sm:shadow-lg"
+          className={
+            "fixed left-1/2 top-1/2 z-40 h-dvh w-screen -translate-x-1/2 -translate-y-1/2 overflow-y-auto bg-background p-4 pt-6 sm:h-auto sm:max-h-[92dvh] sm:rounded-lg sm:border sm:p-6 sm:shadow-lg " +
+            (wide ? "sm:w-[min(92vw,680px)]" : "sm:w-[425px]")
+          }
         >
           <Dialog.Title className="mb-10 px-10 text-center text-lg font-semibold sm:mb-6 sm:px-0 sm:text-left">
             {title}
           </Dialog.Title>
-          {render(() => setOpen(false))}
+          {open && render(() => change(false))}
           <Dialog.Close asChild>
             <Button
               type="button"

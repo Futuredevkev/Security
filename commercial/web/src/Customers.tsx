@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { QRCodeSVG } from "qrcode.react";
-import { ScanLine, UserPlus, ChevronRight } from "lucide-react";
+import { ScanLine, UserPlus, ChevronRight, UserRound } from "lucide-react";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { type Session, useRead, useWrite } from "./api";
@@ -15,6 +15,7 @@ import {
 } from "./Common";
 import { ParentPicker } from "./Resources";
 import { useTime } from "./Monitoring";
+import { PrivateProfilePanel } from "./PrivateProfile";
 
 interface Match {
   id: string;
@@ -445,6 +446,27 @@ function Detail({
               ))}
             </dl>
             <div className="flex flex-wrap gap-2">
+              {owner && scope.session.private_profiles && (
+                <Modal
+                  wide
+                  title={t("privateProfile.title") + " · " + profile.name}
+                  trigger={
+                    <Button type="button">
+                      <UserRound size={15} className="mr-1.5" />
+                      {t("privateProfile.openButton")}
+                    </Button>
+                  }
+                  render={() => (
+                    <PrivateProfilePanel
+                      session={scope.session}
+                      branch_id={scope.branch_id}
+                      customerId={profile.id}
+                      alias={profile.name}
+                      purpose="customer_request"
+                    />
+                  )}
+                />
+              )}
               {profile.active ? (
                 <>
                   {scope.session.synthetic_assistance && (

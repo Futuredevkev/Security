@@ -41,10 +41,16 @@ const test = base.extend<{ admin: Page }>({
         return;
       }
       const headers = await req.allHeaders();
+      const isBinaryUpload =
+        req.method() === "PUT" &&
+        url.pathname === "/api/v1/customers/private/photo";
       const payload = {
         method: req.method(),
         path: url.pathname + url.search,
-        body: req.postData(),
+        body: isBinaryUpload ? null : req.postData(),
+        body_b64: isBinaryUpload
+          ? (req.postDataBuffer()?.toString("base64") ?? null)
+          : null,
         headers,
       };
       const runRequest = async () => {
@@ -59,6 +65,12 @@ const test = base.extend<{ admin: Page }>({
           response.status === 200
         ) {
           await route.abort("connectionfailed");
+        } else if (response.body_b64 !== undefined) {
+          await route.fulfill({
+            status: response.status,
+            headers: response.headers,
+            body: Buffer.from(response.body_b64, "base64"),
+          });
         } else await route.fulfill(response);
       };
       const pending = sequence.then(runRequest, runRequest);
@@ -1596,4 +1608,398 @@ test("adaptive staff questions use measured queues and abstain on missing weeks"
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBeTruthy();
+});
+
+// Minimal valid 32x32 synthetic PNG generated once in memory (no real photos).
+function syntheticPng32(): Buffer {
+  // Valid 32x32 solid-color RGB PNG generated via zlib? Build minimal uncompressed DEFLATE stream.
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    crcTable[n] = c >>> 0;
+  }
+  const crc32 = (buf: Buffer) => {
+    let c = 0xffffffff;
+    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const t = Buffer.from(type, "ascii");
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+    return Buffer.concat([len, t, data, crc]);
+  };
+  const width = 32;
+  const height = 32;
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
+  const raw = Buffer.alloc(height * (1 + width * 3));
+  for (let y = 0; y < height; y++) {
+    const row = y * (1 + width * 3);
+    raw[row] = 0;
+    for (let x = 0; x < width; x++) {
+      raw[row + 1 + x * 3] = 48;
+      raw[row + 1 + x * 3 + 1] = 112;
+      raw[row + 1 + x * 3 + 2] = 196;
+    }
+  }
+  // Single stored DEFLATE block wrapped in zlib header + adler32.
+  let a = 1;
+  let b = 0;
+  for (const byte of raw) {
+    a = (a + byte) % 65521;
+    b = (b + a) % 65521;
+  }
+  const adler = Buffer.alloc(4);
+  adler.writeUInt32BE(((b << 16) | a) >>> 0, 0);
+  const blockHdr = Buffer.alloc(5);
+  blockHdr[0] = 0x01; // final stored block
+  blockHdr.writeUInt16LE(raw.length, 1);
+  blockHdr.writeUInt16LE(~raw.length & 0xffff, 3);
+  const idat = Buffer.concat([Buffer.from([0x78, 0x01]), blockHdr, raw, adler]);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", idat),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+test("rewards contact ui: owner on-demand private profile, photo, notice dispatch and manager isolation", async ({
+  admin: page,
+  browser,
+}) => {
+  test.slow();
+  await setup(page);
+  await create(page, "Businesses", "business", "Market");
+  await create(page, "Branches", "branch", "Premios");
+  await create(page, "Registers", "register", "Register 1");
+  page.on("dialog", (dialog) => dialog.accept());
+
+  // Create branch manager account for strict isolation verification.
+  await navigate(page, "Staff access");
+  await button(page, "Add user").click();
+  const userDialog = page.getByRole("dialog");
+  await userDialog.getByLabel("Username").fill("lead");
+  await userDialog.getByLabel("Password").fill(password);
+  await userDialog.locator('[name="role"]').selectOption("manager");
+  await userDialog.getByLabel("Branch").selectOption({ index: 1 });
+  await button(page, "Save").click();
+  await expect(page.getByText("lead", { exact: true })).toBeVisible();
+
+  // Enroll two synthetic customers in Customers view.
+  await navigate(page, "Customers");
+  await page
+    .getByRole("combobox", { name: "Branch" })
+    .selectOption({ index: 1 });
+  const enroll = async (alias: string) => {
+    await button(page, "Enroll customer").click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByLabel("Customer alias").fill(alias);
+    await dlg.getByRole("checkbox").first().check();
+    await dlg.getByRole("button", { name: "Enroll customer" }).click();
+    const qrCode = await page.locator("code").innerText();
+    await button(page, "Close").click();
+    return qrCode;
+  };
+  const codeWinner = await enroll("Winner Uno");
+  const codeRunner = await enroll("Runner Dos");
+
+  // Capture Winner Uno's customer_id and populate private profile + photo from Customers Detail.
+  await page.getByRole("button", { name: /Winner Uno/ }).click();
+  await expect(button(page, "View private profile")).toBeVisible();
+  const winnerCustomerId = await page
+    .locator("main")
+    .getByText(/^[a-f0-9]{32}$/)
+    .first()
+    .innerText();
+  expect(winnerCustomerId).toMatch(/^[a-f0-9]{32}$/);
+
+  await button(page, "View private profile").click();
+  const profileDlg = page.getByRole("dialog");
+  await expect(
+    profileDlg.getByText("No contact on file").first(),
+  ).toBeVisible();
+  await profileDlg.getByText("Assisted private profile entry").click();
+  await profileDlg.getByLabel("Greeting name").fill("Ana");
+  await profileDlg.getByLabel("Phone", { exact: true }).fill("099 123 456");
+  await profileDlg.getByLabel("Customer uses WhatsApp on this phone").check();
+  await profileDlg
+    .getByLabel("Email", { exact: true })
+    .fill("ana@example.test");
+  await profileDlg
+    .getByLabel("I verified the customer's identity and request directly")
+    .first()
+    .check();
+  await profileDlg.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(profileDlg.getByText("+598 ******56")).toBeVisible();
+  await expect(profileDlg.getByText("a***@example.test")).toBeVisible();
+
+  // Audited reveal + audited copy + hide clears revealed phone.
+  await profileDlg.getByRole("button", { name: "Reveal phone" }).click();
+  await expect(profileDlg.getByText("+598 99 123 456")).toBeVisible();
+  await profileDlg.getByRole("button", { name: "Copy phone" }).click();
+  await expect(
+    profileDlg.getByText("Contact copied and recorded in the audit log."),
+  ).toBeVisible();
+  await profileDlg.getByRole("button", { name: "Hide" }).click();
+  await expect(profileDlg.getByText("+598 99 123 456")).toHaveCount(0);
+
+  // Assisted voluntary photo upload renders authenticated decrypted image.
+  await profileDlg.getByText("Voluntary photo management").click();
+  await profileDlg
+    .getByLabel("Select JPEG, PNG or WebP image (max 2 MiB)")
+    .setInputFiles({
+      name: "synthetic.png",
+      mimeType: "image/png",
+      buffer: syntheticPng32(),
+    });
+  await profileDlg
+    .getByLabel("I verified the customer's identity and request directly")
+    .last()
+    .check();
+  await profileDlg
+    .getByLabel(
+      "The customer explicitly authorized storing this voluntary photo",
+    )
+    .check();
+  await profileDlg.getByRole("button", { name: "Upload photo" }).click();
+  const img = profileDlg.getByRole("img", {
+    name: "Private customer profile photo",
+  });
+  await expect(img).toBeVisible();
+  await expect
+    .poll(() =>
+      img.evaluate(
+        (el) =>
+          (el as HTMLImageElement).complete &&
+          (el as HTMLImageElement).naturalWidth > 0,
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Configure loyalty program with reward, enroll both customers, create and approve campaign, post purchases.
+  await selectTill(page);
+  await button(page, "Register access").click();
+  await page
+    .locator("div")
+    .filter({ hasText: /^operator · Owner/ })
+    .getByRole("button", { name: "Grant", exact: true })
+    .first()
+    .click();
+  await expect(page.getByText(/Changes saved ·/)).toBeVisible();
+  await button(page, "Close").click();
+  await button(page, "Checkout").click();
+  await page.getByLabel("Opening cash").fill("50");
+  await button(page, "Open shift").click();
+  await expect(page.getByText("Expected cash", { exact: false })).toBeVisible();
+  await button(page, "Program").click();
+  await button(page, "Add · Rewards").click();
+  await page.getByLabel("Stable reference").fill("coffee");
+  await page.getByLabel("Name", { exact: true }).last().fill("Coffee");
+  await page.getByLabel("Point cost").fill("10");
+  await page.getByLabel("Lifetime stock limit").fill("5");
+  await button(page, "Simulate purchase").click();
+  await button(page, "Publish program").click();
+  await expect(
+    page.getByRole("heading", { name: "Program · 1" }),
+  ).toBeVisible();
+
+  await button(page, "Membership").click();
+  for (const qrCode of [codeWinner, codeRunner]) {
+    await page.getByLabel("Customer QR or code").fill(qrCode);
+    await page.getByLabel("Customer QR or code").press("Enter");
+    await page.getByLabel(/customer accepted/).check();
+    await button(page, "Join loyalty program").click();
+    await page.getByLabel("Customer QR or code").fill(qrCode);
+    await page.getByLabel("Customer QR or code").press("Enter");
+    await button(page, "Authorize private segmentation").click();
+    await button(page, "Close").click();
+  }
+
+  await button(page, "Campaigns").click();
+  await page.getByText("Campaign editor").click();
+  await page.getByLabel("Campaign name").fill("Premios-E2E");
+  const fmtLocal = (ms: number) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Montevideo",
+    }).format(new Date(ms));
+  await page.getByLabel("Local start").fill(fmtLocal(Date.now()));
+  await page.getByLabel("Last local day").fill(fmtLocal(Date.now() + 86400000));
+  await page.getByLabel("Return window in days").fill("0");
+  await page.getByLabel("Budget in minor units").fill("1000");
+  await page.getByLabel("Winner notice mode").selectOption("manual");
+  await page
+    .getByLabel("External channel strategy")
+    .selectOption("preferred_with_fallback");
+  await page.getByLabel("Optional alias standings").check();
+  await button(page, "Add prize tier").click();
+  await page.getByLabel("Threshold in units or cents").fill("2");
+  await button(page, "Campaign draft").click();
+  await button(page, "Simulate campaign").click();
+  await button(page, "Approve campaign").click();
+
+  // Post qualifying purchases for both customers (PREMIOS-P2 triggers E2E date alignment + verification fixture).
+  await button(page, "Checkout").click();
+  for (const [qrCode, amount, ref] of [
+    [codeWinner, "500", "PREMIOS-P1"],
+    [codeRunner, "200", "PREMIOS-P2"],
+  ] as const) {
+    await page.getByLabel("Customer QR or code").fill(qrCode);
+    await page.getByLabel("Customer QR or code").press("Enter");
+    await page.getByLabel("Amount", { exact: true }).first().fill(amount);
+    await page.getByLabel("Receipt number").fill(ref);
+    await button(page, "Review purchase").click();
+    await button(page, "Confirm purchase").click();
+    await button(page, "Close").click();
+  }
+
+  // Close campaign and review awards table: verify ZERO per-row private profile reads on review!
+  await button(page, "Campaigns").click();
+  await button(page, "Close and reserve stock").click();
+
+  let privateReadCount = 0;
+  page.on("request", (req) => {
+    if (req.url().endsWith("/api/v1/customers/private/read"))
+      privateReadCount += 1;
+  });
+  await button(page, "Review ranking").click();
+  await expect(page.getByRole("cell", { name: /Winner Uno/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /Runner Dos/ })).toBeVisible();
+  expect(privateReadCount).toBe(0);
+
+  // Configure dispatch policy: rehearsal allowlist + enable WhatsApp + quiet hours 0..0 for time-independent run.
+  await page
+    .getByText("Dispatch policy, channel maturity and recovery")
+    .click();
+  await expect(
+    page.getByText(/Only manual dispatch is available/),
+  ).toBeVisible();
+  await expect(page.getByText("Locally tested").first()).toBeVisible();
+  await page.getByLabel("Enable channel: WhatsApp").check();
+  await page
+    .getByLabel("Rehearsal synthetic customer IDs (comma separated)")
+    .fill(winnerCustomerId);
+  await page.getByLabel("Quiet hours start (0-23 local)").fill("0");
+  await page.getByLabel("Quiet hours end (0-23 local)").fill("0");
+  await button(page, "Save dispatch policy").click();
+  await expect(page.getByText("Changes saved").first()).toBeVisible();
+
+  // Open Winner Uno private profile ON DEMAND from the results row -> exactly 1 private read.
+  const winnerRow = page.getByRole("row").filter({ hasText: "Winner Uno" });
+  await winnerRow.getByRole("button", { name: "View private profile" }).click();
+  expect(privateReadCount).toBe(1);
+  const awardProfileDlg = page.getByRole("dialog");
+  await expect(awardProfileDlg.getByText("Ana", { exact: true })).toBeVisible();
+  await expect(awardProfileDlg.getByText("+598 ******56")).toBeVisible();
+  await expect(awardProfileDlg.getByText("+598 99 123 456")).toHaveCount(0);
+  await awardProfileDlg.getByRole("button", { name: "Reveal phone" }).click();
+  await expect(awardProfileDlg.getByText("+598 99 123 456")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Reopen Winner Uno private profile: revealed phone MUST have been cleared on close!
+  await winnerRow.getByRole("button", { name: "View private profile" }).click();
+  await expect(
+    page.getByRole("dialog").getByText("+598 99 123 456"),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Open manual review notice modal from Winner Uno row, dispatch in rehearsal mode, and log manual phone contact with data-exit check.
+  await winnerRow.getByRole("button", { name: "Review notice" }).click();
+  const noticeDlg = page.getByRole("dialog");
+  await noticeDlg.getByRole("button", { name: "Send now" }).click();
+  await expect(noticeDlg.getByText(/Manual dispatch executed/)).toBeVisible();
+  await expect(
+    noticeDlg.getByText("Accepted by provider").first(),
+  ).toBeVisible();
+
+  await noticeDlg.getByLabel("Contact method").selectOption("phone_call");
+  await expect(
+    noticeDlg.getByRole("button", { name: "Save manual contact" }),
+  ).toBeDisabled();
+  await noticeDlg.getByLabel(/Data exit warning/).check();
+  await noticeDlg.getByRole("button", { name: "Save manual contact" }).click();
+  await expect(noticeDlg.getByText("Manual contact recorded.")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Verify aggregate metrics panel opens cleanly.
+  await page.getByText("Reward notice metrics and health").click();
+  await expect(page.getByText("Oldest queued age")).toBeVisible();
+
+  // Verify Spanish localization and zero horizontal overflow on current viewport.
+  await button(page, "Switch to Spanish").click();
+  await expect(
+    winnerRow.getByRole("button", { name: "Ver ficha privada" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
+  await button(page, "Cambiar a inglés").click();
+
+  // Verify Audit Log contains localized private profile and reward notice events.
+  await navigate(page, "Audit log");
+  await expect(
+    page.getByText("Reward notice dispatched manually").first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Manual reward contact recorded").first(),
+  ).toBeVisible();
+
+  // Manager isolation: sign in as branch manager and confirm zero access to private profile, photo, contact or notice dispatch controls.
+  const orgId = await page.evaluate(() =>
+    localStorage.getItem("organization_id")!,
+  );
+  const manager = await browser.newPage({
+    viewport: page.viewportSize(),
+    locale: "en-US",
+  });
+  try {
+    await manager.route("**/*", bridges.get(page)!);
+    await manager.goto("https://admin.test");
+    await manager.getByLabel("Organization ID").fill(orgId);
+    await manager.getByLabel("Username").fill("lead");
+    await manager.getByLabel("Password").fill(password);
+    await button(manager, "Sign in").click();
+    await navigate(manager, "Sales and loyalty");
+    await button(manager, "Campaigns").click();
+    await button(manager, "Review ranking").click();
+    await expect(
+      manager.getByRole("cell", { name: /Winner Uno/ }),
+    ).toBeVisible();
+    await expect(
+      manager.getByRole("button", { name: "Confirm delivery" }).first(),
+    ).toBeVisible();
+    await expect(
+      manager.getByRole("button", { name: "View private profile" }),
+    ).toHaveCount(0);
+    await expect(
+      manager.getByRole("button", { name: "Review notice" }),
+    ).toHaveCount(0);
+    await expect(
+      manager.getByText("Manual review and reward notice queue"),
+    ).toHaveCount(0);
+    await expect(
+      manager.getByText("Dispatch policy, channel maturity and recovery"),
+    ).toHaveCount(0);
+    await expect(manager.getByText(/\+598/)).toHaveCount(0);
+    await expect(manager.getByText(/ana@example\.test/)).toHaveCount(0);
+    await navigate(manager, "Customers");
+    await manager.getByRole("button", { name: /Winner Uno/ }).click();
+    await expect(
+      manager.getByRole("button", { name: "View private profile" }),
+    ).toHaveCount(0);
+  } finally {
+    if (!manager.isClosed()) await manager.close();
+  }
 });
