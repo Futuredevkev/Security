@@ -278,13 +278,29 @@ class RewardsBaselineCharacterization(PortalFixture):
         proof = available["proof"]
         self.assertTrue(proof)
 
-        # Characterize current gap: staff review awards payload omits customer identity and proof.
+        # Owner review projects alias, customer_id, and non-PII notice summary without proof.
         review = command(self, "review", id=cid, version=4)
         self.assertEqual(len(review["awards"]), 1)
         self.assertEqual(
             set(review["awards"][0]),
-            {"id", "slot", "state", "expires", "receipt"},
+            {
+                "id",
+                "slot",
+                "reward_id",
+                "state",
+                "expires",
+                "receipt",
+                "alias",
+                "customer_id",
+                "has_portal_account",
+                "notice",
+                "next_action",
+            },
         )
+        self.assertNotIn("proof", review["awards"][0])
+        self.assertEqual(review["awards"][0]["customer_id"], cust_a)
+        self.assertEqual(review["awards"][0]["alias"], "Winner")
+        self.assertIsNotNone(review["awards"][0]["notice"])
 
         # Restore into an isolated database freezes sales, clears aliases, and rotates proof.
         restored = self.settings.database.with_name("baseline_restored.db")

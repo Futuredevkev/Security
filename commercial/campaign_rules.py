@@ -15,6 +15,9 @@ from .order_rules import require
 from .service import Refusal
 from .store import Row
 
+NoticeMode = Literal["local_only", "manual", "automatic"]
+DeliveryStrategy = Literal["preferred_with_fallback", "all_authorized_channels"]
+
 
 class Prize(Input):
     """Priority follows list order."""
@@ -40,6 +43,8 @@ class Rules(Input):
     manual: bool = False
     visible: bool = False
     prizes: list[Prize] = Field(max_length=8)
+    notice_mode: NoticeMode = "manual"
+    delivery_strategy: DeliveryStrategy = "preferred_with_fallback"
 
     def window(self, zone: str) -> tuple[int, int, int]:
         """Return inclusive start, exclusive stop and first close in local time."""

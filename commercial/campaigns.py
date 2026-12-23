@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from pydantic import Field
 
+from . import reward_notices
 from .campaign_rules import Rules, allocate, scores
 from .loyalty import Loyalty
 from .loyalty_rules import Program
@@ -122,19 +123,35 @@ def _reserve(engine: Loyalty, cid: str, r: Rules, plan: Row) -> None:
                     (*engine.host, item.id, item.stock),
                 ).rowcount
             )
+            award_id = uuid4().hex
+            expires = engine.now + item.days * 86400
             sql(
                 "INSERT INTO campaign_award VALUES(?,?,?,?,?,?,?,?,NULL)",
                 (
-                    uuid4().hex,
+                    award_id,
                     cid,
                     member,
                     slot,
                     item.id,
-                    engine.now + item.days * 86400,
+                    expires,
                     "earned" if r.manual else "available",
                     uuid4().hex,
                 ),
             )
+            if not r.manual:
+                reward_notices.on_award_available_in_tx(
+                    engine.conn,
+                    engine.settings,
+                    *engine.scope,
+                    campaign_id=cid,
+                    award_id=award_id,
+                    member_id=member,
+                    reward_id=item.id,
+                    expires_ts=expires,
+                    rules=r,
+                    now_ts=engine.now,
+                    actor_id=engine.actor,
+                )
 
 
 def _pinned(engine: Loyalty, row: Row) -> Rules:
@@ -492,14 +509,16 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                     ],
                     plan=plan,
                     changed=changed,
-                    awards=[
-                        dict(a)
-                        for a in sql(
-                            """SELECT id,slot,CASE WHEN state IN ('earned','available') AND expires<=? THEN 'expired' ELSE state END AS state,
-                              expires,receipt FROM campaign_award WHERE campaign=?""",
-                            (now, cid),
-                        )
-                    ],
+                    awards=reward_notices.review_awards_projection(
+                        engine.conn,
+                        *scope,
+                        cid,
+                        now,
+                        role=engine.actor_role or "manager",
+                        worker_available=bool(
+                            engine.settings and engine.settings.reward_dispatcher
+                        ),
+                    ),
                     events=[
                         dict(e, subject=None)
                         if e["action"] in ("participate", "withdraw")
@@ -585,6 +604,7 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                 require(latest and latest[0] == "claim")
         else:
             require(state == "closed" and cmd.award)
+            assert cmd.award is not None
             award = sql(
                 "SELECT * FROM campaign_award WHERE campaign=? AND id=?",
                 (cid, cmd.award),
@@ -599,6 +619,15 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                 sql(
                     "UPDATE campaign_award SET state='corrected' WHERE id=?",
                     (cmd.award,),
+                )
+                reward_notices.cancel_for_award_in_tx(
+                    engine.conn,
+                    award_id=cmd.award,
+                    reason="award_corrected",
+                    actor_kind="owner",
+                    actor_id=engine.actor,
+                    ts=now,
+                    cancel_portal_notice=True,
                 )
             else:
                 require(
@@ -615,6 +644,19 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                         "UPDATE campaign_award SET state='available' WHERE id=?",
                         (cmd.award,),
                     )
+                    reward_notices.on_award_available_in_tx(
+                        engine.conn,
+                        engine.settings,
+                        *scope,
+                        campaign_id=cid,
+                        award_id=cmd.award,
+                        member_id=str(award["member"]),
+                        reward_id=str(award["reward_id"]),
+                        expires_ts=int(award["expires"]),
+                        rules=r,
+                        now_ts=now,
+                        actor_id=engine.actor,
+                    )
                 else:
                     require(
                         award["state"] == "available" and cmd.proof == award["proof"]
@@ -623,6 +665,15 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                     sql(
                         "UPDATE campaign_award SET state='redeemed',receipt=? WHERE id=?",
                         (result["receipt"], cmd.award),
+                    )
+                    reward_notices.cancel_for_award_in_tx(
+                        engine.conn,
+                        award_id=cmd.award,
+                        reason="award_redeemed",
+                        actor_kind="system",
+                        actor_id=None,
+                        ts=now,
+                        cancel_portal_notice=False,
                     )
     if action != "review":
         _event(engine.conn, cid, now, engine.actor, cmd)
@@ -692,7 +743,14 @@ def _review(service: Service, session: Session, cmd: Command, key: str) -> Row:
         org = actor["organization_id"]
         audience = _audience(store, org, cmd.branch_id)
         engine = Loyalty(
-            store.conn, org, cmd.branch_id, actor["id"], int(time.time()), key
+            store.conn,
+            org,
+            cmd.branch_id,
+            actor["id"],
+            int(time.time()),
+            key,
+            settings=service.settings,
+            actor_role=str(actor["role"]),
         )
         result = _apply(engine, cmd)
     with service.store(write=True) as store:
@@ -721,7 +779,14 @@ def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
             require(previous["fingerprint"] == service.customer_fingerprint(cmd))
             return dict(json.loads(previous["result"]))
         engine = Loyalty(
-            store.conn, org, cmd.branch_id, actor["id"], int(time.time()), key
+            store.conn,
+            org,
+            cmd.branch_id,
+            actor["id"],
+            int(time.time()),
+            key,
+            settings=service.settings,
+            actor_role=str(actor["role"]),
         )
         result = _apply(engine, cmd)
         if cmd.action != "list":

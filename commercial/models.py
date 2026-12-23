@@ -201,6 +201,7 @@ class Settings(Input):
     private_keyring_file: Path | None = None
     private_photos_dir: Path | None = None
     private_photo_quota_mb: int = Field(default=64, ge=1, le=4096)
+    reward_dispatcher: bool = False
     sales: bool = False
     campaign_comparisons: dict[Identifier, CampaignComparison] = Field(
         default_factory=dict, max_length=128

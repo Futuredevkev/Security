@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
+from . import reward_notice_ops
 from .models import Identifier, Input, Password, Settings, Version
 from .private_crypto import (
     PURPOSE_PROFILE,
@@ -697,6 +698,20 @@ def invalidate_destination_in_tx(
             actor_id=actor_id,
             reason=reason,
         )
+    affected_channels: tuple[ExternalChannel, ...] = (
+        ("sms", "whatsapp") if destination_type == "phone" else ("email",)
+    )
+    reward_notice_ops.cancel_for_customer_in_tx(
+        conn,
+        org,
+        branch,
+        customer_id,
+        channels=affected_channels,
+        reason=reason,
+        actor_kind=actor_kind,
+        actor_id=actor_id,
+        ts=stamp,
+    )
 
 
 def _revoke_all_consents_in_tx(
@@ -805,6 +820,16 @@ def purge_on_clear(
             actor_id=actor_id,
             reason="profile_cleared",
         )
+    reward_notice_ops.cancel_for_customer_in_tx(
+        conn,
+        org,
+        branch,
+        customer_id,
+        reason="profile_cleared",
+        actor_kind=actor_kind,
+        actor_id=actor_id,
+        ts=stamp,
+    )
 
 
 def purge_on_close(
@@ -850,6 +875,17 @@ def purge_on_close(
             actor_id=actor_id,
             reason="closure",
         )
+    reward_notice_ops.cancel_for_customer_in_tx(
+        conn,
+        org,
+        branch,
+        customer_id,
+        reason="customer_closed",
+        actor_kind="owner" if actor_kind == "owner" else "system",
+        actor_id=actor_id if actor_kind == "owner" else None,
+        ts=stamp,
+        cancel_portal_notices=True,
+    )
 
 
 def _verification_state(
@@ -2064,6 +2100,23 @@ def set_consents_portal_in_tx(
             source="portal",
             reason="self_service" if item.granted else "user_unsubscribe",
         )
+        if (
+            not item.granted
+            and item.channel != "portal"
+            and item.purpose != "promotional"
+        ):
+            reward_notice_ops.cancel_for_customer_in_tx(
+                conn,
+                org,
+                branch,
+                customer_id,
+                channels=(item.channel,),
+                purposes=(item.purpose,),
+                reason="consent_revoked",
+                actor_kind="titular",
+                actor_id=None,
+                ts=stamp,
+            )
         updated.append(
             {
                 "purpose": item.purpose,
@@ -2198,6 +2251,21 @@ def opt_out_portal_in_tx(
         actor_id=None,
         reason="user_unsubscribe",
     )
+    if body.channel != "portal":
+        cancel_channels: tuple[ExternalChannel, ...] | None = (
+            None if body.channel == "all" else (body.channel,)
+        )
+        reward_notice_ops.cancel_for_customer_in_tx(
+            conn,
+            org,
+            branch,
+            customer_id,
+            channels=cancel_channels,
+            reason="user_unsubscribe",
+            actor_kind="titular",
+            actor_id=None,
+            ts=stamp,
+        )
     return {
         "opted_out": True,
         "channel": body.channel,
@@ -2293,6 +2361,21 @@ def record_opt_out_staff_in_tx(
         reason="customer_request",
         evidence_ref=body.request_evidence,
     )
+    if body.channel != "portal":
+        staff_cancel_channels: tuple[ExternalChannel, ...] | None = (
+            None if body.channel == "all" else (body.channel,)
+        )
+        reward_notice_ops.cancel_for_customer_in_tx(
+            conn,
+            org,
+            branch,
+            customer_id,
+            channels=staff_cancel_channels,
+            reason="customer_request",
+            actor_kind="owner",
+            actor_id=actor_id,
+            ts=stamp,
+        )
     return {
         "opted_out": True,
         "channel": body.channel,
@@ -2339,7 +2422,7 @@ def record_provider_suppression_staff_in_tx(
         provider_ref=body.provider_ref,
         ts=stamp,
     )
-    affected_channels: tuple[ContactChannel, ...]
+    affected_channels: tuple[ExternalChannel, ...]
     if body.destination_type == "email":
         affected_channels = ("email",)
     elif body.channel == "all":
@@ -2381,6 +2464,17 @@ def record_provider_suppression_staff_in_tx(
         actor_id=actor_id,
         reason=body.reason,
         evidence_ref=body.provider_ref,
+    )
+    reward_notice_ops.cancel_for_customer_in_tx(
+        conn,
+        org,
+        branch,
+        customer_id,
+        channels=affected_channels,
+        reason="provider_suppressed",
+        actor_kind="owner",
+        actor_id=actor_id,
+        ts=stamp,
     )
     return {
         "suppression_id": sup_id,

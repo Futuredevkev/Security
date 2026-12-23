@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator, model_validator
 
-from . import contact_preferences, private_photo
+from . import contact_preferences, private_photo, reward_notice_ops
 from .contact_preferences import (
     StaffContactHistory,
     StaffContactRecordOptOut,
@@ -790,6 +790,23 @@ def _upsert(
             actor_id=actor_id,
             ts=ts,
         )
+    if (
+        not phone_changed
+        and existing is not None
+        and bool(existing["whatsapp_available"])
+        and not whatsapp_flag
+    ):
+        reward_notice_ops.cancel_for_customer_in_tx(
+            conn,
+            org,
+            branch,
+            customer_id,
+            channels=("whatsapp",),
+            reason="whatsapp_unavailable",
+            actor_kind=actor_kind,
+            actor_id=actor_id,
+            ts=ts,
+        )
     return {
         "profile_ref": profile_ref,
         "version": next_version,
@@ -1140,6 +1157,9 @@ def execute_staff(
                 "contact_consent_events": contact_history["consent_events"],
                 "contact_events": contact_history["contact_events"],
                 "awards": customer_awards(conn, org, branch, customer_id),
+                "reward_notices": reward_notice_ops.customer_notices_for_export(
+                    conn, org, branch, customer_id
+                ),
             }
 
         # All mutating commands require an Idempotency-Key.
@@ -1426,6 +1446,9 @@ def execute_portal(
             "contact_consent_events": contact_history["consent_events"],
             "contact_events": contact_history["contact_events"],
             "awards": customer_awards(conn, org, branch, customer_id),
+            "reward_notices": reward_notice_ops.customer_notices_for_export(
+                conn, org, branch, customer_id
+            ),
         }
 
     if isinstance(body, PortalPrivateClear):

@@ -7,6 +7,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from .loyalty_rules import Program, evaluate
+from .models import Settings
 from .service import Refusal
 from .store import Row
 
@@ -31,12 +32,17 @@ class Loyalty:
         actor: str | None,
         now: int,
         operation: str,
+        *,
+        settings: Settings | None = None,
+        actor_role: str | None = None,
     ):
         self.conn = conn
         self.scope = (org, branch)
         self.actor = actor
         self.now = now
         self.op = operation
+        self.settings = settings
+        self.actor_role = actor_role
         self._load()
 
     def _load(self) -> None:

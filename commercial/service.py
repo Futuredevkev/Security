@@ -142,6 +142,13 @@ class Service:
             and self.settings.private_profiles
             and self.settings.private_photos_dir is not None
             and actor["role"] == "owner",
+            "reward_notices": self.settings.sales
+            and self.settings.customers
+            and actor["role"] == "owner",
+            "reward_dispatcher": self.settings.sales
+            and self.settings.customers
+            and self.settings.reward_dispatcher
+            and actor["role"] == "owner",
             "synthetic_assistance": self.settings.customers
             and self.settings.synthetic_assistance
             and actor["role"] in ("manager", "owner", "cashier"),

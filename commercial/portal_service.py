@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 
-from . import contact_preferences, private_photo, private_profile
+from . import contact_preferences, private_photo, private_profile, reward_notices
 from . import portal_access as access
 from .campaign_portal import Participation, decide, wallet
 from .contact_preferences import (
@@ -38,6 +38,7 @@ from .private_profile import (
     PortalPrivateUpdate,
     PortalPrivateView,
 )
+from .reward_notices import PortalRewardNoticeRead, PortalRewardNoticesList
 from .service import Refusal, Session
 from .store import Row
 
@@ -132,7 +133,9 @@ Command = Annotated[
     | PortalContactVerifyRequest
     | PortalContactVerifyConfirm
     | PortalContactConsentSet
-    | PortalContactOptOut,
+    | PortalContactOptOut
+    | PortalRewardNoticesList
+    | PortalRewardNoticeRead,
     Field(discriminator="action"),
 ]
 
@@ -217,7 +220,14 @@ class Portal:
 
     def _view(self, page: Page) -> Row:
         program = self.loyalty.program()
-        result: Row = dict(profile=self._profile(), program=None, account=None)
+        result: Row = dict(
+            profile=self._profile(),
+            program=None,
+            account=None,
+            unread_reward_notices=reward_notices.portal_unread_count(
+                self.conn, *self.scope, self.customer
+            ),
+        )
         if not program["version"]:
             return result
         config = program["config"]
@@ -515,6 +525,21 @@ class Portal:
             )
         if frozen:
             raise Refusal(503, "unavailable")
+        if isinstance(body, PortalRewardNoticesList):
+            return reward_notices.portal_list_notices_in_tx(
+                self.conn,
+                *self.scope,
+                self.customer,
+                before=body.before,
+                held=self.loyalty.held,
+            )
+        if isinstance(body, PortalRewardNoticeRead):
+            return reward_notices.portal_mark_read_in_tx(
+                self.conn,
+                *self.scope,
+                self.customer,
+                body.notice_id,
+            )
         if isinstance(body, Participation):
             return decide(self.loyalty, self.customer, body)
         if isinstance(body, Page):

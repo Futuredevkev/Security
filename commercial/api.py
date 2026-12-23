@@ -4,7 +4,7 @@ import logging
 import re
 import sqlite3
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
@@ -27,11 +27,13 @@ from . import (
     orders,
     private_photo,
     private_profile,
+    reward_notices,
     sales,
     sales_inputs,
     staff_chat,
     team,
 )
+from .contact_preferences import ExternalChannel
 from .customer_inputs import Read, Write
 from .db import DatabaseBusy, InvalidDatabase
 from .insights import modules
@@ -56,6 +58,8 @@ from .models import (
     Settings,
     Setup,
 )
+from .reward_dispatcher import RewardDispatcher
+from .reward_notices import NoticeTransport
 from .runtime import Runtime
 from .sales_verification import Verification
 from .service import Refusal, Service, Session
@@ -96,11 +100,15 @@ async def _read_bounded_body(request: Request, max_bytes: int) -> bytes:
 
 
 def create_app(
-    settings: Settings, *, staff_planner: "Planner | None" = None
+    settings: Settings,
+    *,
+    staff_planner: "Planner | None" = None,
+    reward_transports: Mapping[ExternalChannel, NoticeTransport] | None = None,
 ) -> FastAPI:
     """Construct the commercial application without importing Frigate."""
     service = Service(settings)
     runtime = Runtime(service)
+    dispatcher = RewardDispatcher(runtime, transports=reward_transports)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -111,10 +119,12 @@ def create_app(
             await run_in_threadpool(runtime.reconcile)
             checks = Verification(runtime)
             checks.start()
+            dispatcher.start()
             logger.info("Commercial administration ready")
             try:
                 yield
             finally:
+                await run_in_threadpool(dispatcher.stop)
                 await run_in_threadpool(checks.stop)
                 await run_in_threadpool(runtime.stop)
                 logger.info("Commercial administration stopped")
@@ -371,6 +381,33 @@ def create_app(
     def customer_campaigns(body: campaigns.Command, session: _Auth, key: _Key) -> Row:
         """Manage branch campaigns and review customer awards."""
         return campaigns.execute(service, session, body, str(key))
+
+    @api.post("/rewards/notices/read")
+    def read_reward_notices(
+        body: reward_notices.StaffNoticeRead, session: _Auth
+    ) -> Row:
+        """Read owner-only reward notice queue, policy, detail, or aggregate metrics."""
+        return reward_notices.execute_staff_read(
+            service,
+            session,
+            body,
+            worker_running=dispatcher.running,
+            transports=reward_transports,
+        )
+
+    @api.post("/rewards/notices/write")
+    def write_reward_notices(
+        body: reward_notices.StaffNoticeWrite, session: _Auth, key: _Key
+    ) -> Row:
+        """Perform one audited owner mutation on reward notices or dispatch policy."""
+        return reward_notices.execute_staff_write(
+            service,
+            session,
+            body,
+            str(key),
+            worker_running=dispatcher.running,
+            transports=reward_transports,
+        )
 
     @api.post("/sales/orders")
     def mobile_orders(body: orders.Command, session: _Auth, key: _Key) -> Row:

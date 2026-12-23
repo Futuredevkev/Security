@@ -188,7 +188,7 @@ else:
                 ),
                 (1, 1),
             )
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 17)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 18)
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
             for table, expected in (
@@ -203,6 +203,12 @@ else:
                 ("customer_contact_challenge", 0),
                 ("customer_contact_consent", 0),
                 ("customer_contact_suppression", 0),
+                ("reward_dispatch_policy", 1),
+                ("reward_portal_notice", 0),
+                ("reward_notice", 0),
+                ("reward_notice_dispatch", 0),
+                ("reward_notice_attempt", 0),
+                ("reward_manual_contact", 0),
             ):
                 self.assertEqual(
                     db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], expected

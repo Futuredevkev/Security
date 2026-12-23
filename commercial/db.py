@@ -32,6 +32,7 @@ _MIGRATIONS = tuple(
         "015_private_profile.sql",
         "016_private_photo.sql",
         "017_contact_preferences.sql",
+        "018_reward_notices.sql",
     )
 )
 _BUSY_SECONDS = 1.0
@@ -339,6 +340,60 @@ class Database:
                             """UPDATE customer_contact_verification
                             SET revalidation_required=1,updated_ts=unixepoch()
                             WHERE revoked_ts IS NULL AND revalidation_required=0"""
+                        )
+                        # Freeze outbound reward notice dispatch on restore and require
+                        # explicit reconciliation before resuming (never auto-resend).
+                        snapshot.execute(
+                            """UPDATE reward_dispatch_policy
+                               SET dispatcher_enabled=0,
+                                   paused=1,
+                                   restore_frozen=1,
+                                   version=version+1,
+                                   updated_ts=unixepoch()"""
+                        )
+                        snapshot.execute(
+                            """INSERT OR IGNORE INTO reward_dispatch_policy (
+                                   organization_id, version, dispatcher_enabled, paused,
+                                   restore_frozen, rehearsal, updated_ts
+                               )
+                               SELECT id, 1, 0, 1, 1, 1, unixepoch() FROM organizations"""
+                        )
+                        snapshot.execute(
+                            """INSERT INTO reward_notice_event
+                               (notice_id, organization_id, branch_id, ts,
+                                actor_kind, actor_id, action, channel, reason)
+                               SELECT id, organization_id, branch_id, unixepoch(),
+                                      'system', NULL, 'restore_frozen', NULL, 'recovery'
+                               FROM reward_notice
+                               WHERE state IN ('queued','sending','transient_failed')"""
+                        )
+                        snapshot.execute(
+                            """UPDATE reward_notice_dispatch
+                               SET state='unknown_outcome', lease_owner=NULL,
+                                   lease_expires_ts=NULL, last_reason='restore_in_flight',
+                                   next_attempt_ts=0, updated_ts=unixepoch()
+                               WHERE state='sending'"""
+                        )
+                        snapshot.execute(
+                            """UPDATE reward_notice_dispatch
+                               SET state='pending_review', last_reason='restore_frozen',
+                                   next_attempt_ts=0, updated_ts=unixepoch()
+                               WHERE state IN ('queued','transient_failed')"""
+                        )
+                        snapshot.execute(
+                            """UPDATE reward_notice
+                               SET state=CASE
+                                   WHEN EXISTS(
+                                       SELECT 1 FROM reward_notice_dispatch d
+                                       WHERE d.notice_id=reward_notice.id
+                                         AND d.state='unknown_outcome'
+                                   ) THEN 'unknown_outcome'
+                                   ELSE 'pending_review'
+                               END,
+                               reason='restore_frozen',
+                               version=version+1,
+                               updated_ts=unixepoch()
+                               WHERE state IN ('queued','sending','transient_failed')"""
                         )
             # A same-filesystem hard link publishes the finished file atomically
             # and fails if another process created the destination in the meantime.
