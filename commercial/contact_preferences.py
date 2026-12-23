@@ -4,9 +4,9 @@ import json
 import secrets
 import sqlite3
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Protocol, runtime_checkable
 
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
@@ -100,6 +100,42 @@ class VerificationDelivery:
 
 
 VerificationSender = Callable[[VerificationDelivery], None]
+
+
+@runtime_checkable
+class ChannelAwareVerificationSender(Protocol):
+    """Optional channel capability check for runtime verification dispatchers."""
+
+    def supports_channel(self, channel: VerifyChannel) -> bool:
+        """Return True only when this sender is configured for the given channel."""
+        ...
+
+    def __call__(self, delivery: VerificationDelivery) -> None:
+        """Attempt out-of-transaction delivery for one verification challenge."""
+        ...
+
+
+class MultiChannelVerificationSender:
+    """Route portal verification OTPs strictly to configured channel senders."""
+
+    def __init__(self, senders: Mapping[VerifyChannel, VerificationSender]) -> None:
+        self._senders: dict[VerifyChannel, VerificationSender] = dict(senders)
+
+    def supports_channel(self, channel: VerifyChannel) -> bool:
+        """Advertise only channels whose sender is explicitly configured."""
+        sender = self._senders.get(channel)
+        if sender is None:
+            return False
+        if isinstance(sender, ChannelAwareVerificationSender):
+            return sender.supports_channel(channel)
+        return True
+
+    def __call__(self, delivery: VerificationDelivery) -> None:
+        """Dispatch a single OTP to its exact channel sender or fail closed."""
+        sender = self._senders.get(delivery.delivery_channel)
+        if sender is None or not self.supports_channel(delivery.delivery_channel):
+            raise ValueError("Unsupported verification channel")
+        sender(delivery)
 
 
 @dataclass(frozen=True)
@@ -573,6 +609,119 @@ def record_provider_suppression_by_destination(
         provider_ref=provider_ref,
         ts=ts,
     )
+
+
+def apply_provider_opt_out_by_destination_in_tx(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    org: str,
+    *,
+    destination_type: DestinationType,
+    normalized_destination: str,
+    channel: Literal["email", "sms", "whatsapp"],
+    reason: ProviderSuppressionReason,
+    provider_ref: str | None = None,
+    ts: int | None = None,
+) -> Row:
+    """Record org-wide provider opt-out, revoke matching consents, and cancel queued notices."""
+    stamp = now() if ts is None else ts
+    try:
+        cipher = resolve_cipher(settings)
+    except KeyUnavailableError:
+        raise Refusal(503, "encryption_key_unavailable") from None
+    sup_id = _insert_suppression_in_tx(
+        conn,
+        cipher,
+        org,
+        None,
+        destination_type=destination_type,
+        normalized_destination=normalized_destination,
+        channel=channel,
+        source="provider_opt_out",
+        reason=reason,
+        provider_ref=provider_ref,
+        ts=stamp,
+    )
+    rows = conn.execute(
+        """SELECT branch_id, customer_id, destination_version, key_id, dest_hmac
+           FROM customer_contact_verification
+           WHERE organization_id=? AND destination_type=? AND revoked_ts IS NULL""",
+        (org, destination_type),
+    ).fetchall()
+    matched_customers = 0
+    revoked_consents = 0
+    cancelled_dispatches = 0
+    for row in rows:
+        branch_id = str(row["branch_id"])
+        customer_id = str(row["customer_id"])
+        dest_ver = int(row["destination_version"])
+        key_id = str(row["key_id"])
+        expected_hmac = str(row["dest_hmac"])
+        mac_data = verification_mac_input(
+            org,
+            branch_id,
+            customer_id,
+            destination_type,
+            dest_ver,
+            normalized_destination,
+        )
+        try:
+            is_match = cipher.verify_mac(
+                mac_data, expected_hmac, purpose=PURPOSE_VERIFICATION, key_id=key_id
+            )
+        except KeyUnavailableError:
+            continue
+        if not is_match:
+            continue
+        matched_customers += 1
+        revoked_consents += _revoke_all_consents_in_tx(
+            conn,
+            org,
+            branch_id,
+            customer_id,
+            actor_kind="provider",
+            actor_id=None,
+            source="provider_webhook",
+            reason=reason,
+            channel_filter=channel,
+            action="opt_out",
+            evidence_ref=provider_ref,
+            ts=stamp,
+        )
+        _log_contact_event(
+            conn,
+            org,
+            branch_id,
+            customer_id,
+            stamp,
+            destination_type=destination_type,
+            destination_version=dest_ver,
+            channel=channel,
+            action="opt_out_recorded",
+            actor_kind="provider",
+            actor_id=None,
+            reason=reason,
+            evidence_ref=provider_ref,
+        )
+        cancelled_dispatches += reward_notice_ops.cancel_for_customer_in_tx(
+            conn,
+            org,
+            branch_id,
+            customer_id,
+            channels=(channel,),
+            reason="provider_suppressed",
+            actor_kind="provider",
+            actor_id=None,
+            ts=stamp,
+        )
+    return {
+        "suppression_id": sup_id,
+        "channel": channel,
+        "reason": reason,
+        "matched_customers": matched_customers,
+        "revoked_consents": revoked_consents,
+        "cancelled_dispatches": cancelled_dispatches,
+    }
 
 
 def lift_provider_suppression(

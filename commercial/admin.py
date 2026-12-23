@@ -30,6 +30,11 @@ from .reward_push import (
     validate_push_config,
     write_push_credentials_file,
 )
+from .reward_sms import (
+    SmsCredentialsError,
+    validate_sms_config,
+    write_sms_credentials_file,
+)
 from .service import password_hasher
 from .store import Store
 
@@ -119,6 +124,13 @@ def main() -> None:
     smtp_creds.add_argument("--credential-id", default="c1")
     smtp_check = commands.add_parser("check-smtp-config")
     smtp_check.add_argument("config", type=Path)
+    sms_creds = commands.add_parser("set-sms-credentials")
+    sms_creds.add_argument("credentials", type=Path)
+    sms_creds.add_argument("--auth-username", default=None)
+    sms_creds.add_argument("--credential-id", default="c1")
+    sms_creds.add_argument("--with-webhook-secret", action="store_true")
+    sms_check = commands.add_parser("check-sms-config")
+    sms_check.add_argument("config", type=Path)
     args = parser.parse_args()
     try:
         if args.operation == "init":
@@ -184,6 +196,31 @@ def main() -> None:
             cfg = Settings.model_validate_json(args.config.read_bytes())
             summary = validate_smtp_config(cfg)
             print(json.dumps(summary, indent=2, sort_keys=True))
+        elif args.operation == "set-sms-credentials":
+            sms_secret = getpass.getpass("SMS auth secret: ")
+            if not sms_secret:
+                parser.error("SMS auth secret cannot be empty")
+            if sms_secret != getpass.getpass("Confirm SMS auth secret: "):
+                parser.error("SMS auth secrets did not match")
+            webhook_secret: str | None = None
+            if args.with_webhook_secret:
+                webhook_secret = getpass.getpass("SMS webhook secret: ")
+                if not webhook_secret:
+                    parser.error("SMS webhook secret cannot be empty")
+                if webhook_secret != getpass.getpass("Confirm SMS webhook secret: "):
+                    parser.error("SMS webhook secrets did not match")
+            cred_id = write_sms_credentials_file(
+                args.credentials,
+                sms_secret,
+                auth_username=args.auth_username,
+                webhook_secret=webhook_secret,
+                credential_id=args.credential_id,
+            )
+            print(f"Updated SMS credentials (credential_id {cred_id})")
+        elif args.operation == "check-sms-config":
+            cfg = Settings.model_validate_json(args.config.read_bytes())
+            summary = validate_sms_config(cfg)
+            print(json.dumps(summary, indent=2, sort_keys=True))
         else:
             retire_key_from_file(args.keyring, args.database, args.key_id)
             print(f"Retired private key {args.key_id}")
@@ -192,6 +229,7 @@ def main() -> None:
         sqlite3.Error,
         CryptoError,
         PushCredentialsError,
+        SmsCredentialsError,
         SmtpCredentialsError,
         DatabaseBusy,
         InvalidDatabase,

@@ -30,6 +30,7 @@ from . import (
     reward_email,
     reward_notices,
     reward_push,
+    reward_sms,
     sales,
     sales_inputs,
     staff_chat,
@@ -114,6 +115,9 @@ def create_app(
     email_transport = reward_email.email_transport_from_settings(settings)
     if email_transport is not None:
         resolved_transports["email"] = email_transport
+    sms_transport = reward_sms.sms_transport_from_settings(settings)
+    if sms_transport is not None:
+        resolved_transports["sms"] = sms_transport
     push_transport = reward_push.push_transport_from_settings(settings)
     if push_transport is not None:
         resolved_transports["push"] = push_transport

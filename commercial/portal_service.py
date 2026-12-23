@@ -18,6 +18,7 @@ from . import (
 from . import portal_access as access
 from .campaign_portal import Participation, decide, wallet
 from .contact_preferences import (
+    ChannelAwareVerificationSender,
     PortalContactConsentSet,
     PortalContactOptOut,
     PortalContactVerifyConfirm,
@@ -51,7 +52,6 @@ from .push_subscriptions import (
     PortalPushSyncDevice,
     PortalPushUnsubscribe,
 )
-from .reward_email import ChannelAwareVerificationSender
 from .reward_notices import PortalRewardNoticeRead, PortalRewardNoticesList
 from .service import Refusal, Session
 from .store import Row

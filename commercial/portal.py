@@ -17,8 +17,12 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
-from . import private_photo, reward_email
-from .contact_preferences import VerificationSender
+from . import private_photo, reward_email, reward_sms
+from .contact_preferences import (
+    MultiChannelVerificationSender,
+    VerificationSender,
+    VerifyChannel,
+)
 from .db import DatabaseBusy, InvalidDatabase
 from .models import Settings
 from .portal_auth import Auth, Login, Register
@@ -47,6 +51,20 @@ async def _read_bounded_body(request: Request, max_bytes: int) -> bytes:
     return bytes(chunks)
 
 
+def _build_verification_sender(settings: Settings) -> VerificationSender | None:
+    """Compose configured external OTP senders without enabling unconfigured channels."""
+    senders: dict[VerifyChannel, VerificationSender] = {}
+    email_sender = reward_email.email_verification_sender_from_settings(settings)
+    if email_sender is not None:
+        senders["email"] = email_sender
+    sms_sender = reward_sms.sms_verification_sender_from_settings(settings)
+    if sms_sender is not None:
+        senders["sms"] = sms_sender
+    if not senders:
+        return None
+    return MultiChannelVerificationSender(senders)
+
+
 def create_app(
     settings: Settings,
     *,
@@ -60,7 +78,7 @@ def create_app(
     effective_sender: VerificationSender | None = (
         verification_sender
         if verification_sender is not None
-        else reward_email.email_verification_sender_from_settings(settings)
+        else _build_verification_sender(settings)
     )
     app = FastAPI(
         title="Customer portal",

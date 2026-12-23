@@ -1,0 +1,23 @@
+{
+  "sms": {
+    "provider": "twilio_v2010",
+    "provider_name": "sms",
+    "maturity": "locally_tested",
+    "base_url": "",
+    "ca_file": null,
+    "account_sid": "",
+    "from_number": "",
+    "messaging_service_sid": null,
+    "send_path": null,
+    "status_path": null,
+    "status_callback_url": null,
+    "credentials_file": "",
+    "timeout_seconds": 15,
+    "max_segments": 2,
+    "max_chars": 320,
+    "gsm7_cost_optimize": false,
+    "trust_provider_invalid_number": false,
+    "estimated_segment_cost_minor": 0,
+    "cost_currency": "USD"
+  }
+}
