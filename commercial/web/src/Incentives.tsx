@@ -9,8 +9,30 @@ import { useTime } from "./Monitoring";
 import { IncentiveEditor, type Layers, type Send } from "./IncentiveEditor";
 
 const path = "team/incentives";
+const REVERSE_REASONS = [
+  "return",
+  "calculation",
+  "self_purchase",
+  "duplicate",
+  "exception",
+] as const;
+type PendingSummary = {
+  total: number;
+  claims: number;
+  shifts: number;
+  orders: number;
+  sales: number;
+  choice: number;
+};
 type Index = {
-  items: { id: string; name: string; start: number }[];
+  items: {
+    id: string;
+    name: string;
+    start: number;
+    end: number;
+    status: string;
+    pending: PendingSummary;
+  }[];
   layers: Layers;
   blocked: string[];
 };
@@ -175,7 +197,10 @@ export default function Incentives({
             aria-pressed={i.id === id}
             onClick={() => pick(i.id)}
           >
-            {i.name}
+            {i.name} · {t("trial.state." + i.status)}
+            {i.pending.total > 0 && (
+              <> · {t("trial.pendingSummary", { count: i.pending.total })}</>
+            )}
           </Button>
         ))}
       </div>
@@ -210,6 +235,9 @@ function Period({
   const [reason, choose] = useState("opportunity");
   const [receipt, setReceipt] = useState("");
   const [edit, correct] = useState("");
+  const [reverseReasons, setReverseReasons] = useState<Record<string, string>>(
+    {},
+  );
   const q = useRead<View>(path, 0, {
     csrf: session.csrf,
     body: JSON.stringify({ branch_id, id, action: "view" }),
@@ -596,25 +624,89 @@ function Period({
             button("redeem", { code: b.code })}
         </p>
       ))}
-      {v.orders.map((o) => (
-        <p key={o.ref}>
-          {o.worker} · {o.code} · {l(o.status)} · {time(o.expiry)}
-          {v.independent && !["reverse", "expire"].includes(o.status) && (
-            <>
-              {o.status !== "deliver" &&
-                button(
-                  v.as_of >= o.expiry
-                    ? "expire"
-                    : o.status === "redeem"
-                      ? "approve"
-                      : "deliver",
-                  { ref: o.ref },
+      {v.orders.map((o) => {
+        const nextAction =
+          v.as_of >= o.expiry
+            ? "expire"
+            : o.status === "redeem"
+              ? "approve"
+              : "deliver";
+        const reverseReason = reverseReasons[o.ref] ?? "return";
+        return (
+          <div
+            key={o.ref}
+            className="flex flex-wrap items-center gap-2 rounded border border-border/60 p-2 text-sm"
+          >
+            <span>
+              {o.worker} · {o.code} · {l(o.status)} · {time(o.expiry)}
+              {o.reason && <> · {l(o.reason)}</>}
+              {o.status === "deliver" && (
+                <>
+                  {" "}
+                  · {l("deliveryReceipt")}{" "}
+                  <code className="break-all">{o.ref}</code>
+                </>
+              )}
+            </span>
+            {v.independent && !["reverse", "expire"].includes(o.status) && (
+              <>
+                {o.status !== "deliver" && (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          t("trial.confirm." + nextAction, { code: o.code }),
+                        )
+                      ) {
+                        send(nextAction, { ref: o.ref });
+                      }
+                    }}
+                  >
+                    {l(nextAction)}
+                  </Button>
                 )}
-              {button("reverse", { ref: o.ref, reason: "return" })}
-            </>
-          )}
-        </p>
-      ))}
+                <label className="flex items-center gap-1">
+                  <span>{l("reverseReason")}</span>
+                  <select
+                    aria-label={l("reverseReason")}
+                    value={reverseReason}
+                    onChange={(e) =>
+                      setReverseReasons((prev) => ({
+                        ...prev,
+                        [o.ref]: e.target.value,
+                      }))
+                    }
+                  >
+                    {REVERSE_REASONS.map((k) => (
+                      <option key={k} value={k}>
+                        {l(k)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        t("trial.confirm.reverse", {
+                          code: o.code,
+                          reason: l(reverseReason),
+                        }),
+                      )
+                    ) {
+                      send("reverse", { ref: o.ref, reason: reverseReason });
+                    }
+                  }}
+                >
+                  {l("reverse")}
+                </Button>
+              </>
+            )}
+          </div>
+        );
+      })}
       <details>
         <summary>{l("history")}</summary>
         {v.history.map((h) => (

@@ -5,7 +5,15 @@ import { Input } from "@ui/input";
 import { ErrorNotice, Loading } from "./Common";
 import { useRead, useWrite, type Session } from "./api";
 import { useTime } from "./Monitoring";
+import { useMoney } from "./salesApi";
 
+type ClaimableSale = {
+  id: string;
+  ts: number;
+  amount: number;
+  currency: string;
+  reference: string;
+};
 type Goal = {
   shift: string;
   badge: string;
@@ -17,6 +25,7 @@ type Goal = {
   star: boolean;
   count: number;
   state: string;
+  claimable?: ClaimableSale[];
   events: {
     action: string;
     ts: number;
@@ -36,6 +45,7 @@ export default function Team({
 }) {
   const { t } = useTranslation();
   const time = useTime(session);
+  const money = useMoney(session);
   const [before, page] = useState<string>();
   const scope = { branch_id, register_id };
   const q = useRead<{
@@ -160,26 +170,12 @@ export default function Team({
                 <Button type="submit">{t("team.appeal")}</Button>
               </form>
             ) : (
-              <form
-                className="grid gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  send(g.shift, "claim", {
-                    sale: new FormData(e.currentTarget).get("sale"),
-                  });
-                }}
-              >
-                <label>
-                  {t("team.sale")}
-                  <Input
-                    required
-                    name="sale"
-                    autoComplete="off"
-                    pattern="[0-9a-f]{32}"
-                  />
-                </label>
-                <Button type="submit">{t("team.claim")}</Button>
-              </form>
+              <ClaimForm
+                claimable={g.claimable ?? []}
+                time={time}
+                money={money}
+                onClaim={(sale) => send(g.shift, "claim", { sale })}
+              />
             ))}
           {session.role === "owner" && g.state === "appeal" && (
             <div className="flex flex-wrap gap-2">
@@ -204,5 +200,62 @@ export default function Team({
       )}
       {next && <Button onClick={() => page(next)}>{t("team.older")}</Button>}
     </fieldset>
+  );
+}
+
+function ClaimForm({
+  claimable,
+  time,
+  money,
+  onClaim,
+}: {
+  claimable: ClaimableSale[];
+  time: (ts: number) => string;
+  money: (amount: number, currency: string) => string;
+  onClaim: (sale: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [sale, setSale] = useState("");
+  return (
+    <form
+      className="grid gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onClaim(sale);
+        setSale("");
+      }}
+    >
+      {claimable.length > 0 ? (
+        <label>
+          {t("team.pickSale")}
+          <select
+            value={claimable.some((s) => s.id === sale) ? sale : ""}
+            onChange={(e) => setSale(e.target.value)}
+          >
+            <option value="">{t("team.pickSalePlaceholder")}</option>
+            {claimable.map((s) => (
+              <option key={s.id} value={s.id}>
+                {time(s.ts)} · {money(s.amount, s.currency)}
+                {s.reference ? ` · ${s.reference}` : ""} · {s.id.slice(0, 8)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("team.noClaimable")}</p>
+      )}
+      <label>
+        {t("team.sale")}
+        <Input
+          required
+          name="sale"
+          value={sale}
+          onChange={(e) => setSale(e.target.value)}
+          autoComplete="off"
+          pattern="[0-9a-f]{32}"
+        />
+      </label>
+      <Button type="submit">{t("team.claim")}</Button>
+    </form>
   );
 }

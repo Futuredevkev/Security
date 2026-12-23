@@ -938,11 +938,13 @@ class TestRewardRecoveryValidation(PortalFixture):
                        VALUES('aw1','camp1','m1',0,'tea',?,'available',?)""",
                     (now_ts + 86400, "ab" * 16),
                 )
-        # Migrate twice to schema 20 -> idempotent, zero retroactive notices/consents.
+        # Migrate twice to latest schema -> idempotent, zero retroactive notices/consents.
         hist_db.migrate()
         hist_db.migrate()
         with hist_db.transaction() as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 20)
+            self.assertEqual(
+                conn.execute("PRAGMA user_version").fetchone()[0], len(db._MIGRATIONS)
+            )
             aw = conn.execute(
                 "SELECT state, reward_id FROM campaign_award WHERE id='aw1'"
             ).fetchone()

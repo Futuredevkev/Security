@@ -59,6 +59,22 @@ def _check(valid: object) -> None:
         raise Refusal(409, "conflict")
 
 
+def _claimable(store: Store, shift: str, worker: str) -> list[Row]:
+    """Return recent eligible manual shift purchases not yet claimed."""
+    rows = store.conn.execute(
+        """SELECT e.id, e.ts, e.amount, e.currency, e.reference
+        FROM sales_entry e
+        WHERE e.shift_id=? AND e.actor_id=?
+          AND e.action='purchase' AND e.refunded=0
+          AND e.seq > (SELECT cutoff FROM team_event WHERE shift=? AND action='accept')
+          AND NOT EXISTS(SELECT 1 FROM pos_posting WHERE sale=e.id)
+          AND NOT EXISTS(SELECT 1 FROM team_event WHERE sale=e.id)
+        ORDER BY e.seq DESC LIMIT 50""",
+        (shift, worker, shift),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def _summary(store: Store, goal: Row) -> Row:
     events = [
         dict(row)
@@ -253,9 +269,22 @@ def execute(
                 AND u.active=1 AND u.role='cashier' AND u.presale=0 AND u.branch_id=s.branch_id""",
                 (org, body.branch_id, body.register_id),
             ).fetchone()
+        items: list[Row] = []
+        for r in rows[:5]:
+            summary = _summary(store, dict(r))
+            if (
+                personal
+                and not summary["closed"]
+                and not summary["revoked"]
+                and summary["state"] == "accept"
+            ):
+                summary["claimable"] = _claimable(store, summary["shift"], actor["id"])
+            else:
+                summary["claimable"] = []
+            items.append(summary)
         store.audit(actor, "team.read", body.register_id, body.branch_id)
         return dict(
             current=dict(current) if current else None,
-            items=[_summary(store, dict(r)) for r in rows[:5]],
+            items=items,
             next=rows[4]["badge"] if len(rows) > 5 else None,
         )

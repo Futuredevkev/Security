@@ -555,6 +555,83 @@ def _change(
     return {**order, "status": action, "reason": cmd.reason}
 
 
+def _list_summary(
+    store: Store,
+    org: str,
+    branch: str,
+    plan: str,
+    user: str,
+    manager: bool,
+    now: int,
+    blocked: set[str],
+) -> Row:
+    """Return actor-scoped status and pending counts for one plan in list()."""
+    state = _load(store, org, branch, plan)
+    r = Rules.model_validate(state["rules"])
+    if manager:
+        claims = sum(1 for c in state["claims"].values() if not c["resolved"])
+        shifts = sum(1 for s in state["shifts"].values() if not s["validated"])
+        orders = sum(
+            1 for o in state["orders"].values() if o["status"] in ("redeem", "approve")
+        )
+        sales = (
+            len(_source(store, org, branch, state, r)["pending"])
+            if state["status"] in ("live", "paused", "close", "adjust")
+            else 0
+        )
+        choice = 0
+        total = claims + shifts + orders + sales
+    else:
+        claims = sum(
+            1
+            for c in state["claims"].values()
+            if c["worker"] == user and not c["resolved"]
+        )
+        shifts = sum(
+            1
+            for s in state["shifts"].values()
+            if s["worker"] == user and not s["validated"]
+        )
+        orders = sum(
+            1
+            for o in state["orders"].values()
+            if o["worker"] == user and o["status"] in ("redeem", "approve")
+        )
+        sales = 0
+        live = (
+            state["status"] == "live"
+            and now < state["end"]
+            and not blocked.intersection(r.features)
+        )
+        needs_choice = bool(
+            live
+            and (
+                (
+                    set(r.features).intersection({"challenge", "ranking"})
+                    and user not in state["choices"]
+                )
+                or ("group" in r.features and user not in state["group_choices"])
+            )
+        )
+        choice = 1 if needs_choice else 0
+        total = claims + shifts + orders + choice
+    return dict(
+        id=plan,
+        name=r.name,
+        start=state["start"],
+        end=state["end"],
+        status=state["status"],
+        pending=dict(
+            total=total,
+            claims=claims,
+            shifts=shifts,
+            orders=orders,
+            sales=sales,
+            choice=choice,
+        ),
+    )
+
+
 def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
     """Serialize approvals, inventory reservations and immutable retry receipts."""
     with service.store(write=True) as store:
@@ -618,7 +695,9 @@ def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
                     ).fetchone()
                 ):
                     items.append(
-                        dict(id=pid, name=d["rules"]["name"], start=d["start"])
+                        _list_summary(
+                            store, org, branch, pid, user, manager, now, blocked
+                        )
                     )
                     if len(items) >= 100:
                         break

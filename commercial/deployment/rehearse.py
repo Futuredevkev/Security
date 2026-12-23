@@ -15,6 +15,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from commercial import api, portal
+from commercial import db as commercial_db
 from commercial.db import Database
 from commercial.models import Forecast, Settings
 
@@ -71,10 +72,11 @@ elif sys.argv[2] == "reject_newer":
             )
             return proc.stdout.strip()
 
+        schema_version = len(commercial_db._MIGRATIONS)
         prior_version = int(prior(path, "version"))
         prior(path, "seed")
         pre_upgrade = root / "pre_upgrade.db"
-        if prior_version < 20:
+        if prior_version < schema_version:
             # Capture pre-upgrade snapshot so binary downgrade rollback is also verified.
             with open(path, "rb") as src, open(pre_upgrade, "wb") as dst:
                 dst.write(src.read())
@@ -96,7 +98,7 @@ elif sys.argv[2] == "reject_newer":
             self.assertEqual(
                 conn.execute("SELECT count(*) FROM sales_freeze").fetchone()[0], 2
             )
-        if prior_version == 20:
+        if prior_version == schema_version:
             prior(isolated, "read")
         else:
             prior(isolated, "reject_newer")
@@ -246,7 +248,10 @@ elif sys.argv[2] == "reject_newer":
                 ),
                 (1, 1),
             )
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 20)
+            self.assertEqual(
+                db.execute("PRAGMA user_version").fetchone()[0],
+                len(commercial_db._MIGRATIONS),
+            )
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
             for table, expected in (
