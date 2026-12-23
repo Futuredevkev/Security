@@ -141,6 +141,12 @@ class Activate(Counter):
     customer_id: Identifier
 
 
+class ReopenClosure(Counter):
+    action: Literal["reopen_closure"]
+    customer_id: Identifier
+    reason: Name
+
+
 class Invite(Counter):
     action: Literal["invite"]
 
@@ -307,6 +313,7 @@ Write = Annotated[
     | Decision
     | Assign
     | Activate
+    | ReopenClosure
     | Invite
     | Resume
     | Hold

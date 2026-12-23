@@ -1178,3 +1178,148 @@ test("cardless invite customer recovers portal access directly from Customers de
       await new Promise<void>((done) => bridge.once("exit", () => done()));
   }
 });
+
+test("portal self-closure surfaces benefit summary and direct finalize in Approvals", async ({
+  page,
+  browser,
+}) => {
+  const bridge = spawn(
+    process.env.COMMERCIAL_PYTHON ?? "python",
+    ["-u", "-m", "commercial.web.e2e.portal_bridge"],
+    { cwd: resolve("../.."), stdio: ["pipe", "pipe", "inherit"] },
+  );
+  const lines = createInterface({ input: bridge.stdout })[
+    Symbol.asyncIterator
+  ]();
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  let sequence = Promise.resolve();
+  try {
+    const first = await lines.next();
+    if (first.done) throw Error("Bridge failed to initialize");
+    const init = JSON.parse(first.value) as { code: string; org: string };
+    const bridgeRoute = (staff: boolean) => async (route: Route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (url.origin !== (staff ? "https://store.test" : "https://club.test")) {
+        errors.push(url.origin);
+        await route.abort();
+        return;
+      }
+      if (
+        url.pathname === "/" ||
+        (!staff && url.pathname === "/sw.js") ||
+        /^\/assets\/[\w.-]+$/.test(url.pathname)
+      ) {
+        await route.fulfill({
+          path: resolve(
+            staff ? "dist" : "portal/dist",
+            url.pathname === "/" ? "index.html" : url.pathname.slice(1),
+          ),
+          ...(url.pathname === "/sw.js"
+            ? { contentType: "text/javascript; charset=utf-8" }
+            : {}),
+        });
+        return;
+      }
+      if (!url.pathname.startsWith("/api/v1/")) {
+        await route.abort();
+        return;
+      }
+      const payload = {
+        staff,
+        method: req.method(),
+        path: url.pathname + url.search,
+        headers: await req.allHeaders(),
+        body: req.postData(),
+      };
+      const runRequest = async () => {
+        bridge.stdin.write(JSON.stringify(payload) + "\n");
+        const line = await lines.next();
+        if (line.done) throw Error("Bridge stopped");
+        await route.fulfill(JSON.parse(line.value));
+      };
+      const pending = sequence.then(runRequest, runRequest);
+      sequence = pending.catch(() => undefined);
+      await pending;
+    };
+
+    // 1. Customer registers, joins loyalty (51 seeded points), and requests portal self-closure.
+    await page.route("**/*", bridgeRoute(false));
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.goto("https://club.test");
+    await button(en.register).click();
+    await page.getByLabel(en.code).fill(init.code);
+    await page.getByLabel(en.alias, { exact: true }).fill("Closing Member");
+    await page.locator("input[name=password]").fill("Closing.secret.42");
+    await page.locator("input[name=repeat]").fill("Closing.secret.42");
+    await page.getByLabel(en.notice).check();
+    await button(en.register).click();
+    await page.getByLabel(en.consent).check();
+    await button(en.join).click();
+    await expect(page.getByText(en.available)).toBeVisible();
+    await page.locator("summary", { hasText: en.close }).click();
+    await page.getByLabel(en.confirmClose).check();
+    await page
+      .locator("details")
+      .filter({ hasText: en.close })
+      .getByLabel(en.password, { exact: true })
+      .fill("Closing.secret.42");
+    await button(en.close).click();
+    await expect(page.getByText(en.pending)).toBeVisible();
+
+    // 2. Manager opens Sales -> Approvals, sees benefit counts and finalizes closure directly.
+    const managerCtx = await browser.newContext({
+      viewport: page.viewportSize() ?? undefined,
+      locale: "en-US",
+    });
+    const manager = await managerCtx.newPage();
+    try {
+      await manager.route("**/*", bridgeRoute(true));
+      await manager.goto("https://store.test");
+      await manager.getByLabel("Organization ID").fill(init.org);
+      await manager.getByLabel("Username").fill("manager");
+      await manager.getByLabel("Password").fill("a test credential only");
+      const mBtn = (name: string) =>
+        manager.getByRole("button", { name, exact: true });
+      await mBtn("Sign in").click();
+      await expect(manager.getByRole("navigation")).toBeVisible();
+      const menu = manager.locator("#section-menu");
+      if (
+        !(await mBtn("Sales and loyalty").isVisible()) &&
+        (await menu.isVisible())
+      )
+        await menu.click();
+      await mBtn("Sales and loyalty").click();
+      await mBtn("Approvals").click();
+      await expect(manager.getByText(/Closing Member/)).toBeVisible();
+      await expect(
+        manager.getByText(
+          "Available points: 51 · Active coupons: 0 · Pending campaign awards: 0",
+        ),
+      ).toBeVisible();
+      await expect(
+        manager.getByText(
+          /still has unspent benefits or pending campaign awards/i,
+        ),
+      ).toBeVisible();
+      // Manager cannot see owner-only reopen control.
+      await expect(manager.getByText("Cancel closure request")).toHaveCount(0);
+      manager.once("dialog", (d) => d.accept());
+      await mBtn("Finalize closure").click();
+      await expect(
+        manager.getByText("Customer closure finalized."),
+      ).toBeVisible();
+      await expect(manager.getByText(/Closing Member/)).toHaveCount(0);
+    } finally {
+      await managerCtx.close();
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);
+    bridge.stdin.end();
+    if (bridge.exitCode === null)
+      await new Promise<void>((done) => bridge.once("exit", () => done()));
+  }
+});

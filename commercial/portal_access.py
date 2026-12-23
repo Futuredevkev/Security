@@ -44,18 +44,92 @@ def restore(conn: sqlite3.Connection) -> None:
 
 
 def requests(conn: sqlite3.Connection, org: str, branch: str, after: str = "") -> Row:
-    """List the next page of unresolved requests for an authorized manager."""
+    """List unresolved closure requests with non-PII benefit counts for review."""
+    now = int(time.time())
     rows = conn.execute(
-        """SELECT p.customer_id,c.name,p.requested FROM portal_request p
-        JOIN customer c ON c.id=p.customer_id
-        WHERE p.organization_id=? AND p.branch_id=? AND p.customer_id>?
+        """SELECT p.customer_id, c.name, c.version, p.requested,
+        COALESCE((
+            SELECT CASE
+                WHEN m.balance > 0 THEN MAX(
+                    0,
+                    m.balance - COALESCE((
+                        SELECT SUM(lot.remaining)
+                        FROM loyalty_lot lot
+                        WHERE lot.member_id = m.id
+                          AND lot.remaining > 0
+                          AND lot.expires <= ?
+                    ), 0)
+                )
+                ELSE 0
+            END
+            FROM loyalty_link l
+            JOIN loyalty_member m ON m.id = l.member_id
+            WHERE l.organization_id = p.organization_id
+              AND l.branch_id = p.branch_id
+              AND l.customer_id = p.customer_id
+              AND m.active = 1
+        ), 0) AS available_points,
+        (
+            SELECT count(*)
+            FROM loyalty_redemption r
+            JOIN loyalty_link l ON l.organization_id = r.organization_id
+              AND l.branch_id = r.branch_id
+              AND l.member_id = r.member_id
+            WHERE l.organization_id = p.organization_id
+              AND l.branch_id = p.branch_id
+              AND l.customer_id = p.customer_id
+              AND r.expires > ?
+              AND r.used IS NULL
+              AND r.reversed IS NULL
+        ) AS active_coupons,
+        (
+            SELECT count(*)
+            FROM campaign_award a
+            JOIN campaign ca ON ca.id = a.campaign
+            JOIN loyalty_link l ON l.organization_id = ca.org
+              AND l.branch_id = ca.branch
+              AND l.member_id = a.member
+            WHERE l.organization_id = p.organization_id
+              AND l.branch_id = p.branch_id
+              AND l.customer_id = p.customer_id
+              AND a.state IN ('earned', 'available')
+              AND a.expires > ?
+        ) AS available_awards
+        FROM portal_request p
+        JOIN customer c ON c.id = p.customer_id
+        WHERE p.organization_id = ? AND p.branch_id = ? AND p.customer_id > ?
         ORDER BY p.customer_id LIMIT 26""",
-        (org, branch, after or ""),
+        (now, now, now, org, branch, after or ""),
     ).fetchall()
     return dict(
         items=[dict(row) for row in rows[:25]],
         next=rows[24][0] if len(rows) > 25 else None,
     )
+
+
+def reopen_closure(
+    conn: sqlite3.Connection, org: str, branch: str, customer_id: str
+) -> None:
+    """Clear a pending portal self-closure request after verified owner review."""
+    deleted = conn.execute(
+        """DELETE FROM portal_request
+        WHERE organization_id=? AND branch_id=? AND customer_id=?
+        AND EXISTS (
+            SELECT 1 FROM customer c
+            WHERE c.organization_id=portal_request.organization_id
+              AND c.branch_id=portal_request.branch_id
+              AND c.id=portal_request.customer_id
+              AND c.active=1
+        )""",
+        (org, branch, customer_id),
+    )
+    if not deleted.rowcount:
+        raise Refusal(404, "not_found")
+    conn.execute(
+        "UPDATE customer SET version=version+1 WHERE organization_id=? AND branch_id=? AND id=? AND active=1",
+        (org, branch, customer_id),
+    )
+    log(conn, customer_id, "reopen")
 
 
 def history(

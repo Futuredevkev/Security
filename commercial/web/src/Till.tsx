@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { CreditFields, readCredit, type Order } from "./Credit";
-import { Loading } from "./Common";
+import { useWrite } from "./api";
+import { ErrorNotice, Loading } from "./Common";
 import { useTime } from "./Monitoring";
 import {
   type Desk,
@@ -648,12 +649,23 @@ type Request = Breakdown & {
   shift_id?: string | null;
   shift_open?: boolean;
 };
+type ClosureItem = {
+  customer_id: string;
+  name: string;
+  version: number;
+  requested: number;
+  available_points: number;
+  active_coupons: number;
+  available_awards: number;
+};
 export function Decisions(desk: Desk) {
   const { t } = useTranslation();
   const money = useMoney(desk.session);
   const time = useTime(desk.session);
   const [after, setAfter] = useState<string>();
   const [cursor, setCursor] = useState<string>();
+  const [closureStatus, setClosureStatus] = useState("");
+  const closureWrite = useWrite(desk.session.csrf);
   const q = useSaleRead<{ items: Request[]; next: string | null }>(
     scopeOf(desk),
     {
@@ -662,7 +674,7 @@ export function Decisions(desk: Desk) {
     },
   );
   const c = useSaleRead<{
-    items: { customer_id: string; name: string; requested: number }[];
+    items: ClosureItem[];
     next: string | null;
   }>(scopeOf(desk), { action: "closures", after });
   if (!q.data) return <Loading {...q} />;
@@ -670,6 +682,7 @@ export function Decisions(desk: Desk) {
     <>
       <Button
         onClick={() => {
+          setClosureStatus("");
           q.refresh();
           c.refresh();
         }}
@@ -722,16 +735,111 @@ export function Decisions(desk: Desk) {
       {desk.session.customers && (
         <section className="panel space-y-3">
           <h2>{t("pos.closures")}</h2>
+          {closureStatus && <p role="status">{t(closureStatus)}</p>}
+          <ErrorNotice error={closureWrite.error} />
           {!c.data ? (
             <Loading {...c} />
           ) : (
             <>
               {!c.data.items.length && <p>{t("empty")}</p>}
-              {c.data.items.map((v) => (
-                <p className="break-all" key={v.customer_id}>
-                  {v.name} · {v.customer_id} · {time(v.requested)}
-                </p>
-              ))}
+              {c.data.items.map((v) => {
+                const hasOutstanding =
+                  v.available_points > 0 ||
+                  v.active_coupons > 0 ||
+                  v.available_awards > 0;
+                return (
+                  <article
+                    className="grid gap-2 rounded border p-3 [overflow-wrap:anywhere]"
+                    key={v.customer_id}
+                  >
+                    <p className="break-all font-medium">
+                      {v.name} · {v.customer_id} · {time(v.requested)}
+                    </p>
+                    <p className="text-sm text-secondary-foreground">
+                      {t("pos.closureBenefits", {
+                        points: v.available_points,
+                        coupons: v.active_coupons,
+                        awards: v.available_awards,
+                      })}
+                    </p>
+                    {hasOutstanding && (
+                      <p role="alert" className="text-sm font-medium">
+                        {t("pos.closureOutstandingWarning")}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        disabled={closureWrite.busy}
+                        onClick={() => {
+                          const confirmText = hasOutstanding
+                            ? t("pos.finalizeClosureConfirmOutstanding", {
+                                name: v.name,
+                                points: v.available_points,
+                                coupons: v.active_coupons,
+                                awards: v.available_awards,
+                              })
+                            : t("pos.finalizeClosureConfirm", { name: v.name });
+                          if (!window.confirm(confirmText)) return;
+                          setClosureStatus("");
+                          void closureWrite.write(
+                            "customers/write",
+                            {
+                              branch_id: desk.branch_id,
+                              action: "close",
+                              id: v.customer_id,
+                              version: v.version,
+                            },
+                            () => {
+                              setClosureStatus("pos.closureFinalized");
+                              c.refresh();
+                            },
+                          );
+                        }}
+                      >
+                        {t("pos.finalizeClosure")}
+                      </Button>
+                    </div>
+                    {desk.session.role === "owner" && (
+                      <details>
+                        <summary className="cursor-pointer text-sm text-selected">
+                          {t("pos.reopenClosure")}
+                        </summary>
+                        <form
+                          className="mt-2 grid gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const reason = String(
+                              new FormData(e.currentTarget).get("reason") ?? "",
+                            ).trim();
+                            if (!reason) return;
+                            if (
+                              !window.confirm(
+                                t("pos.reopenClosureConfirm", { name: v.name }),
+                              )
+                            )
+                              return;
+                            setClosureStatus("");
+                            desk.op.send({
+                              action: "reopen_closure",
+                              customer_id: v.customer_id,
+                              reason,
+                            });
+                          }}
+                        >
+                          <p className="text-sm text-secondary-foreground">
+                            {t("pos.reopenClosureHint")}
+                          </p>
+                          <Field name="reason" />
+                          <Button type="submit" disabled={closureWrite.busy}>
+                            {t("pos.reopenClosure")}
+                          </Button>
+                        </form>
+                      </details>
+                    )}
+                  </article>
+                );
+              })}
               <Button disabled={!after} onClick={() => setAfter(undefined)}>
                 {t("first")}
               </Button>

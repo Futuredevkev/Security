@@ -16,7 +16,7 @@ from .store import Row, Store
 _SCOPE = "organization_id=? AND branch_id=?"
 _REGISTER = {"open", "close", "cash", "purchase", "request", "redeem", "use"}
 _ADMIN = {"publish", "share", "link", "link_preview", "simulate", "program"}
-_OWNER = {"assign", "resume", "export", "rights", "hold", "unlink"}
+_OWNER = {"assign", "resume", "export", "rights", "hold", "unlink", "reopen_closure"}
 _MANAGER = {
     "approve",
     "reject",
@@ -51,6 +51,7 @@ _CLIENT = {
     "physical",
     "invite",
     "closures",
+    "reopen_closure",
 }
 
 
@@ -639,6 +640,10 @@ class Counter:
                     self.conn, *self.scope, body.customer_id, body.action == "physical"
                 )
             )
+        elif isinstance(body, s.ReopenClosure):
+            self.reason = body.reason
+            portal_access.reopen_closure(self.conn, *self.scope, body.customer_id)
+            return {}
         elif isinstance(body, s.Invite):
             return dict(code=portal_access.invite(self.conn, *self.scope))
         elif isinstance(body, s.Publish):
