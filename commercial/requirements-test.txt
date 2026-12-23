@@ -75,6 +75,10 @@ paho-mqtt==2.2.0
     #   -r commercial/requirements.in
 pathspec==1.1.1
     # via mypy
+pillow==12.3.0
+    # via
+    #   -c commercial/requirements.txt
+    #   -r commercial/requirements.in
 pycparser==3.12 ; implementation_name != 'PyPy'
     # via
     #   -c commercial/requirements.txt

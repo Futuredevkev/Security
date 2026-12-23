@@ -188,7 +188,7 @@ else:
                 ),
                 (1, 1),
             )
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 15)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 16)
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
             for table, expected in (
@@ -198,6 +198,7 @@ else:
                 ("synthetic_template", 0),
                 ("incentive_event", 0),
                 ("customer_private_profile", 0),
+                ("customer_private_photo", 0),
             ):
                 self.assertEqual(
                     db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], expected

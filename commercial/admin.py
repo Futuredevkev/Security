@@ -19,6 +19,7 @@ from .private_crypto import (
     retire_key_from_file,
     rotate_database_keys,
 )
+from .private_photo import prune_photo_orphans
 from .service import password_hasher
 from .store import Store
 
@@ -88,10 +89,14 @@ def main() -> None:
     rotate = commands.add_parser("rotate-private-keys")
     rotate.add_argument("database", type=Path)
     rotate.add_argument("keyring", type=Path)
+    rotate.add_argument("--photos-dir", type=Path, default=None)
     retire = commands.add_parser("retire-private-key")
     retire.add_argument("keyring", type=Path)
     retire.add_argument("database", type=Path)
     retire.add_argument("key_id")
+    prune = commands.add_parser("prune-private-photos")
+    prune.add_argument("database", type=Path)
+    prune.add_argument("photos_dir", type=Path)
     args = parser.parse_args()
     try:
         if args.operation == "init":
@@ -108,9 +113,20 @@ def main() -> None:
             active = add_key_to_file(args.keyring, args.key_id, activate=args.activate)
             print(f"Updated private keyring (active key {active})")
         elif args.operation == "rotate-private-keys":
-            counts = rotate_database_keys(args.database, args.keyring)
+            counts = rotate_database_keys(
+                args.database, args.keyring, photos_dir=args.photos_dir
+            )
             print(
-                f"Rotated {counts['rotated']} profiles ({counts['already_current']} already current)"
+                f"Rotated {counts['rotated']} profiles ({counts['already_current']} already current) "
+                f"and {counts['photos_rotated']} photos ({counts['photos_already_current']} already current)"
+            )
+        elif args.operation == "prune-private-photos":
+            counts = prune_photo_orphans(
+                args.database, args.photos_dir, max_tmp_age_seconds=0
+            )
+            print(
+                f"Active photos: {counts['active']}, removed orphans: {counts['removed_orphans']}, "
+                f"removed temp files: {counts['removed_tmp']}, missing files: {counts['missing_files']}"
             )
         else:
             retire_key_from_file(args.keyring, args.database, args.key_id)

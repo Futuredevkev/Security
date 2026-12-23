@@ -30,6 +30,8 @@ opentelemetry-api==1.46.2
     # via fastapi
 paho-mqtt==2.2.0
     # via -r commercial/requirements.in
+pillow==12.3.0
+    # via -r commercial/requirements.in
 pycparser==3.12 ; implementation_name != 'PyPy'
     # via cffi
 pydantic==2.14.4

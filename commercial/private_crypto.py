@@ -1,9 +1,12 @@
 """Authenticated encryption and key rotation for isolated private customer data."""
 
 import base64
+import hashlib
 import hmac
 import json
+import logging
 import os
+import re
 import secrets
 import tempfile
 import time
@@ -25,6 +28,8 @@ PURPOSE_PROFILE = b"commercial-private-profile-v1"
 PURPOSE_PHOTO = b"commercial-private-photo-v1"
 PURPOSE_VERIFICATION = b"commercial-private-verify-v1"
 _PURPOSES = frozenset({PURPOSE_PROFILE, PURPOSE_PHOTO, PURPOSE_VERIFICATION})
+_PHOTO_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+logger = logging.getLogger(__name__)
 
 
 class CryptoError(RuntimeError):
@@ -298,81 +303,227 @@ def add_key_to_file(path: Path, key_id: str, *, activate: bool = False) -> str:
     return str(payload["active_key_id"])
 
 
-def rotate_database_keys(database: Path, keyring_path: Path) -> dict[str, int]:
-    """Re-encrypt all private profile rows to the keyring active_key_id."""
+def photo_blob_path(photos_dir: Path, photo_id: str) -> Path:
+    """Return the canonical shard path for one opaque encrypted photo identifier."""
+    if not _PHOTO_ID_RE.fullmatch(photo_id):
+        raise ValueError("Invalid photo identifier")
+    return photos_dir / photo_id[:2] / f"{photo_id}.enc"
+
+
+def write_encrypted_blob(photos_dir: Path, photo_id: str, ciphertext: bytes) -> Path:
+    """Persist an encrypted photo blob with 0600 permissions and atomic replacement."""
+    target = photo_blob_path(photos_dir, photo_id)
+    photos_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
+    target.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        dir=target.parent, prefix=".photo-", suffix=".tmp", delete=False
+    ) as tmp:
+        tmp_path = Path(tmp.name)
+    try:
+        os.chmod(tmp_path, 0o600)
+        with tmp_path.open("wb") as handle:
+            handle.write(ciphertext)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return target
+
+
+def unlink_encrypted_blob(photos_dir: Path | None, photo_id: str | None) -> None:
+    """Remove an encrypted photo blob after DB deletion without exposing identifiers."""
+    if photos_dir is None or photo_id is None or not _PHOTO_ID_RE.fullmatch(photo_id):
+        return
+    target = photo_blob_path(photos_dir, photo_id)
+    try:
+        target.unlink(missing_ok=True)
+    except OSError:
+        logger.warning("Private photo file cleanup skipped")
+        return
+    try:
+        target.parent.rmdir()
+    except OSError:
+        pass
+
+
+def rotate_database_keys(
+    database: Path, keyring_path: Path, photos_dir: Path | None = None
+) -> dict[str, int]:
+    """Re-encrypt all private profile rows and encrypted photo blobs to active_key_id."""
     keyring = load_keyring_file(keyring_path)
     cipher = PrivateCipher.from_keyring(keyring)
     target = cipher.active_key_id
     now = int(time.time())
     rotated = 0
     already_current = 0
-    with Database(database).transaction(write=True) as conn:
-        rows = conn.execute(
-            """SELECT organization_id, branch_id, customer_id, profile_ref,
-                      enc_version, key_id, nonce, ciphertext
-               FROM customer_private_profile"""
-        ).fetchall()
-        for row in rows:
-            if row["key_id"] == target:
-                already_current += 1
-                continue
-            envelope = CipherEnvelope(
-                enc_version=int(row["enc_version"]),
-                key_id=str(row["key_id"]),
-                nonce=bytes(row["nonce"]),
-                ciphertext=bytes(row["ciphertext"]),
-            )
-            plaintext = cipher.decrypt_bytes(
-                envelope,
-                org_id=str(row["organization_id"]),
-                branch_id=str(row["branch_id"]),
-                customer_id=str(row["customer_id"]),
-                record_type="profile",
-                purpose=PURPOSE_PROFILE,
-            )
-            fresh = cipher.encrypt_bytes(
-                plaintext,
-                org_id=str(row["organization_id"]),
-                branch_id=str(row["branch_id"]),
-                customer_id=str(row["customer_id"]),
-                record_type="profile",
-                purpose=PURPOSE_PROFILE,
-                key_id=target,
-            )
-            conn.execute(
-                """UPDATE customer_private_profile
-                   SET enc_version=?, key_id=?, nonce=?, ciphertext=?, updated_ts=?
-                   WHERE organization_id=? AND branch_id=? AND customer_id=?""",
-                (
-                    fresh.enc_version,
-                    fresh.key_id,
-                    fresh.nonce,
-                    fresh.ciphertext,
-                    now,
-                    row["organization_id"],
-                    row["branch_id"],
-                    row["customer_id"],
-                ),
-            )
-            conn.execute(
-                """INSERT INTO customer_private_event
-                   (organization_id, branch_id, customer_id, profile_ref, ts,
-                    actor_kind, actor_id, action, purpose, evidence_ref, fields_mask)
-                   VALUES (?, ?, ?, ?, ?, 'system', NULL, 'key_rotate', 'maintenance', ?, NULL)""",
-                (
-                    row["organization_id"],
-                    row["branch_id"],
-                    row["customer_id"],
-                    row["profile_ref"],
-                    now,
-                    target,
-                ),
-            )
-            rotated += 1
+    photos_rotated = 0
+    photos_already_current = 0
+    created_photo_ids: list[str] = []
+    retired_photo_ids: list[str] = []
+    try:
+        with Database(database).transaction(write=True) as conn:
+            rows = conn.execute(
+                """SELECT organization_id, branch_id, customer_id, profile_ref,
+                          enc_version, key_id, nonce, ciphertext
+                   FROM customer_private_profile"""
+            ).fetchall()
+            for row in rows:
+                if row["key_id"] == target:
+                    already_current += 1
+                    continue
+                envelope = CipherEnvelope(
+                    enc_version=int(row["enc_version"]),
+                    key_id=str(row["key_id"]),
+                    nonce=bytes(row["nonce"]),
+                    ciphertext=bytes(row["ciphertext"]),
+                )
+                plaintext = cipher.decrypt_bytes(
+                    envelope,
+                    org_id=str(row["organization_id"]),
+                    branch_id=str(row["branch_id"]),
+                    customer_id=str(row["customer_id"]),
+                    record_type="profile",
+                    purpose=PURPOSE_PROFILE,
+                )
+                fresh = cipher.encrypt_bytes(
+                    plaintext,
+                    org_id=str(row["organization_id"]),
+                    branch_id=str(row["branch_id"]),
+                    customer_id=str(row["customer_id"]),
+                    record_type="profile",
+                    purpose=PURPOSE_PROFILE,
+                    key_id=target,
+                )
+                conn.execute(
+                    """UPDATE customer_private_profile
+                       SET enc_version=?, key_id=?, nonce=?, ciphertext=?, updated_ts=?
+                       WHERE organization_id=? AND branch_id=? AND customer_id=?""",
+                    (
+                        fresh.enc_version,
+                        fresh.key_id,
+                        fresh.nonce,
+                        fresh.ciphertext,
+                        now,
+                        row["organization_id"],
+                        row["branch_id"],
+                        row["customer_id"],
+                    ),
+                )
+                conn.execute(
+                    """INSERT INTO customer_private_event
+                       (organization_id, branch_id, customer_id, profile_ref, ts,
+                        actor_kind, actor_id, action, purpose, evidence_ref, fields_mask)
+                       VALUES (?, ?, ?, ?, ?, 'system', NULL, 'key_rotate', 'maintenance', ?, NULL)""",
+                    (
+                        row["organization_id"],
+                        row["branch_id"],
+                        row["customer_id"],
+                        row["profile_ref"],
+                        now,
+                        target,
+                    ),
+                )
+                rotated += 1
+
+            photo_rows = conn.execute(
+                """SELECT organization_id, branch_id, customer_id, photo_id,
+                          enc_version, key_id, nonce, sha256
+                   FROM customer_private_photo"""
+            ).fetchall()
+            for row in photo_rows:
+                if row["key_id"] == target:
+                    photos_already_current += 1
+                    continue
+                if photos_dir is None:
+                    raise ValueError(
+                        "Photos directory required to rotate stored private photos"
+                    )
+                old_id = str(row["photo_id"])
+                blob_file = photo_blob_path(photos_dir, old_id)
+                try:
+                    raw_ciphertext = blob_file.read_bytes()
+                except OSError as exc:
+                    raise DecryptionError("Stored photo ciphertext unreadable") from exc
+                if hashlib.sha256(raw_ciphertext).hexdigest() != str(row["sha256"]):
+                    raise DecryptionError("Stored photo digest mismatch")
+                envelope = CipherEnvelope(
+                    enc_version=int(row["enc_version"]),
+                    key_id=str(row["key_id"]),
+                    nonce=bytes(row["nonce"]),
+                    ciphertext=raw_ciphertext,
+                )
+                plaintext = cipher.decrypt_bytes(
+                    envelope,
+                    org_id=str(row["organization_id"]),
+                    branch_id=str(row["branch_id"]),
+                    customer_id=str(row["customer_id"]),
+                    record_type=f"photo:{old_id}",
+                    purpose=PURPOSE_PHOTO,
+                )
+                new_id = secrets.token_hex(16)
+                fresh = cipher.encrypt_bytes(
+                    plaintext,
+                    org_id=str(row["organization_id"]),
+                    branch_id=str(row["branch_id"]),
+                    customer_id=str(row["customer_id"]),
+                    record_type=f"photo:{new_id}",
+                    purpose=PURPOSE_PHOTO,
+                    key_id=target,
+                )
+                write_encrypted_blob(photos_dir, new_id, fresh.ciphertext)
+                created_photo_ids.append(new_id)
+                digest = hashlib.sha256(fresh.ciphertext).hexdigest()
+                conn.execute(
+                    """UPDATE customer_private_photo
+                       SET photo_id=?, enc_version=?, key_id=?, nonce=?,
+                           byte_size=?, sha256=?, updated_ts=?
+                       WHERE organization_id=? AND branch_id=? AND customer_id=?""",
+                    (
+                        new_id,
+                        fresh.enc_version,
+                        fresh.key_id,
+                        fresh.nonce,
+                        len(fresh.ciphertext),
+                        digest,
+                        now,
+                        row["organization_id"],
+                        row["branch_id"],
+                        row["customer_id"],
+                    ),
+                )
+                conn.execute(
+                    """INSERT INTO customer_private_photo_event
+                       (organization_id, branch_id, customer_id, photo_id, ts,
+                        actor_kind, actor_id, action, purpose, evidence_ref)
+                       VALUES (?, ?, ?, ?, ?, 'system', NULL, 'key_rotate', 'maintenance', ?)""",
+                    (
+                        row["organization_id"],
+                        row["branch_id"],
+                        row["customer_id"],
+                        new_id,
+                        now,
+                        target,
+                    ),
+                )
+                retired_photo_ids.append(old_id)
+                photos_rotated += 1
+    except Exception:
+        for created_id in created_photo_ids:
+            unlink_encrypted_blob(photos_dir, created_id)
+        raise
+
+    for old_id in retired_photo_ids:
+        unlink_encrypted_blob(photos_dir, old_id)
+
     return {
         "rotated": rotated,
         "already_current": already_current,
         "total": rotated + already_current,
+        "photos_rotated": photos_rotated,
+        "photos_already_current": photos_already_current,
+        "photos_total": photos_rotated + photos_already_current,
     }
 
 
@@ -384,12 +535,16 @@ def retire_key_from_file(keyring_path: Path, database: Path, key_id: str) -> Non
     if key_id == current.active_key_id:
         raise ValueError("Cannot retire the active key")
     with Database(database).transaction() as conn:
-        in_use = conn.execute(
+        in_use_profile = conn.execute(
             "SELECT 1 FROM customer_private_profile WHERE key_id=? LIMIT 1",
             (key_id,),
         ).fetchone()
-    if in_use:
-        raise ValueError("Key is still referenced by stored private profiles")
+        in_use_photo = conn.execute(
+            "SELECT 1 FROM customer_private_photo WHERE key_id=? LIMIT 1",
+            (key_id,),
+        ).fetchone()
+    if in_use_profile or in_use_photo:
+        raise ValueError("Key is still referenced by stored private data")
     keys = {k: v.get_secret_value() for k, v in current.keys.items() if k != key_id}
     payload: dict[str, object] = {
         "active_key_id": current.active_key_id,

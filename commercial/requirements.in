@@ -3,5 +3,6 @@ uvicorn>=0.34,<1
 pydantic>=2.10,<3
 argon2-cffi>=23.1,<26
 cryptography>=44,<47
+pillow>=11,<13
 paho-mqtt>=2.1,<3
 tzdata>=2025.1

@@ -8,12 +8,18 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator
 
 from . import portal_access as access
-from . import private_profile
+from . import private_photo, private_profile
 from .campaign_portal import Participation, decide, wallet
 from .loyalty import Loyalty
 from .loyalty_rules import Points, Slug
 from .models import Identifier, Input, Password, Settings, Version
 from .portal_auth import Auth, Subject, clear_session_codes
+from .private_crypto import unlink_encrypted_blob
+from .private_photo import (
+    PortalPhotoConfirm,
+    PortalPhotoDelete,
+    PortalPhotoPrepare,
+)
 from .private_profile import (
     PortalPrivateClear,
     PortalPrivateCommand,
@@ -106,7 +112,10 @@ Command = Annotated[
     | PortalPrivateUpdate
     | PortalPrivateClear
     | PortalPrivateExport
-    | PortalPrivateConfirm,
+    | PortalPrivateConfirm
+    | PortalPhotoPrepare
+    | PortalPhotoDelete
+    | PortalPhotoConfirm,
     Field(discriminator="action"),
 ]
 
@@ -114,12 +123,22 @@ Command = Annotated[
 class Portal:
     """Keep current authorization and all dependent writes in one transaction."""
 
-    def __init__(self, conn: sqlite3.Connection, subject: Subject, settings: Settings):
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        subject: Subject,
+        settings: Settings,
+        *,
+        session_hash: str = "",
+        unlink_photos: list[str] | None = None,
+    ):
         self.conn = conn
         self.settings = settings
         self.scope = (subject.org, subject.branch)
         self.customer = subject.customer
         self.subject = subject
+        self.session_hash = session_hash
+        self.unlink_photos = unlink_photos if unlink_photos is not None else []
         self.loyalty = Loyalty(
             conn, *self.scope, None, int(time.time()), secrets.token_hex(16)
         )
@@ -136,6 +155,10 @@ class Portal:
             row,
             visits=bool(row["visits"]),
             private_profiles=bool(self.settings.private_profiles),
+            private_photos=bool(
+                self.settings.private_profiles
+                and self.settings.private_photos_dir is not None
+            ),
             number=self.subject.number,
             expires=self.subject.expires,
         )
@@ -330,6 +353,10 @@ class Portal:
         if body.action == "logout":
             clear_session_codes(self.conn, self.customer)
             self.conn.execute(
+                "DELETE FROM customer_private_photo_grant WHERE customer_id=? AND actor_kind='titular'",
+                (self.customer,),
+            )
+            self.conn.execute(
                 "UPDATE portal_account SET session=NULL WHERE customer_id=?",
                 (self.customer,),
             )
@@ -366,6 +393,15 @@ class Portal:
                 actor_kind="titular",
                 actor_id=None,
             )
+            purged_photo = private_photo.purge_on_close(
+                self.conn,
+                *self.scope,
+                self.customer,
+                actor_kind="titular",
+                actor_id=None,
+            )
+            if purged_photo:
+                self.unlink_photos.append(purged_photo)
             access.log(self.conn, self.customer, "consent", "visits-v1", False)
             access.log(self.conn, self.customer, "close", "portal-v1", False)
             return {}
@@ -392,6 +428,36 @@ class Portal:
                 *self.scope,
                 self.customer,
                 private_cmd,
+                frozen=frozen,
+                unlink_photos=self.unlink_photos,
+            )
+        if isinstance(body, PortalPhotoPrepare):
+            return private_photo.prepare_portal(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                self.session_hash,
+                body,
+                frozen=frozen,
+            )
+        if isinstance(body, PortalPhotoDelete):
+            result, old_photo = private_photo.delete_portal_in_tx(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                body,
+            )
+            self.unlink_photos.append(old_photo)
+            return result
+        if isinstance(body, PortalPhotoConfirm):
+            return private_photo.confirm_portal_in_tx(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                body,
                 frozen=frozen,
             )
         if frozen:
@@ -432,9 +498,23 @@ def execute(auth: Auth, session: Session, body: Command) -> Row:
             PortalPrivateClear,
             PortalPrivateExport,
             PortalPrivateConfirm,
+            PortalPhotoPrepare,
+            PortalPhotoDelete,
+            PortalPhotoConfirm,
         ),
     ):
         auth.recheck(session, body.password)
+    unlink_photos: list[str] = []
+    session_hash = auth.session_hash(session.token)
     with auth.db.transaction(write=True) as conn:
         subject = auth.subject(conn, session)
-        return Portal(conn, subject, auth.settings).perform(body)
+        result = Portal(
+            conn,
+            subject,
+            auth.settings,
+            session_hash=session_hash,
+            unlink_photos=unlink_photos,
+        ).perform(body)
+    for photo_id in unlink_photos:
+        unlink_encrypted_blob(auth.settings.private_photos_dir, photo_id)
+    return result

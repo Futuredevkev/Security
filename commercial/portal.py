@@ -6,9 +6,10 @@ import re
 import shutil
 import sqlite3
 from pathlib import Path
+from typing import Annotated
 
 import uvicorn
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +17,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
+from . import private_photo
 from .db import DatabaseBusy, InvalidDatabase
 from .models import Settings
 from .portal_auth import Auth, Login, Register
@@ -31,6 +33,16 @@ def _error(status: int, code: str) -> JSONResponse:
     return JSONResponse(
         {"detail": code}, status_code=status, headers={"Cache-Control": "no-store"}
     )
+
+
+async def _read_bounded_body(request: Request, max_bytes: int) -> bytes:
+    """Read a binary upload stream without exceeding max_bytes in memory."""
+    chunks = bytearray()
+    async for chunk in request.stream():
+        if len(chunks) + len(chunk) > max_bytes:
+            raise Refusal(413, "invalid_input")
+        chunks.extend(chunk)
+    return bytes(chunks)
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -56,28 +68,43 @@ def create_app(settings: Settings) -> FastAPI:
         if request.method not in {"GET", "HEAD"}:
             if headers.get("origin") != origin:
                 return _error(403, "invalid_origin")
-            if (
-                headers.get("content-type", "").split(";")[0].strip().lower()
-                != "application/json"
-            ):
-                return _error(415, "invalid_input")
+            content_type = headers.get("content-type", "").split(";")[0].strip().lower()
             length = headers.get("content-length", "")
-            if (
-                not re.fullmatch("[0-9]{1,5}", length)
-                or int(length) > 4096
-                or "transfer-encoding" in headers
-            ):
-                return _error(413, "invalid_input")
+            is_photo_upload = (
+                request.method == "PUT" and request.url.path == "/api/v1/account/photo"
+            )
+            if is_photo_upload:
+                if content_type not in private_photo.ALLOWED_INPUT_CONTENT_TYPES:
+                    return _error(415, "invalid_input")
+                if (
+                    not re.fullmatch(r"[0-9]{1,7}", length)
+                    or int(length) > private_photo.MAX_UPLOAD_BYTES
+                    or "transfer-encoding" in headers
+                ):
+                    return _error(413, "invalid_input")
+            else:
+                if content_type != "application/json":
+                    return _error(415, "invalid_input")
+                if (
+                    not re.fullmatch("[0-9]{1,5}", length)
+                    or int(length) > 4096
+                    or "transfer-encoding" in headers
+                ):
+                    return _error(413, "invalid_input")
             try:
                 free = (
                     await run_in_threadpool(shutil.disk_usage, settings.database.parent)
                 ).free
             except OSError:
                 free = 0
+            photo_ok = True
+            if is_photo_upload and settings.private_photos_dir is not None:
+                photo_ok = await run_in_threadpool(
+                    private_photo.storage_space_available, settings
+                )
             if (
-                free < settings.min_free_mb * 1024 * 1024
-                and request.url.path != "/api/v1/logout"
-            ):
+                free < settings.min_free_mb * 1024 * 1024 or not photo_ok
+            ) and request.url.path != "/api/v1/logout":
                 return _error(503, "unavailable")
         response = await call_next(request)
         response.headers.update(
@@ -160,6 +187,43 @@ def create_app(settings: Settings) -> FastAPI:
                 _COOKIE, secure=True, httponly=True, samesite="strict"
             )
         return result
+
+    @app.put("/api/v1/account/photo")
+    async def upload_photo(
+        request: Request,
+        upload_token: Annotated[str, Header(alias="X-Photo-Upload-Token")],
+    ) -> Row:
+        """Upload or replace the signed-in titular's own voluntary photo."""
+        session = Session(
+            request.cookies.get(_COOKIE, ""), request.headers.get("X-CSRF-Token", "")
+        )
+        content_type = (
+            request.headers.get("content-type", "").split(";")[0].strip().lower()
+        )
+        raw_bytes = await _read_bounded_body(request, private_photo.MAX_UPLOAD_BYTES)
+        return await run_in_threadpool(
+            private_photo.upload_portal,
+            auth,
+            session,
+            upload_token=upload_token,
+            content_type=content_type,
+            raw_bytes=raw_bytes,
+        )
+
+    @app.get("/api/v1/account/photo/{photo_id}")
+    def read_photo(photo_id: str, request: Request) -> Response:
+        """Serve the signed-in titular's own decrypted thumbnail with no-store."""
+        session = Session(request.cookies.get(_COOKIE, ""))
+        raw, content_type = private_photo.read_portal(auth, session, photo_id)
+        return Response(
+            content=raw,
+            media_type=content_type,
+            headers={
+                "Pragma": "no-cache",
+                "Content-Disposition": "inline",
+                "Cross-Origin-Resource-Policy": "same-origin",
+            },
+        )
 
     if (_DIST / "index.html").is_file():
         app.mount("/", StaticFiles(directory=_DIST, html=True))

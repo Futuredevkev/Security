@@ -72,6 +72,14 @@ class Service:
     def _sign(self, data: bytes) -> str:
         return hmac.digest(self._secret, data, "sha256").hex()
 
+    def session_hash(self, token: str) -> str:
+        """Hash a staff session token into the storage key domain."""
+        return self._sign(b"session:" + token.encode())
+
+    def photo_fingerprint(self, token_hash: str, payload_hash: str) -> str:
+        """Bind a staff photo upload receipt to its grant and payload digest."""
+        return self._sign(f"photo:{token_hash}:{payload_hash}".encode())
+
     def customer_fingerprint(self, body: Input) -> str:
         """Bind customer receipts to the submitted fields without storing them."""
         # Preserve pre-order purchase fingerprints for retries after upgrade.
@@ -129,6 +137,10 @@ class Service:
             "customers": self.settings.customers,
             "private_profiles": self.settings.customers
             and self.settings.private_profiles
+            and actor["role"] == "owner",
+            "private_photos": self.settings.customers
+            and self.settings.private_profiles
+            and self.settings.private_photos_dir is not None
             and actor["role"] == "owner",
             "synthetic_assistance": self.settings.customers
             and self.settings.synthetic_assistance
@@ -204,7 +216,12 @@ class Service:
         """Invalidate the current session and record the logout."""
         with self.store(write=True) as store:
             actor = self.actor(store, session, write=True, allow_seller=True)
-            store.end_session(self._sign(b"session:" + session.token.encode()))
+            digest = self.session_hash(session.token)
+            store.end_session(digest)
+            store.conn.execute(
+                "DELETE FROM customer_private_photo_grant WHERE actor_kind='owner' AND session_hash=?",
+                (digest,),
+            )
             store.audit(actor, "logout", actor["id"], actor["branch_id"])
 
     def page(self, session: Session, table: str, cursor: str | int, limit: int) -> Row:

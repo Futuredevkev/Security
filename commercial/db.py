@@ -30,6 +30,7 @@ _MIGRATIONS = tuple(
         "013_incentives.sql",
         "014_analysis.sql",
         "015_private_profile.sql",
+        "016_private_photo.sql",
     )
 )
 _BUSY_SECONDS = 1.0
@@ -289,6 +290,19 @@ class Database:
                         )
                         snapshot.execute(
                             """UPDATE customer_private_profile
+                            SET revalidation_required=1,version=version+1,updated_ts=unixepoch()
+                            WHERE revalidation_required=0"""
+                        )
+                        # Invalidate pending photo upload grants and flag stored photos for reconciliation.
+                        snapshot.execute("DELETE FROM customer_private_photo_grant")
+                        snapshot.execute(
+                            """INSERT INTO customer_private_photo_event
+                            (organization_id,branch_id,customer_id,photo_id,ts,actor_kind,actor_id,action,purpose)
+                            SELECT organization_id,branch_id,customer_id,photo_id,unixepoch(),'system',NULL,'restore_flag','recovery'
+                            FROM customer_private_photo WHERE revalidation_required=0"""
+                        )
+                        snapshot.execute(
+                            """UPDATE customer_private_photo
                             SET revalidation_required=1,version=version+1,updated_ts=unixepoch()
                             WHERE revalidation_required=0"""
                         )

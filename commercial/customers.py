@@ -7,7 +7,7 @@ import sqlite3
 import time
 import unicodedata
 
-from . import portal_access, private_profile
+from . import portal_access, private_photo, private_profile
 from .customer_inputs import (
     Consent,
     Counter,
@@ -22,6 +22,7 @@ from .customer_inputs import (
     Write,
 )
 from .loyalty import Loyalty
+from .private_crypto import unlink_encrypted_blob
 from .service import Refusal, Service, Session
 from .store import Row, Store
 
@@ -60,6 +61,7 @@ class Registry:
         self.visibility = "" if actor["role"] == "owner" else " AND active=1"
         self.conn = store.conn
         self.actor = actor
+        self.unlinked_photos: list[str] = []
         org = actor["organization_id"]
         branch = body.branch_id
         self.scope = (org, branch)
@@ -193,6 +195,11 @@ class Registry:
             if body.action == "erase":
                 if current["active"]:
                     raise Refusal(409, "conflict")
+                erased_photo = private_photo.lookup_photo_id(
+                    self.conn, *self.scope, target
+                )
+                if erased_photo:
+                    self.unlinked_photos.append(erased_photo)
                 self.conn.execute(
                     f"DELETE FROM customer WHERE {_SCOPE} AND id=?",
                     (*self.scope, target),
@@ -228,6 +235,15 @@ class Registry:
                     actor_kind="owner" if self.actor["role"] == "owner" else "staff",
                     actor_id=str(self.actor["id"]),
                 )
+                closed_photo = private_photo.purge_on_close(
+                    self.conn,
+                    *self.scope,
+                    target,
+                    actor_kind="owner" if self.actor["role"] == "owner" else "staff",
+                    actor_id=str(self.actor["id"]),
+                )
+                if closed_photo:
+                    self.unlinked_photos.append(closed_photo)
             else:
                 changes.update(digest=digest)
             columns = ",".join(f"{column}=?" for column in changes)
@@ -264,6 +280,7 @@ def execute(
     """Authenticate before receipt replay and never persist a credential response."""
     if not service.settings.customers:
         raise Refusal(403, "forbidden")
+    unlinked_photos: list[str] = []
     with service.store(write=True) as store:
         actor = service.actor(store, session, write=True)
         registry = Registry(store, actor, body, bool(service.settings.portal_origin))
@@ -287,6 +304,7 @@ def execute(
                     secrets.token_hex(16),
                 ).close(body.id)
             result = registry.write(body)
+            unlinked_photos.extend(registry.unlinked_photos)
             if isinstance(body, Visit) and service.settings.sales:
                 if store.conn.execute(
                     "SELECT 1 FROM sales_freeze WHERE organization_id=?",
@@ -309,4 +327,6 @@ def execute(
         # Keep the immutable staff log branch-level. Subject-level changes
         # belong in the erasable customer timeline.
         store.audit(actor, "customer." + body.action, body.branch_id, body.branch_id)
-        return result
+    for photo_id in unlinked_photos:
+        unlink_encrypted_blob(service.settings.private_photos_dir, photo_id)
+    return result

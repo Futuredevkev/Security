@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator, model_validator
 
+from . import private_photo
 from .models import Identifier, Input, Password, Settings, Version
 from .private_crypto import (
     PURPOSE_PROFILE,
@@ -18,6 +19,12 @@ from .private_crypto import (
     DecryptionError,
     KeyUnavailableError,
     resolve_cipher,
+    unlink_encrypted_blob,
+)
+from .private_photo import (
+    StaffPhotoDelete,
+    StaffPhotoHistory,
+    StaffPhotoRevalidate,
 )
 from .service import Refusal, Service, Session
 from .store import Row, Store
@@ -329,11 +336,16 @@ class StaffRevalidate(StaffScope):
 
 
 StaffRead = Annotated[
-    StaffSummary | StaffReveal | StaffExport | StaffHistory,
+    StaffSummary | StaffReveal | StaffExport | StaffHistory | StaffPhotoHistory,
     Field(discriminator="action"),
 ]
 StaffWrite = Annotated[
-    StaffAssistedUpsert | StaffLogCopy | StaffClear | StaffRevalidate,
+    StaffAssistedUpsert
+    | StaffLogCopy
+    | StaffClear
+    | StaffRevalidate
+    | StaffPhotoDelete
+    | StaffPhotoRevalidate,
     Field(discriminator="action"),
 ]
 
@@ -807,7 +819,12 @@ def _masked_summary(
 
 
 def _authorize_owner(
-    service: Service, store: Store, session: Session, body: StaffScope
+    service: Service,
+    store: Store,
+    session: Session,
+    *,
+    branch_id: str,
+    customer_id: str,
 ) -> tuple[Row, sqlite3.Row, bool]:
     if not service.settings.customers or not service.settings.private_profiles:
         raise Refusal(403, "forbidden")
@@ -815,7 +832,7 @@ def _authorize_owner(
     if actor["role"] != "owner":
         raise Refusal(403, "forbidden")
     org = str(actor["organization_id"])
-    branch = body.branch_id
+    branch = branch_id
     if actor["branch_id"] not in (None, branch):
         raise Refusal(403, "forbidden")
     if not store.find("branches", org, branch):
@@ -825,7 +842,7 @@ def _authorize_owner(
                    EXISTS(SELECT 1 FROM portal_request WHERE customer_id=customer.id) AS pending_close
             FROM customer
             WHERE {_SCOPE} AND id=?""",
-        (org, branch, body.customer_id),
+        (org, branch, customer_id),
     ).fetchone()
     if not customer:
         raise Refusal(404, "not_found")
@@ -844,8 +861,15 @@ def execute_staff(
     key: str | None = None,
 ) -> Row:
     """Execute one owner-authorized private profile read or audited write."""
+    unlinked_photo: str | None = None
     with service.store(write=True) as store:
-        actor, customer, frozen = _authorize_owner(service, store, session, body)
+        actor, customer, frozen = _authorize_owner(
+            service,
+            store,
+            session,
+            branch_id=body.branch_id,
+            customer_id=body.customer_id,
+        )
         org = str(actor["organization_id"])
         branch = body.branch_id
         customer_id = body.customer_id
@@ -853,6 +877,7 @@ def execute_staff(
         active = bool(customer["active"]) and not bool(customer["pending_close"])
 
         if isinstance(body, StaffSummary):
+            photo_meta = private_photo.photo_summary(conn, org, branch, customer_id)
             row = _profile_row(conn, org, branch, customer_id)
             if row is None:
                 _log_event(
@@ -889,6 +914,7 @@ def execute_staff(
                     "revalidation_required": False,
                     "assisted_pending": False,
                     "updated_ts": None,
+                    **photo_meta,
                 }
             payload = _decrypt_row(service.settings, row)
             ref = str(row["profile_ref"])
@@ -905,7 +931,10 @@ def execute_staff(
                 purpose=body.purpose,
             )
             store.audit(actor, "private_profile.read", ref, branch)
-            return _masked_summary(row, payload, str(customer["language"]), active)
+            return {
+                **_masked_summary(row, payload, str(customer["language"]), active),
+                **photo_meta,
+            }
 
         if isinstance(body, StaffReveal):
             if frozen:
@@ -962,6 +991,18 @@ def execute_staff(
                 include_actor_id=True,
             )
 
+        if isinstance(body, StaffPhotoHistory):
+            photo_id = private_photo.lookup_photo_id(conn, org, branch, customer_id)
+            store.audit(actor, "private_photo.history", photo_id or branch, branch)
+            return private_photo.photo_events_page(
+                conn,
+                org,
+                branch,
+                customer_id,
+                before=body.before,
+                include_actor_id=True,
+            )
+
         if isinstance(body, StaffExport):
             row = _profile_row(conn, org, branch, customer_id)
             profile_data: Row | None = None
@@ -990,7 +1031,13 @@ def execute_staff(
                     "active": active,
                 },
                 "private_profile": profile_data,
+                "private_photo": private_photo.photo_summary(
+                    conn, org, branch, customer_id
+                ),
                 "private_events": _events_page(
+                    conn, org, branch, customer_id, include_actor_id=False
+                )["items"],
+                "private_photo_events": private_photo.photo_events_page(
                     conn, org, branch, customer_id, include_actor_id=False
                 )["items"],
                 "awards": customer_awards(conn, org, branch, customer_id),
@@ -1076,9 +1123,34 @@ def execute_staff(
                 action="clear",
                 purpose=body.purpose,
             )
+            unlinked_photo = private_photo.purge_on_clear(
+                conn,
+                org,
+                branch,
+                customer_id,
+                actor_kind="owner",
+                actor_id=str(actor["id"]),
+                purpose=body.purpose,
+            )
             result = {"profile_ref": ref, "cleared": True}
             audit_action = "private_profile.clear"
             audit_target = ref
+        elif isinstance(body, StaffPhotoDelete):
+            result, unlinked_photo = private_photo.delete_staff_in_tx(
+                conn, org, branch, customer_id, str(actor["id"]), body
+            )
+            audit_action = "private_photo.delete"
+            audit_target = str(result["photo_id"])
+        elif isinstance(body, StaffPhotoRevalidate):
+            if frozen:
+                raise Refusal(409, "frozen")
+            if not active:
+                raise Refusal(409, "conflict")
+            result = private_photo.revalidate_staff_in_tx(
+                conn, org, branch, customer_id, str(actor["id"]), body
+            )
+            audit_action = "private_photo.revalidate"
+            audit_target = str(result["photo_id"])
         else:
             # StaffRevalidate
             if frozen:
@@ -1133,7 +1205,10 @@ def execute_staff(
         # Remember only sanitized non-PII metadata in idempotency receipts.
         store.remember(actor, key, fingerprint, json.dumps(result))
         store.audit(actor, audit_action, audit_target, branch)
-        return result
+
+    if unlinked_photo:
+        unlink_encrypted_blob(service.settings.private_photos_dir, unlinked_photo)
+    return result
 
 
 def execute_portal(
@@ -1145,6 +1220,7 @@ def execute_portal(
     body: PortalPrivateCommand,
     *,
     frozen: bool,
+    unlink_photos: list[str] | None = None,
 ) -> Row:
     """Execute one self-service private profile command for the authenticated titular."""
     if not settings.private_profiles:
@@ -1186,7 +1262,13 @@ def execute_portal(
                 "last": customer["last"],
             },
             "private_profile": profile_data,
+            "private_photo": private_photo.photo_summary(
+                conn, org, branch, customer_id
+            ),
             "private_events": _events_page(
+                conn, org, branch, customer_id, include_actor_id=False
+            )["items"],
+            "private_photo_events": private_photo.photo_events_page(
                 conn, org, branch, customer_id, include_actor_id=False
             )["items"],
             "awards": customer_awards(conn, org, branch, customer_id),
@@ -1215,12 +1297,24 @@ def execute_portal(
             action="clear",
             purpose="self_service",
         )
+        purged_photo = private_photo.purge_on_clear(
+            conn,
+            org,
+            branch,
+            customer_id,
+            actor_kind="titular",
+            actor_id=None,
+            purpose="self_service",
+        )
+        if purged_photo and unlink_photos is not None:
+            unlink_photos.append(purged_photo)
         return {"cleared": True}
 
     if frozen:
         raise Refusal(503, "unavailable")
 
     if isinstance(body, PortalPrivateView):
+        photo_meta = private_photo.photo_summary(conn, org, branch, customer_id)
         row = _profile_row(conn, org, branch, customer_id)
         if row is None:
             return {
@@ -1242,9 +1336,13 @@ def execute_portal(
                 "revalidation_required": False,
                 "assisted_pending": False,
                 "updated_ts": None,
+                **photo_meta,
             }
         payload = _decrypt_row(settings, row)
-        return _decrypted_view(row, payload, str(customer["language"]))
+        return {
+            **_decrypted_view(row, payload, str(customer["language"])),
+            **photo_meta,
+        }
 
     if isinstance(body, PortalPrivateConfirm):
         row = _profile_row(conn, org, branch, customer_id)

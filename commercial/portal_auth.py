@@ -83,6 +83,10 @@ class Auth:
             self.secret, b"portal-session:" + token.encode(), "sha256"
         ).hex()
 
+    def session_hash(self, token: str) -> str:
+        """Return the storage digest for a customer portal session token."""
+        return self._session(token)
+
     def subject(
         self, conn: sqlite3.Connection, session: Session, *, write: bool = True
     ) -> Subject:
@@ -200,6 +204,10 @@ class Auth:
                 raise Refusal(401, "invalid_credentials")
             self.subject(conn, Session(token), write=False)
             clear_session_codes(conn, row[0])
+            conn.execute(
+                "DELETE FROM customer_private_photo_grant WHERE customer_id=? AND actor_kind='titular'",
+                (row[0],),
+            )
             access.log(conn, row[0], "login")
         return token, dict(csrf=self.csrf(token))
 

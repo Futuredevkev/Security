@@ -199,6 +199,8 @@ class Settings(Input):
     private_profiles: bool = False
     private_keyring: PrivateKeyring | None = Field(default=None, exclude=True)
     private_keyring_file: Path | None = None
+    private_photos_dir: Path | None = None
+    private_photo_quota_mb: int = Field(default=64, ge=1, le=4096)
     sales: bool = False
     campaign_comparisons: dict[Identifier, CampaignComparison] = Field(
         default_factory=dict, max_length=128
@@ -235,6 +237,32 @@ class Settings(Input):
                 raise ValueError("Absolute private keyring path required")
             if self.private_keyring_file.resolve() == self.database.resolve():
                 raise ValueError("Private keyring must be separate from database")
+        if self.private_photos_dir is not None:
+            if not self.private_photos_dir.is_absolute():
+                raise ValueError("Absolute private photos directory required")
+            photos_resolved = self.private_photos_dir.resolve()
+            db_resolved = self.database.resolve()
+            if photos_resolved == db_resolved or db_resolved.is_relative_to(
+                photos_resolved
+            ):
+                raise ValueError(
+                    "Private photos directory must stay separate from database"
+                )
+            if self.private_keyring_file is not None:
+                keyring_resolved = self.private_keyring_file.resolve()
+                if (
+                    photos_resolved == keyring_resolved
+                    or keyring_resolved.is_relative_to(photos_resolved)
+                    or photos_resolved.is_relative_to(keyring_resolved)
+                ):
+                    raise ValueError(
+                        "Private photos directory must stay separate from keyring"
+                    )
+            web_root = (Path(__file__).resolve().parent / "web").resolve()
+            if photos_resolved.is_relative_to(web_root):
+                raise ValueError(
+                    "Private photos directory must stay outside public web roots"
+                )
         if self.private_keyring is not None:
             session_secret = self.secret.get_secret_value().encode("utf-8")
             for key_secret in self.private_keyring.keys.values():

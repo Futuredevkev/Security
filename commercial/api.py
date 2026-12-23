@@ -25,6 +25,7 @@ from . import (
     imports,
     incentives,
     orders,
+    private_photo,
     private_profile,
     sales,
     sales_inputs,
@@ -84,6 +85,16 @@ def _error(status: int, code: str) -> JSONResponse:
     )
 
 
+async def _read_bounded_body(request: Request, max_bytes: int) -> bytes:
+    """Read a binary upload stream without exceeding max_bytes in memory."""
+    chunks = bytearray()
+    async for chunk in request.stream():
+        if len(chunks) + len(chunk) > max_bytes:
+            raise Refusal(413, "invalid_input")
+        chunks.extend(chunk)
+    return bytes(chunks)
+
+
 def create_app(
     settings: Settings, *, staff_planner: "Planner | None" = None
 ) -> FastAPI:
@@ -129,21 +140,43 @@ def create_app(
         if request.method not in {"GET", "HEAD"}:
             if request.headers.get("origin") != settings.origin:
                 return _error(403, "invalid_origin")
-            if (
+            content_type = (
                 request.headers.get("content-type", "").split(";")[0].strip().lower()
-                != "application/json"
-            ):
-                return _error(415, "invalid_input")
+            )
             length = request.headers.get("content-length", "")
-            if (
-                not re.fullmatch(r"[0-9]{1,5}", length)
-                or int(length) > 8192
-                or "transfer-encoding" in request.headers
-            ):
-                return _error(413, "invalid_input")
+            is_photo_upload = (
+                request.method == "PUT"
+                and request.url.path == "/api/v1/customers/private/photo"
+            )
+            if is_photo_upload:
+                if content_type not in private_photo.ALLOWED_INPUT_CONTENT_TYPES:
+                    return _error(415, "invalid_input")
+                if (
+                    not re.fullmatch(r"[0-9]{1,7}", length)
+                    or int(length) > private_photo.MAX_UPLOAD_BYTES
+                    or "transfer-encoding" in request.headers
+                ):
+                    return _error(413, "invalid_input")
+            else:
+                if content_type != "application/json":
+                    return _error(415, "invalid_input")
+                if (
+                    not re.fullmatch(r"[0-9]{1,5}", length)
+                    or int(length) > 8192
+                    or "transfer-encoding" in request.headers
+                ):
+                    return _error(413, "invalid_input")
             if request.url.path not in {"/api/v1/logout", "/api/v1/integration"}:
                 try:
                     available = await run_in_threadpool(runtime.space_available)
+                    if (
+                        available
+                        and is_photo_upload
+                        and settings.private_photos_dir is not None
+                    ):
+                        available = await run_in_threadpool(
+                            private_photo.storage_space_available, settings
+                        )
                 except OSError:
                     available = False
                 if not available:
@@ -274,6 +307,55 @@ def create_app(
     ) -> Row:
         """Perform one audited owner mutation on an encrypted private profile."""
         return private_profile.execute_staff(service, session, body, str(key))
+
+    @api.post("/customers/private/photo/prepare")
+    def prepare_private_photo(
+        body: private_photo.StaffPhotoPrepare, session: _Auth
+    ) -> Row:
+        """Issue a short-lived upload token for an authorized owner photo upload."""
+        return private_photo.prepare_staff(service, session, body)
+
+    @api.put("/customers/private/photo")
+    async def upload_private_photo(
+        request: Request,
+        session: _Auth,
+        key: _Key,
+        upload_token: Annotated[str, Header(alias="X-Photo-Upload-Token")],
+    ) -> Row:
+        """Validate, sanitize, encrypt, and store one voluntary customer photo."""
+        content_type = (
+            request.headers.get("content-type", "").split(";")[0].strip().lower()
+        )
+        raw_bytes = await _read_bounded_body(request, private_photo.MAX_UPLOAD_BYTES)
+        return await run_in_threadpool(
+            private_photo.upload_staff,
+            service,
+            session,
+            upload_token=upload_token,
+            content_type=content_type,
+            raw_bytes=raw_bytes,
+            key=str(key),
+        )
+
+    @api.get("/customers/private/photo/{photo_id}")
+    def read_private_photo(
+        photo_id: str,
+        session: _Auth,
+        purpose: Annotated[private_photo.ReadPurpose, Query()] = "award_contact",
+    ) -> Response:
+        """Serve one decrypted private customer thumbnail exclusively to an owner."""
+        raw, content_type = private_photo.read_staff(
+            service, session, photo_id, purpose=purpose
+        )
+        return Response(
+            content=raw,
+            media_type=content_type,
+            headers={
+                "Pragma": "no-cache",
+                "Content-Disposition": "inline",
+                "Cross-Origin-Resource-Policy": "same-origin",
+            },
+        )
 
     @api.post("/sales/analysis")
     def change_analysis(body: modules.Change, session: _Auth, key: _Key) -> Row:
