@@ -26,6 +26,9 @@ from .contact_preferences import (
     ProviderSuppressionReason,
     ProviderSuppressionSource,
 )
+from .models import (
+    ChannelMaturity as ChannelMaturity,
+)
 from .models import Identifier, Input, Settings, Version
 from .private_crypto import (
     PURPOSE_PROFILE,
@@ -99,9 +102,6 @@ ManualContactNextStep = Literal[
     "verify_in_person",
     "record_opt_out",
     "closed",
-]
-ChannelMaturity = Literal[
-    "implemented", "locally_tested", "provider_tested", "live_enabled"
 ]
 
 EXTERNAL_PRIORITY: tuple[ExternalChannel, ...] = (

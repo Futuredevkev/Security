@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
-from . import private_photo
+from . import private_photo, reward_sms
 from .contact_preferences import VerificationSender
 from .db import DatabaseBusy, InvalidDatabase
 from .models import Settings
@@ -56,6 +56,11 @@ def create_app(
     if not origin or not settings.sales or not settings.customers:
         raise ValueError("Portal disabled")
     auth = Auth(settings)
+    effective_sender: VerificationSender | None = (
+        verification_sender
+        if verification_sender is not None
+        else reward_sms.sms_verification_sender_from_settings(settings)
+    )
     app = FastAPI(
         title="Customer portal",
         docs_url=None,
@@ -186,7 +191,7 @@ def create_app(
         session = Session(
             request.cookies.get(_COOKIE, ""), request.headers.get("X-CSRF-Token", "")
         )
-        result = execute(auth, session, body, verification_sender=verification_sender)
+        result = execute(auth, session, body, verification_sender=effective_sender)
         if body.action in ("close", "logout"):
             response.delete_cookie(
                 _COOKIE, secure=True, httponly=True, samesite="strict"

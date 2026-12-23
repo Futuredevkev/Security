@@ -19,6 +19,7 @@ from .contact_preferences import (
     PortalContactView,
     VerificationDelivery,
     VerificationSender,
+    VerifyChannel,
 )
 from .loyalty import Loyalty
 from .loyalty_rules import Points, Slug
@@ -39,6 +40,7 @@ from .private_profile import (
     PortalPrivateView,
 )
 from .reward_notices import PortalRewardNoticeRead, PortalRewardNoticesList
+from .reward_sms import ChannelAwareVerificationSender
 from .service import Refusal, Session
 from .store import Row
 
@@ -565,6 +567,16 @@ class Portal:
         return {}
 
 
+def _sender_supports_channel(
+    sender: VerificationSender | None, channel: VerifyChannel
+) -> bool:
+    if sender is None:
+        return False
+    if isinstance(sender, ChannelAwareVerificationSender):
+        return sender.supports_channel(channel)
+    return True
+
+
 def execute(
     auth: Auth,
     session: Session,
@@ -595,6 +607,7 @@ def execute(
 
     if isinstance(body, PortalContactVerifyRequest):
         pending_delivery: VerificationDelivery | None = None
+        channel_supported = _sender_supports_channel(verification_sender, body.channel)
         with auth.db.transaction(write=True) as conn:
             subject = auth.subject(conn, session)
             frozen = bool(
@@ -613,10 +626,14 @@ def execute(
                     session_hash,
                     body,
                     frozen=frozen,
-                    sender_configured=verification_sender is not None,
+                    sender_configured=channel_supported,
                 )
             )
-        if pending_delivery is not None and verification_sender is not None:
+        if (
+            pending_delivery is not None
+            and verification_sender is not None
+            and channel_supported
+        ):
             succeeded = False
             try:
                 verification_sender(pending_delivery)

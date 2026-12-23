@@ -3,10 +3,12 @@
 import base64
 import binascii
 import hmac
+import ipaddress
 import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
@@ -25,6 +27,14 @@ from .mqtt import MqttSettings
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 KeyId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")]
+ChannelMaturity = Literal[
+    "implemented", "locally_tested", "provider_tested", "live_enabled"
+]
+SmsProviderKind = Literal["twilio_v2010", "generic_https"]
+_E164_PHONE_RE = re.compile(r"^\+[1-9][0-9]{6,14}$")
+_ALPHANUMERIC_SENDER_RE = re.compile(r"^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 ]{0,10}$")
+_SMS_PATH_RE = re.compile(r"^/[A-Za-z0-9._~/%-]{1,255}$")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 Name = Annotated[
     str,
     StringConstraints(
@@ -66,6 +76,241 @@ def decode_private_key(raw: str) -> bytes:
     if len(decoded) != 32:
         raise ValueError("Private encryption key must be 32 bytes")
     return decoded
+
+
+def validate_e164_phone(raw: str) -> str:
+    """Validate a strict E.164 international phone number without formatting noise."""
+    value = raw.strip()
+    if not value or not value.isascii() or not _E164_PHONE_RE.fullmatch(value):
+        raise ValueError("Invalid E.164 phone number")
+    if value.startswith("+598") and (len(value) != 12 or value[4] == "0"):
+        raise ValueError("Invalid +598 E.164 subscriber length")
+    return value
+
+
+def validate_https_base_url(raw: str) -> str:
+    """Require an HTTPS host[:port] base URL with no path, query, fragment, or userinfo."""
+    value = raw.strip()
+    if (
+        not value
+        or len(value) > 255
+        or not value.isascii()
+        or _CONTROL_CHAR_RE.search(value)
+        or any(ch.isspace() for ch in value)
+    ):
+        raise ValueError("Invalid HTTPS base URL")
+    parsed = urlparse(value)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in ("", "/")
+        or parsed.params
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "HTTPS base URL must contain only scheme, host, and optional port"
+        )
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Invalid port in HTTPS base URL") from exc
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError("Invalid port in HTTPS base URL")
+    host = parsed.hostname.rstrip(".")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?", host):
+            raise ValueError("Invalid hostname in HTTPS base URL") from None
+    return value.rstrip("/")
+
+
+def _is_public_https_url(raw: str) -> bool:
+    """Allow only public HTTPS callback URLs without credentials, query, or private hosts."""
+    if (
+        not raw
+        or len(raw) > 256
+        or not raw.isascii()
+        or _CONTROL_CHAR_RE.search(raw)
+        or any(ch.isspace() for ch in raw)
+    ):
+        return False
+    parsed = urlparse(raw)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        return False
+    host = parsed.hostname.rstrip(".").lower()
+    if host in {"localhost", "ip6-localhost", "ip6-loopback"}:
+        return False
+    if host.endswith((".local", ".internal", ".lan", ".home", ".arpa")):
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return False
+    return "." in host
+
+
+class SmsCredentials(Input):
+    """External SMS gateway secrets kept out of SQLite and frontend bundles."""
+
+    credential_id: KeyId = "c1"
+    auth_username: str | None = Field(default=None, min_length=1, max_length=128)
+    auth_secret: SecretStr = Field(
+        min_length=8, max_length=256, exclude=True, repr=False
+    )
+    webhook_secret: SecretStr | None = Field(
+        default=None, min_length=8, max_length=256, exclude=True, repr=False
+    )
+
+    @field_validator("auth_username")
+    @classmethod
+    def clean_username(cls, value: str | None) -> str | None:
+        """Reject control characters in HTTP authentication usernames."""
+        if value is None:
+            return None
+        if not value.isascii() or _CONTROL_CHAR_RE.search(value) or ":" in value:
+            raise ValueError("Invalid SMS auth username")
+        return value
+
+    @field_validator("auth_secret", "webhook_secret")
+    @classmethod
+    def clean_secrets(cls, value: SecretStr | None) -> SecretStr | None:
+        """Reject control characters in SMS provider secrets."""
+        if value is None:
+            return None
+        raw = value.get_secret_value()
+        if not raw or _CONTROL_CHAR_RE.search(raw):
+            raise ValueError("Invalid SMS secret")
+        return value
+
+
+class SmsSettings(Input):
+    """Configurable HTTPS TLS SMS provider settings with cost and maturity gates."""
+
+    provider: SmsProviderKind = "twilio_v2010"
+    provider_name: str = Field(
+        default="sms",
+        min_length=1,
+        max_length=32,
+        pattern=r"^[a-z0-9][a-z0-9_.-]{0,31}$",
+    )
+    maturity: ChannelMaturity = "locally_tested"
+    base_url: str = Field(min_length=9, max_length=255)
+    ca_file: Path | None = None
+    account_sid: str | None = Field(default=None, pattern=r"^AC[0-9a-fA-F]{32}$")
+    from_number: str | None = Field(default=None, min_length=1, max_length=16)
+    messaging_service_sid: str | None = Field(
+        default=None, pattern=r"^MG[0-9a-fA-F]{32}$"
+    )
+    send_path: str | None = Field(default=None, max_length=256)
+    status_path: str | None = Field(default=None, max_length=256)
+    status_callback_url: str | None = Field(default=None, max_length=256)
+    credentials: SmsCredentials | None = Field(default=None, exclude=True)
+    credentials_file: Path | None = None
+    timeout_seconds: int = Field(default=15, ge=2, le=60)
+    max_segments: int = Field(default=2, ge=1, le=4)
+    max_chars: int = Field(default=320, ge=70, le=640)
+    gsm7_cost_optimize: bool = False
+    trust_provider_invalid_number: bool = False
+    estimated_segment_cost_minor: int = Field(default=0, ge=0, le=100_000)
+    cost_currency: Literal["UYU", "USD", "BRL", "ARS", "EUR"] = "USD"
+
+    @field_validator("base_url")
+    @classmethod
+    def check_base_url(cls, value: str) -> str:
+        """Require TLS-only HTTPS base URL without embedded path or credentials."""
+        return validate_https_base_url(value)
+
+    @field_validator("from_number")
+    @classmethod
+    def check_sender(cls, value: str | None) -> str | None:
+        """Accept either a strict E.164 number or a valid GSM alphanumeric sender ID."""
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if cleaned.startswith("+"):
+            return validate_e164_phone(cleaned)
+        if not cleaned.isascii() or cleaned.endswith(" "):
+            raise ValueError("Invalid SMS sender identifier")
+        if not _ALPHANUMERIC_SENDER_RE.fullmatch(cleaned):
+            raise ValueError("Invalid SMS sender identifier")
+        return cleaned
+
+    @field_validator("send_path", "status_path")
+    @classmethod
+    def check_path(cls, value: str | None) -> str | None:
+        """Require normalized absolute API paths without traversal segments."""
+        if value is None:
+            return None
+        if (
+            not _SMS_PATH_RE.fullmatch(value)
+            or ".." in value.split("/")
+            or "//" in value
+        ):
+            raise ValueError("Invalid SMS API path")
+        return value
+
+    @field_validator("status_callback_url")
+    @classmethod
+    def check_callback_url(cls, value: str | None) -> str | None:
+        """Allow only explicitly configured public HTTPS status callback URLs."""
+        if value is None:
+            return None
+        if not _is_public_https_url(value):
+            raise ValueError("Status callback URL must be a public HTTPS endpoint")
+        return value
+
+    @model_validator(mode="after")
+    def validate_provider_contract(self) -> "SmsSettings":
+        """Enforce provider-specific required fields and secret isolation."""
+        if self.credentials is not None and self.credentials_file is not None:
+            raise ValueError(
+                "Configure either sms.credentials or sms.credentials_file, not both"
+            )
+        if self.credentials is None and self.credentials_file is None:
+            raise ValueError("SMS credentials or credentials_file must be configured")
+        if (
+            self.credentials_file is not None
+            and not self.credentials_file.is_absolute()
+        ):
+            raise ValueError("Absolute SMS credentials path required")
+        if self.ca_file is not None and not self.ca_file.is_absolute():
+            raise ValueError("Absolute SMS CA file path required")
+        if self.provider == "twilio_v2010":
+            if self.account_sid is None:
+                raise ValueError("Twilio provider requires account_sid")
+            if self.from_number is None and self.messaging_service_sid is None:
+                raise ValueError(
+                    "Twilio provider requires from_number or messaging_service_sid"
+                )
+            if self.from_number is not None and self.messaging_service_sid is not None:
+                raise ValueError(
+                    "Configure either from_number or messaging_service_sid, not both"
+                )
+            if self.send_path is not None or self.status_path is not None:
+                raise ValueError(
+                    "Twilio provider uses canonical v2010 endpoints; omit send_path/status_path"
+                )
+        else:
+            if self.send_path is None:
+                raise ValueError("Generic HTTPS SMS provider requires send_path")
+            if self.account_sid is not None or self.messaging_service_sid is not None:
+                raise ValueError(
+                    "account_sid and messaging_service_sid apply only to twilio_v2010"
+                )
+        return self
 
 
 class PrivateKeyring(Input):
@@ -202,6 +447,7 @@ class Settings(Input):
     private_photos_dir: Path | None = None
     private_photo_quota_mb: int = Field(default=64, ge=1, le=4096)
     reward_dispatcher: bool = False
+    sms: SmsSettings | None = None
     sales: bool = False
     campaign_comparisons: dict[Identifier, CampaignComparison] = Field(
         default_factory=dict, max_length=128
@@ -272,6 +518,57 @@ class Settings(Input):
                     raise ValueError(
                         "Private encryption keys must differ from session secret"
                     )
+        if self.sms is not None:
+            db_resolved = self.database.resolve()
+            web_root = (Path(__file__).resolve().parent / "web").resolve()
+            if self.sms.credentials_file is not None:
+                creds_resolved = self.sms.credentials_file.resolve()
+                if creds_resolved == db_resolved:
+                    raise ValueError("SMS credentials must stay separate from database")
+                if (
+                    self.private_keyring_file is not None
+                    and creds_resolved == self.private_keyring_file.resolve()
+                ):
+                    raise ValueError(
+                        "SMS credentials must stay separate from private keyring"
+                    )
+                if (
+                    self.private_photos_dir is not None
+                    and creds_resolved.is_relative_to(self.private_photos_dir.resolve())
+                ):
+                    raise ValueError(
+                        "SMS credentials must stay separate from private photos"
+                    )
+                if creds_resolved.is_relative_to(web_root):
+                    raise ValueError(
+                        "SMS credentials must stay outside public web roots"
+                    )
+            if self.sms.ca_file is not None:
+                ca_resolved = self.sms.ca_file.resolve()
+                if (
+                    self.sms.credentials_file is not None
+                    and ca_resolved == self.sms.credentials_file.resolve()
+                ):
+                    raise ValueError(
+                        "SMS CA file must stay separate from SMS credentials"
+                    )
+            if self.sms.credentials is not None:
+                session_secret = self.secret.get_secret_value().encode("utf-8")
+                auth_secret = (
+                    self.sms.credentials.auth_secret.get_secret_value().encode("utf-8")
+                )
+                if hmac.compare_digest(auth_secret, session_secret):
+                    raise ValueError("SMS auth secret must differ from session secret")
+                if self.sms.credentials.webhook_secret is not None:
+                    wh_secret = (
+                        self.sms.credentials.webhook_secret.get_secret_value().encode(
+                            "utf-8"
+                        )
+                    )
+                    if hmac.compare_digest(wh_secret, session_secret):
+                        raise ValueError(
+                            "SMS webhook secret must differ from session secret"
+                        )
         return self
 
     insights: Limits | None = None
