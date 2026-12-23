@@ -20,6 +20,11 @@ from .private_crypto import (
     rotate_database_keys,
 )
 from .private_photo import prune_photo_orphans
+from .reward_whatsapp import (
+    WhatsAppCredentialsError,
+    validate_whatsapp_config,
+    write_whatsapp_credentials_file,
+)
 from .service import password_hasher
 from .store import Store
 
@@ -97,6 +102,12 @@ def main() -> None:
     prune = commands.add_parser("prune-private-photos")
     prune.add_argument("database", type=Path)
     prune.add_argument("photos_dir", type=Path)
+    wa_creds = commands.add_parser("set-whatsapp-credentials")
+    wa_creds.add_argument("credentials", type=Path)
+    wa_creds.add_argument("--credential-id", default="c1")
+    wa_creds.add_argument("--with-app-secret", action="store_true")
+    wa_check = commands.add_parser("check-whatsapp-config")
+    wa_check.add_argument("config", type=Path)
     args = parser.parse_args()
     try:
         if args.operation == "init":
@@ -130,6 +141,30 @@ def main() -> None:
                 f"Active photos: {counts['active']}, removed orphans: {counts['removed_orphans']}, "
                 f"removed temp files: {counts['removed_tmp']}, missing files: {counts['missing_files']}"
             )
+        elif args.operation == "set-whatsapp-credentials":
+            access_token = getpass.getpass("WhatsApp Cloud API access token: ")
+            if not access_token:
+                parser.error("WhatsApp access token cannot be empty")
+            if access_token != getpass.getpass("Confirm WhatsApp access token: "):
+                parser.error("WhatsApp access tokens did not match")
+            app_secret: str | None = None
+            if args.with_app_secret:
+                app_secret = getpass.getpass("Meta App Secret for webhooks: ")
+                if not app_secret:
+                    parser.error("Meta App Secret cannot be empty")
+                if app_secret != getpass.getpass("Confirm Meta App Secret: "):
+                    parser.error("Meta App Secrets did not match")
+            cred_id = write_whatsapp_credentials_file(
+                args.credentials,
+                access_token,
+                app_secret=app_secret,
+                credential_id=args.credential_id,
+            )
+            print(f"Updated WhatsApp credentials (credential_id {cred_id})")
+        elif args.operation == "check-whatsapp-config":
+            cfg = Settings.model_validate_json(args.config.read_bytes())
+            summary = validate_whatsapp_config(cfg)
+            print(json.dumps(summary, indent=2, sort_keys=True))
         else:
             retire_key_from_file(args.keyring, args.database, args.key_id)
             print(f"Retired private key {args.key_id}")
@@ -137,6 +172,7 @@ def main() -> None:
         OSError,
         sqlite3.Error,
         CryptoError,
+        WhatsAppCredentialsError,
         DatabaseBusy,
         InvalidDatabase,
         ValidationError,

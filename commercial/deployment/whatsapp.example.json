@@ -1,0 +1,52 @@
+{
+  "whatsapp": {
+    "provider_name": "whatsapp",
+    "maturity": "locally_tested",
+    "api_base_url": "https://graph.facebook.com",
+    "api_version": "v23.0",
+    "phone_number_id": "",
+    "business_account_id": "",
+    "reward_templates": {
+      "award_available": {
+        "es-UY": {
+          "name": "reward_available_neutral_es",
+          "language_code": "es",
+          "include_portal_url_param": false
+        },
+        "en": {
+          "name": "reward_available_neutral_en",
+          "language_code": "en_US",
+          "include_portal_url_param": false
+        }
+      },
+      "award_reminder": {
+        "es-UY": {
+          "name": "reward_reminder_neutral_es",
+          "language_code": "es",
+          "include_portal_url_param": false
+        },
+        "en": {
+          "name": "reward_reminder_neutral_en",
+          "language_code": "en_US",
+          "include_portal_url_param": false
+        }
+      }
+    },
+    "auth_templates": {
+      "es-UY": {
+        "name": "contact_verify_otp_es",
+        "language_code": "es",
+        "include_copy_code_button": true
+      },
+      "en": {
+        "name": "contact_verify_otp_en",
+        "language_code": "en_US",
+        "include_copy_code_button": true
+      }
+    },
+    "timeout_seconds": 10,
+    "trust_provider_undeliverable": false,
+    "ca_file": null,
+    "credentials_file": "/replace/with/absolute/path/whatsapp-credentials.json"
+  }
+}

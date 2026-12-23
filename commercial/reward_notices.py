@@ -26,6 +26,9 @@ from .contact_preferences import (
     ProviderSuppressionReason,
     ProviderSuppressionSource,
 )
+from .models import (
+    ChannelMaturity as ChannelMaturity,
+)
 from .models import Identifier, Input, Settings, Version
 from .private_crypto import (
     PURPOSE_PROFILE,
@@ -100,9 +103,6 @@ ManualContactNextStep = Literal[
     "record_opt_out",
     "closed",
 ]
-ChannelMaturity = Literal[
-    "implemented", "locally_tested", "provider_tested", "live_enabled"
-]
 
 EXTERNAL_PRIORITY: tuple[ExternalChannel, ...] = (
     "whatsapp",
@@ -117,7 +117,7 @@ MAX_RESENDS = 2
 RESEND_COOLDOWN_SECONDS = 300
 CALLBACK_REPLAY_WINDOW_SECONDS = 86400
 _SCOPE = "organization_id=? AND branch_id=?"
-_PROVIDER_REF_RE = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
+_PROVIDER_REF_RE = re.compile(r"^[A-Za-z0-9_.:/+=-]{1,128}$")
 _NON_TERMINAL_DISPATCH_STATES = ("pending_review", "queued", "transient_failed")
 _ACTIVE_NOTICE_STATES = ("portal_only", "pending_review", "queued", "transient_failed")
 

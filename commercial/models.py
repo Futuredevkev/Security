@@ -3,10 +3,12 @@
 import base64
 import binascii
 import hmac
+import ipaddress
 import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
@@ -25,6 +27,19 @@ from .mqtt import MqttSettings
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 KeyId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")]
+ChannelMaturity = Literal[
+    "implemented", "locally_tested", "provider_tested", "live_enabled"
+]
+WhatsAppNoticePurpose = Literal[
+    "award_available", "award_reminder", "final_rank_no_prize"
+]
+_E164_PHONE_RE = re.compile(r"^\+[1-9][0-9]{6,14}$")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+_WA_API_VERSION_RE = re.compile(r"^v(?:19|2[0-9])\.[0-9]$")
+_WA_NUMERIC_ID_RE = re.compile(r"^[0-9]{5,32}$")
+_WA_TEMPLATE_NAME_RE = re.compile(r"^[a-z0-9_]{1,512}$")
+_WA_LANGUAGE_CODE_RE = re.compile(r"^[a-z]{2}(?:_[A-Z]{2})?$")
+_WA_LOCALE_KEY_RE = re.compile(r"^(?:default|[a-z]{2}(?:-[A-Z]{2})?)$")
 Name = Annotated[
     str,
     StringConstraints(
@@ -66,6 +81,222 @@ def decode_private_key(raw: str) -> bytes:
     if len(decoded) != 32:
         raise ValueError("Private encryption key must be 32 bytes")
     return decoded
+
+
+def validate_e164_phone(raw: str) -> str:
+    """Validate a strict E.164 international phone number without formatting noise."""
+    value = raw.strip()
+    if not value or not value.isascii() or not _E164_PHONE_RE.fullmatch(value):
+        raise ValueError("Invalid E.164 phone number")
+    if value.startswith("+598") and (len(value) != 12 or value[4] == "0"):
+        raise ValueError("Invalid +598 E.164 subscriber length")
+    return value
+
+
+def validate_https_base_url(raw: str) -> str:
+    """Require an HTTPS host[:port] base URL with no path, query, fragment, or userinfo."""
+    value = raw.strip()
+    if (
+        not value
+        or len(value) > 255
+        or not value.isascii()
+        or _CONTROL_CHAR_RE.search(value)
+        or any(ch.isspace() for ch in value)
+    ):
+        raise ValueError("Invalid HTTPS base URL")
+    parsed = urlparse(value)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in ("", "/")
+        or parsed.params
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "HTTPS base URL must contain only scheme, host, and optional port"
+        )
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Invalid port in HTTPS base URL") from exc
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError("Invalid port in HTTPS base URL")
+    host = parsed.hostname.rstrip(".")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?", host):
+            raise ValueError("Invalid hostname in HTTPS base URL") from None
+    return value.rstrip("/")
+
+
+class WhatsAppTemplateSpec(Input):
+    """Approved Meta WhatsApp Business Cloud API template metadata for reward notices."""
+
+    name: str = Field(min_length=1, max_length=512)
+    language_code: str = Field(min_length=2, max_length=5)
+    include_portal_url_param: bool = False
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, value: str) -> str:
+        """Enforce Meta template naming rules (lowercase alphanumeric and underscore)."""
+        if not value.isascii() or not _WA_TEMPLATE_NAME_RE.fullmatch(value):
+            raise ValueError("Invalid WhatsApp template name")
+        return value
+
+    @field_validator("language_code")
+    @classmethod
+    def valid_language_code(cls, value: str) -> str:
+        """Enforce Meta template language codes such as es, es_AR, en, or en_US."""
+        if not value.isascii() or not _WA_LANGUAGE_CODE_RE.fullmatch(value):
+            raise ValueError("Invalid WhatsApp template language code")
+        return value
+
+
+class WhatsAppAuthTemplateSpec(Input):
+    """Approved Meta Authentication template metadata for single-use OTP delivery."""
+
+    name: str = Field(min_length=1, max_length=512)
+    language_code: str = Field(min_length=2, max_length=5)
+    include_copy_code_button: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, value: str) -> str:
+        """Enforce Meta template naming rules (lowercase alphanumeric and underscore)."""
+        if not value.isascii() or not _WA_TEMPLATE_NAME_RE.fullmatch(value):
+            raise ValueError("Invalid WhatsApp authentication template name")
+        return value
+
+    @field_validator("language_code")
+    @classmethod
+    def valid_language_code(cls, value: str) -> str:
+        """Enforce Meta template language codes such as es, es_AR, en, or en_US."""
+        if not value.isascii() or not _WA_LANGUAGE_CODE_RE.fullmatch(value):
+            raise ValueError("Invalid WhatsApp authentication template language code")
+        return value
+
+
+class WhatsAppCredentials(Input):
+    """Official Meta WhatsApp Cloud API secrets kept out of SQLite and frontend bundles."""
+
+    credential_id: KeyId = "c1"
+    access_token: SecretStr = Field(
+        min_length=20, max_length=512, exclude=True, repr=False
+    )
+    app_secret: SecretStr | None = Field(
+        default=None, min_length=16, max_length=256, exclude=True, repr=False
+    )
+
+    @model_validator(mode="after")
+    def validate_secrets(self) -> "WhatsAppCredentials":
+        """Reject whitespace/control characters and reuse of access token as app secret."""
+        token = self.access_token.get_secret_value()
+        if (
+            not token.isascii()
+            or _CONTROL_CHAR_RE.search(token)
+            or any(ch.isspace() for ch in token)
+        ):
+            raise ValueError("Invalid WhatsApp access token")
+        if self.app_secret is not None:
+            secret = self.app_secret.get_secret_value()
+            if (
+                not secret.isascii()
+                or _CONTROL_CHAR_RE.search(secret)
+                or any(ch.isspace() for ch in secret)
+            ):
+                raise ValueError("Invalid WhatsApp app secret")
+            if hmac.compare_digest(token.encode("utf-8"), secret.encode("utf-8")):
+                raise ValueError(
+                    "WhatsApp app secret must differ from Cloud API access token"
+                )
+        return self
+
+
+class WhatsAppSettings(Input):
+    """Optional per-installation official Meta WhatsApp Business Cloud API settings."""
+
+    provider_name: Annotated[
+        str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_.-]{0,31}$")
+    ] = "whatsapp"
+    maturity: ChannelMaturity = "locally_tested"
+    api_base_url: str = "https://graph.facebook.com"
+    api_version: str = "v23.0"
+    phone_number_id: str = Field(min_length=5, max_length=32)
+    business_account_id: str = Field(min_length=5, max_length=32)
+    reward_templates: dict[WhatsAppNoticePurpose, dict[str, WhatsAppTemplateSpec]] = (
+        Field(default_factory=dict)
+    )
+    auth_templates: dict[str, WhatsAppAuthTemplateSpec] = Field(default_factory=dict)
+    timeout_seconds: int = Field(default=10, ge=2, le=30)
+    trust_provider_undeliverable: bool = False
+    ca_file: Path | None = None
+    credentials: WhatsAppCredentials | None = Field(default=None, exclude=True)
+    credentials_file: Path | None = None
+
+    @field_validator("api_base_url")
+    @classmethod
+    def valid_base_url(cls, value: str) -> str:
+        """Require HTTPS host[:port] without plaintext HTTP, paths, or credentials."""
+        return validate_https_base_url(value)
+
+    @field_validator("api_version")
+    @classmethod
+    def valid_api_version(cls, value: str) -> str:
+        """Require a supported Meta Graph API version (v19.0 through v29.9)."""
+        cleaned = value.strip()
+        if not cleaned.isascii() or not _WA_API_VERSION_RE.fullmatch(cleaned):
+            raise ValueError("Invalid Meta Graph API version")
+        return cleaned
+
+    @field_validator("phone_number_id", "business_account_id")
+    @classmethod
+    def valid_numeric_id(cls, value: str) -> str:
+        """Require numeric Meta WhatsApp Phone Number ID and WABA ID."""
+        cleaned = value.strip()
+        if not cleaned.isascii() or not _WA_NUMERIC_ID_RE.fullmatch(cleaned):
+            raise ValueError("Invalid Meta numeric identifier")
+        return cleaned
+
+    @field_validator("ca_file", "credentials_file")
+    @classmethod
+    def absolute_paths(cls, value: Path | None) -> Path | None:
+        """Require absolute filesystem paths for CA bundles and secret files."""
+        if value is not None and not value.is_absolute():
+            raise ValueError("Absolute path required for WhatsApp files")
+        return value
+
+    @model_validator(mode="after")
+    def validate_whatsapp(self) -> "WhatsAppSettings":
+        """Enforce single secret source and approved template declarations."""
+        if (self.credentials is None) == (self.credentials_file is None):
+            raise ValueError(
+                "Configure either whatsapp.credentials or whatsapp.credentials_file"
+            )
+        if not self.reward_templates and not self.auth_templates:
+            raise ValueError(
+                "Configure at least one approved WhatsApp reward or auth template"
+            )
+        for purpose_map in self.reward_templates.values():
+            if not purpose_map or len(purpose_map) > 16:
+                raise ValueError(
+                    "Each WhatsApp reward purpose must define 1 to 16 locale templates"
+                )
+            for locale_key in purpose_map:
+                if not locale_key.isascii() or not _WA_LOCALE_KEY_RE.fullmatch(
+                    locale_key
+                ):
+                    raise ValueError("Invalid WhatsApp locale key")
+        if len(self.auth_templates) > 16:
+            raise ValueError("At most 16 WhatsApp auth locale templates are allowed")
+        for locale_key in self.auth_templates:
+            if not locale_key.isascii() or not _WA_LOCALE_KEY_RE.fullmatch(locale_key):
+                raise ValueError("Invalid WhatsApp auth locale key")
+        return self
 
 
 class PrivateKeyring(Input):
@@ -202,6 +433,7 @@ class Settings(Input):
     private_photos_dir: Path | None = None
     private_photo_quota_mb: int = Field(default=64, ge=1, le=4096)
     reward_dispatcher: bool = False
+    whatsapp: WhatsAppSettings | None = None
     sales: bool = False
     campaign_comparisons: dict[Identifier, CampaignComparison] = Field(
         default_factory=dict, max_length=128
@@ -272,6 +504,65 @@ class Settings(Input):
                     raise ValueError(
                         "Private encryption keys must differ from session secret"
                     )
+        if self.whatsapp is not None:
+            db_resolved = self.database.resolve()
+            if self.whatsapp.credentials_file is not None:
+                wa_creds_resolved = self.whatsapp.credentials_file.resolve()
+                if wa_creds_resolved == db_resolved:
+                    raise ValueError(
+                        "WhatsApp credentials must stay separate from database"
+                    )
+                if (
+                    self.private_keyring_file is not None
+                    and wa_creds_resolved == self.private_keyring_file.resolve()
+                ):
+                    raise ValueError(
+                        "WhatsApp credentials must stay separate from private keyring"
+                    )
+                if self.private_photos_dir is not None:
+                    photos_resolved = self.private_photos_dir.resolve()
+                    if (
+                        wa_creds_resolved == photos_resolved
+                        or wa_creds_resolved.is_relative_to(photos_resolved)
+                    ):
+                        raise ValueError(
+                            "WhatsApp credentials must stay separate from private photos"
+                        )
+                web_root = (Path(__file__).resolve().parent / "web").resolve()
+                if wa_creds_resolved.is_relative_to(web_root):
+                    raise ValueError(
+                        "WhatsApp credentials must stay outside public web roots"
+                    )
+            if self.whatsapp.ca_file is not None:
+                ca_resolved = self.whatsapp.ca_file.resolve()
+                if (
+                    self.whatsapp.credentials_file is not None
+                    and ca_resolved == self.whatsapp.credentials_file.resolve()
+                ):
+                    raise ValueError(
+                        "WhatsApp CA file must stay separate from WhatsApp credentials"
+                    )
+            if self.whatsapp.credentials is not None:
+                session_secret = self.secret.get_secret_value().encode("utf-8")
+                wa_token = (
+                    self.whatsapp.credentials.access_token.get_secret_value().encode(
+                        "utf-8"
+                    )
+                )
+                if hmac.compare_digest(wa_token, session_secret):
+                    raise ValueError(
+                        "WhatsApp access token must differ from session secret"
+                    )
+                if self.whatsapp.credentials.app_secret is not None:
+                    wa_app_secret = (
+                        self.whatsapp.credentials.app_secret.get_secret_value().encode(
+                            "utf-8"
+                        )
+                    )
+                    if hmac.compare_digest(wa_app_secret, session_secret):
+                        raise ValueError(
+                            "WhatsApp app secret must differ from session secret"
+                        )
         return self
 
     insights: Limits | None = None
