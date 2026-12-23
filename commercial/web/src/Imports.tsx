@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import { api, code } from "./api";
@@ -19,6 +19,8 @@ type Batch = {
   attempts: number;
   errors: number[];
   mapping: string[];
+  conflict_reference?: string;
+  excluded_references?: string[];
   rows: {
     reference: string;
     amount: number;
@@ -38,6 +40,35 @@ export default function Imports({ session, branch_id, register_id }: Scope) {
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const [reviewed, review] = useState(false);
+  useEffect(() => {
+    if (!register_id) return;
+    const controller = new AbortController();
+    wait(true);
+    fail("");
+    void api<Batch>("sales/import", {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": session.csrf,
+      },
+      body: JSON.stringify({
+        action: "status",
+        branch_id,
+        register_id,
+      }),
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) show(result);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) fail(code(e));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) wait(false);
+      });
+    return () => controller.abort();
+  }, [branch_id, register_id, session.csrf]);
   function reset() {
     review(false);
     show(undefined);
@@ -86,7 +117,6 @@ export default function Imports({ session, branch_id, register_id }: Scope) {
       }
     } catch (e) {
       fail(code(e));
-      show(undefined);
       review(false);
     } finally {
       wait(false);
@@ -169,6 +199,21 @@ export default function Imports({ session, branch_id, register_id }: Scope) {
             {t("imports." + batch.status)} · {t("imports." + batch.kind)} ·{" "}
             {batch.id}
           </p>
+          {batch.status === "conflict" && batch.conflict_reference && (
+            <p role="alert" className="break-all font-medium">
+              {t("imports.conflictReference", {
+                reference: batch.conflict_reference,
+              })}
+            </p>
+          )}
+          {batch.status === "excluded" &&
+            (batch.excluded_references?.length ?? 0) > 0 && (
+              <p role="status" className="break-all text-sm">
+                {t("imports.excludedReferences", {
+                  references: batch.excluded_references?.join(", "),
+                })}
+              </p>
+            )}
           <p>
             {t("imports.progress")} {batch.posted}/{batch.count} ·{" "}
             {money(batch.amount, batch.currency)} /{" "}

@@ -269,13 +269,57 @@ class Counter:
                 CASE WHEN r.kind IN ('refund','void')
                     THEN EXISTS(SELECT 1 FROM sales_shift s WHERE s.id=e.shift_id AND s.closed IS NULL)
                     ELSE 1
-                END AS shift_open
+                END AS shift_open,
+                CASE WHEN r.kind IN ('refund','void','reverse')
+                    THEN (
+                        SELECT count(*) FROM sales_request sr
+                        JOIN sales_entry se ON se.id=sr.id
+                        WHERE sr.organization_id=r.organization_id
+                          AND sr.branch_id=r.branch_id
+                          AND sr.resolved IS NULL
+                          AND se.target=e.target
+                    )
+                    ELSE 1
+                END AS target_pending_count
                 FROM sales_request r JOIN sales_entry e ON r.id=e.id
                 WHERE r.organization_id=? AND r.branch_id=? AND r.resolved IS NULL AND r.id>? ORDER BY r.id LIMIT 51""",
                 (*self.scope, body.after or ""),
             ).fetchall()
+            import_alerts = [
+                dict(
+                    register_id=row["register_id"],
+                    register_name=row["register_name"],
+                    batch_id=row["batch_id"],
+                    status=row["status"],
+                    posted=int(row["posted"] or 0),
+                    count=int(row["count"] or 0),
+                    conflict_reference=row["conflict_reference"],
+                )
+                for row in self.sql(
+                    """SELECT b.register_id, reg.name AS register_name,
+                    json_extract(b.state, '$.id') AS batch_id,
+                    json_extract(b.state, '$.status') AS status,
+                    json_extract(b.state, '$.posted') AS posted,
+                    json_extract(b.state, '$.count') AS count,
+                    json_extract(b.state, '$.conflict_reference') AS conflict_reference
+                    FROM pos_batch b
+                    JOIN registers reg ON reg.organization_id=b.organization_id AND reg.id=b.register_id
+                    WHERE b.organization_id=? AND b.branch_id=? AND b.active=1
+                      AND json_extract(b.state, '$.status') IN ('conflict', 'paused')
+                    ORDER BY b.seq DESC LIMIT 25""",
+                    self.scope,
+                )
+            ]
             return dict(
-                items=[dict(i, shift_open=bool(i["shift_open"])) for i in items[:50]],
+                items=[
+                    dict(
+                        i,
+                        shift_open=bool(i["shift_open"]),
+                        target_pending_count=int(i["target_pending_count"]),
+                    )
+                    for i in items[:50]
+                ],
+                import_alerts=import_alerts,
                 next=items[49]["id"] if len(items) > 50 else None,
             )
         if isinstance(body, s.Rights):
@@ -292,7 +336,24 @@ class Counter:
                 f"""SELECT seq,id,action,ts,amount,reference,register_id,actor_id,reason,currency,refunded,target,cash,payments,shift_id,items,
                (SELECT kind FROM sales_request WHERE id=sales_entry.id) AS kind,
                (SELECT expected FROM sales_shift WHERE id=shift_id AND action='close') AS expected,
-               (SELECT declared FROM sales_shift WHERE id=shift_id AND action='close') AS declared
+               (SELECT declared FROM sales_shift WHERE id=shift_id AND action='close') AS declared,
+               CASE WHEN action IN ('purchase','redeem') THEN (
+                   SELECT count(*) FROM sales_request sr
+                   JOIN sales_entry se ON se.id=sr.id
+                   WHERE sr.organization_id=sales_entry.organization_id
+                     AND sr.branch_id=sales_entry.branch_id
+                     AND sr.resolved IS NULL
+                     AND se.target=sales_entry.id
+               ) ELSE 0 END AS pending_requests,
+               CASE WHEN action='purchase' THEN (
+                   SELECT coalesce(sum(se.amount),0) FROM sales_request sr
+                   JOIN sales_entry se ON se.id=sr.id
+                   WHERE sr.organization_id=sales_entry.organization_id
+                     AND sr.branch_id=sales_entry.branch_id
+                     AND sr.resolved IS NULL
+                     AND sr.kind IN ('refund','void')
+                     AND se.target=sales_entry.id
+               ) ELSE 0 END AS pending_refund_amount
                FROM sales_entry WHERE {_SCOPE} AND seq<? {condition} ORDER BY seq DESC LIMIT 51""",
                 args,
             ).fetchall()
@@ -302,6 +363,8 @@ class Counter:
                         i,
                         items=json.loads(i["items"]),
                         payments=json.loads(i["payments"]),
+                        pending_requests=int(i["pending_requests"]),
+                        pending_refund_amount=int(i["pending_refund_amount"]),
                     )
                     for i in rows[:50]
                 ],

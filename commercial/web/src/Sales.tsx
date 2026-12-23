@@ -30,6 +30,7 @@ export default function Sales({ session }: { session: Session }) {
   const [branchName, setBranchName] = useState("");
   const [branch, setBranch] = useState(session.branch_id);
   const [register, setRegister] = useState("");
+  const [targetPage, setTargetPage] = useState<string>();
   const [chat, showChat] = useState(false);
   if (session.role === "seller" && branch)
     return (
@@ -55,21 +56,31 @@ export default function Sales({ session }: { session: Session }) {
               setBranchName(name);
               setBranch(id);
               setRegister("");
+              setTargetPage(undefined);
             }}
           />
         )}
         {branch && (
           <ParentPicker
-            key={branch}
+            key={branch + (targetPage ? ":" + register : "")}
             register
             branch={branch}
-            onSelect={setRegister}
+            value={register}
+            onSelect={(id) => {
+              setTargetPage(undefined);
+              setRegister(id);
+            }}
           />
         )}
       </div>
       {branch && (session.role !== "cashier" || register) ? (
         <Station
           branchName={branchName}
+          initialPage={targetPage}
+          openImportRegister={(regId) => {
+            setTargetPage("imports");
+            setRegister(regId);
+          }}
           key={branch + register}
           session={session}
           branch_id={branch}
@@ -98,13 +109,22 @@ type Overview = {
   can_operate: boolean;
   frozen: boolean;
 };
-function Station({ branchName, ...scope }: Scope & { branchName: string }) {
+function Station({
+  branchName,
+  initialPage,
+  openImportRegister,
+  ...scope
+}: Scope & {
+  branchName: string;
+  initialPage?: string;
+  openImportRegister: (registerId: string) => void;
+}) {
   const { t } = useTranslation();
   const { session } = scope;
   const op = useOperation(scope);
   const [initial, setInitial] = useState<ReportWindow>();
   const [orderSale, setOrderSale] = useState<string>();
-  const [page, setPage] = useState("till");
+  const [page, setPage] = useState(initialPage || "till");
   const money = useMoney(session);
   const admin = ["owner", "admin"].includes(session.role);
   const q = useSaleRead<Overview>(
@@ -248,6 +268,10 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
                   }
                 : undefined
             }
+            openImport={(regId) => {
+              if (regId === scope.register_id) setPage("imports");
+              else openImportRegister(regId);
+            }}
             openReport={(window) => {
               setInitial(window);
               setPage("report");
@@ -267,6 +291,7 @@ function Section({
   initial,
   orderSale,
   openOrder,
+  openImport,
   openReport,
   q,
   page,
@@ -276,6 +301,7 @@ function Section({
   initial?: ReportWindow;
   orderSale?: string;
   openOrder?: (saleId: string) => void;
+  openImport?: (registerId: string) => void;
   openReport: (window: ReportWindow) => void;
   q: ReturnType<typeof useSaleRead<Overview>>;
   page: string;
@@ -314,7 +340,7 @@ function Section({
   if (page === "report") return <Reports {...desk} initial={initial} />;
   if (page === "assign")
     return <Assignments {...desk} branchName={branchName} />;
-  if (page === "review") return <Decisions {...desk} />;
+  if (page === "review") return <Decisions {...desk} openImport={openImport} />;
   if (page === "history") return <RequestForm {...desk} />;
   if (frozen) return <p role="alert">{t("pos.frozen")}</p>;
   if (page === "campaigns") return <Campaigns {...desk} />;

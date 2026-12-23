@@ -111,6 +111,10 @@ def execute(service: Service, session: Session, cmd: Command) -> Row:
             if action == "resolve":
                 if c.role == "cashier":
                     raise Refusal(403, "forbidden")
+                state["excluded_references"] = [
+                    str(row["reference"]).upper()
+                    for row in state["rows"][state["posted"] :]
+                ]
                 state["status"] = "excluded"
             else:
                 if not c.shift or c.shift["id"] != batch["shift_id"]:
@@ -162,6 +166,7 @@ def _advance(
         raise Refusal(409, "conflict")
     if _exists(c, ticket.reference.upper()):
         state["status"] = "conflict"
+        state["conflict_reference"] = ticket.reference.upper()
         return
     body = ticket.purchase(cmd)
     counter = sales.Counter(service, store, session, body)

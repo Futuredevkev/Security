@@ -470,6 +470,8 @@ type RecordLine = Breakdown & {
   currency: string;
   refunded: number;
   target: string;
+  pending_requests?: number;
+  pending_refund_amount?: number;
 };
 export function RequestForm(desk: Desk) {
   const { t } = useTranslation();
@@ -547,6 +549,18 @@ export function RequestForm(desk: Desk) {
               {t("pos.refunds")} · {money(r.refunded, r.currency)}
             </p>
           )}
+          {(r.pending_requests ?? 0) > 0 && (
+            <p role="status" className="text-sm font-medium">
+              {r.action === "purchase"
+                ? t("pos.pendingCorrectionsSale", {
+                    count: r.pending_requests,
+                    amount: money(r.pending_refund_amount ?? 0, r.currency),
+                  })
+                : t("pos.pendingCorrectionsRedeem", {
+                    count: r.pending_requests,
+                  })}
+            </p>
+          )}
           <p>
             {r.reason} {r.target}
           </p>
@@ -559,7 +573,13 @@ export function RequestForm(desk: Desk) {
                 desk={desk}
                 target={r.id}
                 mode={r.action === "purchase" ? "refund" : "reverse"}
-                amount={r.amount - r.refunded}
+                amount={Math.max(
+                  0,
+                  r.amount - r.refunded - (r.pending_refund_amount ?? 0),
+                )}
+                pendingCount={r.pending_requests}
+                pendingAmount={r.pending_refund_amount}
+                currency={r.currency}
               />
             </details>
           )}
@@ -573,13 +593,20 @@ export function Correction({
   target,
   mode,
   amount,
+  pendingCount = 0,
+  pendingAmount = 0,
+  currency,
 }: {
   desk: Desk;
   target: string;
   mode: string;
   amount?: number;
+  pendingCount?: number;
+  pendingAmount?: number;
+  currency?: string;
 }) {
   const { t } = useTranslation();
+  const money = useMoney(desk.session);
   const [kind, setKind] = useState(mode);
   return (
     <form
@@ -606,6 +633,16 @@ export function Correction({
           });
       }}
     >
+      {pendingCount > 0 && (
+        <p role="alert" className="text-sm font-medium">
+          {mode === "refund"
+            ? t("pos.pendingCorrectionsSale", {
+                count: pendingCount,
+                amount: money(pendingAmount, currency),
+              })
+            : t("pos.pendingCorrectionsRedeem", { count: pendingCount })}
+        </p>
+      )}
       {mode === "refund" && (
         <>
           <label>
@@ -648,6 +685,16 @@ type Request = Breakdown & {
   register_id: string;
   shift_id?: string | null;
   shift_open?: boolean;
+  target_pending_count?: number;
+};
+type ImportAlert = {
+  register_id: string;
+  register_name: string;
+  batch_id: string;
+  status: string;
+  posted: number;
+  count: number;
+  conflict_reference?: string | null;
 };
 type ClosureItem = {
   customer_id: string;
@@ -658,7 +705,10 @@ type ClosureItem = {
   active_coupons: number;
   available_awards: number;
 };
-export function Decisions(desk: Desk) {
+export function Decisions({
+  openImport,
+  ...desk
+}: Desk & { openImport?: (registerId: string) => void }) {
   const { t } = useTranslation();
   const money = useMoney(desk.session);
   const time = useTime(desk.session);
@@ -666,13 +716,14 @@ export function Decisions(desk: Desk) {
   const [cursor, setCursor] = useState<string>();
   const [closureStatus, setClosureStatus] = useState("");
   const closureWrite = useWrite(desk.session.csrf);
-  const q = useSaleRead<{ items: Request[]; next: string | null }>(
-    scopeOf(desk),
-    {
-      action: "requests",
-      after: cursor,
-    },
-  );
+  const q = useSaleRead<{
+    items: Request[];
+    import_alerts?: ImportAlert[];
+    next: string | null;
+  }>(scopeOf(desk), {
+    action: "requests",
+    after: cursor,
+  });
   const c = useSaleRead<{
     items: ClosureItem[];
     next: string | null;
@@ -707,6 +758,13 @@ export function Decisions(desk: Desk) {
               {t("pos.actor")} · {r.actor_id}
             </p>
             {shiftClosed && <p role="alert">{t("pos.shiftClosedRequest")}</p>}
+            {(r.target_pending_count ?? 1) > 1 && (
+              <p role="alert">
+                {t("pos.overlappingRequestsWarning", {
+                  count: r.target_pending_count,
+                })}
+              </p>
+            )}
             {r.actor_id !== desk.session.id &&
               ["approve", "reject"].map((action) => (
                 <Button
@@ -732,6 +790,45 @@ export function Decisions(desk: Desk) {
       >
         {t("next")}
       </Button>
+      {(q.data.import_alerts?.length ?? 0) > 0 && (
+        <section
+          className="panel space-y-3"
+          aria-label={t("imports.alertsTitle")}
+        >
+          <h2>{t("imports.alertsTitle")}</h2>
+          {q.data.import_alerts?.map((alert) => (
+            <article
+              key={alert.batch_id}
+              className="grid gap-2 rounded border p-3 [overflow-wrap:anywhere]"
+            >
+              <p role="alert" className="font-medium">
+                {alert.register_name} · {t("imports." + alert.status)} ·{" "}
+                {t("imports.progress")} {alert.posted}/{alert.count}
+              </p>
+              <p className="text-xs text-secondary-foreground">
+                {alert.register_id} · {alert.batch_id}
+              </p>
+              {alert.conflict_reference && (
+                <p className="text-sm">
+                  {t("imports.conflictReference", {
+                    reference: alert.conflict_reference,
+                  })}
+                </p>
+              )}
+              {openImport && (
+                <div>
+                  <Button
+                    type="button"
+                    onClick={() => openImport(alert.register_id)}
+                  >
+                    {t("imports.openRegisterImports")}
+                  </Button>
+                </div>
+              )}
+            </article>
+          ))}
+        </section>
+      )}
       {desk.session.customers && (
         <section className="panel space-y-3">
           <h2>{t("pos.closures")}</h2>
