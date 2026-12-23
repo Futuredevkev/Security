@@ -1178,7 +1178,10 @@ test("orders: separate seller and register recover a lost confirmation", async (
     await button(cashier, "Which orders are waiting at my register?").click();
     await expect(cashier.getByRole("article")).toContainText("Reference");
     await expect(cashier.getByRole("article")).not.toContainText(token);
-    await button(cashier, "Orders").click();
+    await expect(
+      cashier.getByRole("button", { name: /^Orders\s+1$/ }),
+    ).toBeVisible();
+    await cashier.getByRole("button", { name: /^Orders(\s+\d+)?$/ }).click();
     await cashier.getByLabel("Order code").fill(token);
     await cashier.getByLabel("Order code").press("Enter");
     await cashier.getByLabel("Receipt number").fill("TEST-LOST-ACK");
@@ -1297,7 +1300,10 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await cashier.getByLabel("Opening cash").fill("50");
     await button(cashier, "Open shift").click();
     await expect(cashier.getByText(/Expected cash ·/)).toBeVisible();
-    await button(cashier, "Orders").click();
+    await expect(
+      cashier.getByRole("button", { name: /^Orders\s+1$/ }),
+    ).toBeVisible();
+    await cashier.getByRole("button", { name: /^Orders(\s+\d+)?$/ }).click();
     await cashier.getByLabel("Order code").fill(token);
     await cashier.getByLabel("Order code").press("Enter");
     await button(cashier, "Review purchase").click();
@@ -1313,7 +1319,7 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await button(seller1, "Dispute").click();
     await button(page, "Refresh").click();
     await page
-      .getByRole("button", { name: /^Review credit · [a-f0-9]{32}$/ })
+      .getByRole("button", { name: /^Review required · [a-f0-9]{32}$/ })
       .click();
     await page.getByLabel("Staff ID 1", { exact: true }).fill(ids.seller2);
     await button(page, "Correct credit").click();
@@ -1339,7 +1345,7 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await seller2.getByLabel("Password").fill(password);
     await button(seller2, "Sign in").click();
     await seller2
-      .getByRole("button", { name: /^Review credit · [a-f0-9]{32}$/ })
+      .getByRole("button", { name: /^Awaiting your response · [a-f0-9]{32}$/ })
       .click();
     await expect(
       seller2.getByText(/Mobile order · [a-f0-9]{32} · v\d+ · Prepared by/),
@@ -1401,7 +1407,7 @@ test("campaigns: owner simulates, approves and pauses", async ({
   await button(page, "Campaign outcomes").click();
   const article = page.getByRole("article");
   await expect(article).toContainText("Choose an authorized edition");
-  await page.getByRole("button", { name: /^[a-f0-9]{32}$/ }).click();
+  await page.getByRole("button", { name: /^December · [a-f0-9]{8}$/ }).click();
   await expect(article).toContainText("Group withheld");
   await expect(article.getByRole("table")).toHaveCount(0);
   expect(
@@ -1463,18 +1469,24 @@ test("incentives: manager proposes, owner publishes, seller declines privately",
       .fill(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
     await lead.getByLabel("Personal challenge").check();
     await button(lead, "Preview proposal").click();
-    await expect(button(lead, "Weekend")).toBeVisible();
+    await expect(
+      lead.getByRole("button", { name: "Weekend · Draft", exact: true }),
+    ).toBeVisible();
     await expect(button(lead, "Approve period")).toHaveCount(0);
     await selectTill(page);
     await button(page, "Incentives").click();
-    await button(page, "Weekend").click();
+    await page
+      .getByRole("button", { name: "Weekend · Draft", exact: true })
+      .click();
     await button(page, "Approve period").focus();
     await page.keyboard.press("Enter");
     await expect(button(page, "Stop new sales credit")).toBeVisible();
     await button(seller, "High contrast").click();
     await button(seller, "Switch to Spanish").click();
     await button(seller, "Actualizar períodos").click();
-    await button(seller, "Weekend").click();
+    await seller
+      .getByRole("button", { name: /^Weekend · Vigente · 1 pendientes$/ })
+      .click();
     await button(seller, "No participar").click();
     await expect(button(seller, "Participar voluntariamente")).toHaveCount(0);
     await expect(
@@ -1494,7 +1506,7 @@ test("incentives: manager proposes, owner publishes, seller declines privately",
       choices: [expect.any(String)],
     });
     await seller
-      .getByRole("button", { name: /^[0-9a-f]{32}$/ })
+      .getByRole("button", { name: /^Weekend · [0-9a-f]{8}$/ })
       .first()
       .click();
     await expect(seller.getByRole("article")).toContainText("Neto atribuido");
