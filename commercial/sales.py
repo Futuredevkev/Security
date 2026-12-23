@@ -139,6 +139,7 @@ class Counter:
         self.org = self.actor["organization_id"]
         self.branch = body.branch_id
         self.scope = (self.org, self.branch)
+        self.store = store
         self.conn = store.conn
         self.customers = bool(service.settings.customers)
         self.portal = bool(service.settings.portal_origin)
@@ -242,9 +243,71 @@ class Counter:
                     if shift
                     else 0
                 )
+                pending_reviews = 0
+                if self.role != "cashier":
+                    pending_reviews = int(
+                        self.sql(
+                            "SELECT count(*) FROM sales_request WHERE organization_id=? AND branch_id=? AND resolved IS NULL",
+                            self.scope,
+                        ).fetchone()[0]
+                    ) + int(
+                        self.sql(
+                            """SELECT count(*) FROM pos_batch
+                            WHERE organization_id=? AND branch_id=? AND active=1
+                              AND json_extract(state, '$.status') IN ('conflict', 'paused')""",
+                            self.scope,
+                        ).fetchone()[0]
+                    )
+                    if self.customers and self.portal:
+                        pending_reviews += int(
+                            self.sql(
+                                "SELECT count(*) FROM portal_request WHERE organization_id=? AND branch_id=?",
+                                self.scope,
+                            ).fetchone()[0]
+                        )
+                pending_orders = 0
+                if self.role in ("owner", "manager"):
+                    pending_orders = int(
+                        self.sql(
+                            "SELECT count(*) FROM credit_inbox WHERE branch=? AND recipient='review'",
+                            (self.branch,),
+                        ).fetchone()[0]
+                    )
+                    if flags["orders"]:
+                        pending_orders += int(
+                            self.sql(
+                                "SELECT count(*) FROM mobile_order WHERE org=? AND branch=? AND state='sent' AND expires>?",
+                                (*self.scope, self.ts),
+                            ).fetchone()[0]
+                        )
+                elif flags["orders"] or flags["attribution"]:
+                    for row in self.sql(
+                        """SELECT o.evidence
+                        FROM credit_inbox c
+                        JOIN order_event o ON o.subject=c.sale
+                          AND o.version=(SELECT max(version) FROM order_event WHERE subject=c.sale)
+                        WHERE c.branch=? AND c.recipient=?
+                        ORDER BY c.ts DESC LIMIT 50""",
+                        (self.branch, self.user),
+                    ):
+                        ev = json.loads(row["evidence"])
+                        if (
+                            self.user in ev["credit"]["shares"]
+                            and self.user not in ev["responses"]
+                        ):
+                            pending_orders += 1
+                    if flags["orders"] and shift:
+                        pending_orders += int(
+                            self.sql(
+                                "SELECT count(*) FROM mobile_order WHERE org=? AND branch=? AND state='sent' AND expires>?",
+                                (*self.scope, self.ts),
+                            ).fetchone()[0]
+                        )
                 return dict(
                     shift=shift,
                     open_shift_requests=open_shift_requests,
+                    pending_reviews=pending_reviews,
+                    pending_orders=pending_orders,
                     frozen=self.frozen,
                     can_operate=self.operate,
                     **{k: True for k in ("orders", "attribution") if flags[k]},
@@ -310,6 +373,7 @@ class Counter:
                     self.scope,
                 )
             ]
+            visible_requests = items[:50]
             return dict(
                 items=[
                     dict(
@@ -317,9 +381,12 @@ class Counter:
                         shift_open=bool(i["shift_open"]),
                         target_pending_count=int(i["target_pending_count"]),
                     )
-                    for i in items[:50]
+                    for i in visible_requests
                 ],
                 import_alerts=import_alerts,
+                staff_names=self.store.usernames(
+                    self.org, {str(i["actor_id"]) for i in visible_requests}
+                ),
                 next=items[49]["id"] if len(items) > 50 else None,
             )
         if isinstance(body, s.Rights):

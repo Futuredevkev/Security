@@ -244,6 +244,7 @@ class Portal:
     def _view(self, page: Page) -> Row:
         program = self.loyalty.program()
         result: Row = dict(
+            as_of=self.loyalty.now,
             profile=self._profile(),
             program=None,
             account=None,

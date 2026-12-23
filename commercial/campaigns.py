@@ -424,6 +424,7 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
         )
         return dict(id=layer["scope"])
     if action == "list":
+        claimed = engine._claimed(engine.config)
         return dict(
             items=[
                 dict(row, rules=json.loads(row["rules"]))
@@ -436,7 +437,13 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
             host=engine.host[1],
             currency=engine.currency,
             zone=engine.zone,
-            rewards=[item.model_dump() for item in engine.config.rewards],
+            rewards=[
+                {
+                    **item.model_dump(),
+                    "remaining": max(0, item.stock - claimed.get(item.id, 0)),
+                }
+                for item in engine.config.rewards
+            ],
             held=engine.held,
         )
     cid = cmd.id or uuid4().hex

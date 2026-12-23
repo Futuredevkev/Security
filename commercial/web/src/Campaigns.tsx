@@ -56,7 +56,7 @@ type Item = {
 };
 type Data = {
   items: Item[];
-  rewards: { id: string; name: string }[];
+  rewards: { id: string; name: string; stock?: number; remaining?: number }[];
   host: string;
   currency: string;
   zone: string;
@@ -462,6 +462,32 @@ export default function Campaigns({ session, branch_id }: Scope) {
         {label("source")} · {data.host} · {data.zone} · {data.currency}
       </p>
       {data.held && <p role="alert">{t("pos.held")}</p>}
+      {data.rewards.some(
+        (rew) =>
+          rew.remaining != null && (rew.stock ?? 0) > 0 && rew.remaining <= 5,
+      ) && (
+        <section role="alert" className="panel space-y-1 text-sm">
+          <strong>{t("pos.stockAlertsTitle")}</strong>
+          {data.rewards
+            .filter(
+              (rew) =>
+                rew.remaining != null &&
+                (rew.stock ?? 0) > 0 &&
+                rew.remaining <= 5,
+            )
+            .map((rew) => (
+              <p key={rew.id}>
+                {rew.name} ·{" "}
+                {rew.remaining === 0
+                  ? t("pos.stockOut")
+                  : t("pos.stockLow", {
+                      remaining: rew.remaining,
+                      total: rew.stock ?? 0,
+                    })}
+              </p>
+            ))}
+        </section>
+      )}
       <ErrorNotice error={error} />
       {owner && (
         <details className="panel">
@@ -677,6 +703,12 @@ export default function Campaigns({ session, branch_id }: Scope) {
                       {data.rewards.map((v) => (
                         <option key={v.id} value={v.id}>
                           {v.name}
+                          {v.remaining != null && v.stock != null
+                            ? ` (${t("pos.stockShort", {
+                                remaining: v.remaining,
+                                total: v.stock,
+                              })})`
+                            : ""}
                         </option>
                       ))}
                     </select>

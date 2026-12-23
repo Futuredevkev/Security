@@ -282,9 +282,13 @@ def execute(
             else:
                 summary["claimable"] = []
             items.append(summary)
+        staff_ids: set[str] = {str(g["worker"]) for g in items}
+        if current and current["actor_id"]:
+            staff_ids.add(str(current["actor_id"]))
         store.audit(actor, "team.read", body.register_id, body.branch_id)
         return dict(
             current=dict(current) if current else None,
             items=items,
+            staff_names=store.usernames(org, staff_ids),
             next=rows[4]["badge"] if len(rows) > 5 else None,
         )

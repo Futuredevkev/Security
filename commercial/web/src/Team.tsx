@@ -51,6 +51,7 @@ export default function Team({
   const q = useRead<{
     current: { id: string; actor_id: string } | null;
     items: Goal[];
+    staff_names?: Record<string, string>;
     next: string | null;
   }>("team/read", 0, {
     body: JSON.stringify({ ...scope, before }),
@@ -63,7 +64,9 @@ export default function Team({
     );
   }
   if (!q.data) return <Loading {...q} />;
-  const { items, next, current } = q.data;
+  const { items, next, current, staff_names } = q.data;
+  const staffLabel = (uid: string) =>
+    staff_names?.[uid] ? `${staff_names[uid]} (${uid.slice(0, 8)})` : uid;
   const shift = current?.id;
   const worker = session.role === "cashier";
   return (
@@ -93,7 +96,8 @@ export default function Team({
           >
             <p>{t("team.review")}</p>
             <p className="break-all">
-              {t("pos.actor")} · {current?.actor_id}
+              {t("pos.actor")} ·{" "}
+              {current?.actor_id ? staffLabel(current.actor_id) : ""}
             </p>
             <label>
               {t("team.hours")}
@@ -113,7 +117,8 @@ export default function Team({
           key={g.badge}
         >
           <h3>
-            {t("team.badge")} · {g.badge} · {t("pos.actor")} · {g.worker}
+            {t("team.badge")} · {g.badge} · {t("pos.actor")} ·{" "}
+            {staffLabel(g.worker)}
           </h3>
           <p role="status">
             {t("team.hours")} · {g.hours} | {t("team.progress")} · {g.count} /{" "}

@@ -738,6 +738,19 @@ def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
                 view["enrollment"] = view["enrollment"] and not any(
                     s["worker"] == user for s in state["shifts"].values()
                 )
+                staff_ids: set[str] = {str(u) for u in view["people"]}
+                staff_ids.update(str(u) for u in view["recognition"])
+                for item in (*view["orders"], *view["shifts"], *view["claims"]):
+                    if item.get("worker"):
+                        staff_ids.add(str(item["worker"]))
+                for hist in view["history"]:
+                    if hist.get("actor"):
+                        staff_ids.add(str(hist["actor"]))
+                    if hist.get("worker"):
+                        staff_ids.add(str(hist["worker"]))
+                if manager and view.get("proposer"):
+                    staff_ids.add(str(view["proposer"]))
+                view["staff_names"] = store.usernames(org, staff_ids)
                 return view
             require(cmd.version == state["version"])
             require(

@@ -250,6 +250,7 @@ function Overview({ desk, period }: { desk: Desk; period: Period }) {
 function Ranking({ desk, period }: { desk: Desk; period: Period }) {
   const { t } = useTranslation();
   const money = useMoney(desk.session);
+  const [filterError, setFilterError] = useState("");
   const [filters, set] = useState({
     sort: "spend",
     min_spend: 0,
@@ -266,15 +267,24 @@ function Ranking({ desk, period }: { desk: Desk; period: Period }) {
   return (
     <section className="panel space-y-4 print:hidden">
       <h2 className="text-lg font-semibold">{t("pos.ranking")}</h2>
+      <ErrorNotice error={filterError} />
       <form
         className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4"
         onSubmit={(e) => {
           e.preventDefault();
+          setFilterError("");
           const f = new FormData(e.currentTarget);
+          let minSpend: number;
+          try {
+            minSpend = cents(String(f.get("min_spend")));
+          } catch {
+            setFilterError("invalid_input");
+            return;
+          }
           page(0);
           set({
             sort: String(f.get("sort")),
-            min_spend: cents(String(f.get("min_spend"))),
+            min_spend: minSpend,
             min_visits: Number(f.get("min_visits")),
             min_age: Number(f.get("min_age")),
           });

@@ -2,6 +2,7 @@
 
 import sqlite3
 import time
+from collections.abc import Iterable
 from typing import Any
 from uuid import uuid4
 
@@ -90,6 +91,18 @@ class Store:
     def end_session(self, token_hash: str) -> None:
         """Revoke a session immediately."""
         self.conn.execute("DELETE FROM sessions WHERE id=?", (token_hash,))
+
+    def usernames(self, org: str, ids: Iterable[str]) -> dict[str, str]:
+        """Resolve staff usernames for explicit IDs already within org scope."""
+        unique = sorted({uid for uid in ids if uid})
+        if not unique:
+            return {}
+        marks = ",".join("?" for _ in unique)
+        rows = self.conn.execute(
+            f"SELECT id,username FROM users WHERE organization_id=? AND id IN ({marks})",
+            (org, *unique),
+        ).fetchall()
+        return {str(row["id"]): str(row["username"]) for row in rows}
 
     def audit(
         self, actor: Row, action: str, target: str, branch: str | None = None

@@ -225,14 +225,25 @@ def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
                 now,
             )
             settle_reasons = sorted({r for rs in conds.values() for r in rs})
+        history_events = [
+            {**dict(row), "evidence": json.loads(row["evidence"])}
+            for row in (rows if manager else rows[:1])
+        ]
+        staff_ids: set[str] = set()
+        for ev_item in history_events:
+            if ev_item.get("actor"):
+                staff_ids.add(str(ev_item["actor"]))
+            ev_body = ev_item["evidence"]
+            for field in ("cashier", "creator", "approver"):
+                if ev_body.get(field):
+                    staff_ids.add(str(ev_body[field]))
+            staff_ids.update(str(u) for u in ev_body["credit"]["shares"])
         return dict(
             remaining=sale["amount"] - sale["refunded"],
             currency=sale["currency"],
-            events=[
-                {**dict(row), "evidence": json.loads(row["evidence"])}
-                for row in (rows if manager else rows[:1])
-            ],
+            events=history_events,
             settle_reasons=settle_reasons,
+            staff_names=store.usernames(actor["organization_id"], staff_ids),
         )
     require(cmd.version == rows[0]["version"] and cmd.id)
     if cmd.action == "correct":
@@ -489,14 +500,37 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
                 ):
                     unanswered.append(str(cand["id"]))
 
+        mine_ids = inbox(user)
+        mine_status: dict[str, str] = {}
+        if mine_ids:
+            marks = ",".join("?" for _ in mine_ids)
+            ev_rows = sql(
+                f"""SELECT o.subject, o.evidence
+                FROM order_event o
+                WHERE o.subject IN ({marks})
+                  AND o.version=(SELECT max(version) FROM order_event WHERE subject=o.subject)""",
+                mine_ids,
+            ).fetchall()
+            for ev_row in ev_rows:
+                ev = json.loads(ev_row["evidence"])
+                sid = str(ev_row["subject"])
+                if user in ev["credit"]["shares"]:
+                    mine_status[sid] = str(ev["responses"].get(user) or "pending")
+                else:
+                    mine_status[sid] = "reassigned"
+        staff_ids = {str(item["creator"]) for item in items} | {
+            str(uid) for item in items for uid in item["draft"]["credit"]["shares"]
+        }
         return dict(
             items=items,
             policy=rules,
             currency=currency,
             operate=bool(shift),
-            mine=inbox(user),
+            mine=mine_ids,
+            mine_status=mine_status,
             reviews=inbox("review") if role in ("owner", "manager") else [],
             unanswered=unanswered,
+            staff_names=store.usernames(org, staff_ids),
         )
     token = None
     lease = 0

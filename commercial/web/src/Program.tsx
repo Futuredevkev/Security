@@ -2,8 +2,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import { Field } from "./Till";
-import { Loading } from "./Common";
+import { Loading, ErrorNotice } from "./Common";
 import { type Desk, useSaleRead, scopeOf, cents } from "./salesApi";
+
+const LOW_STOCK_THRESHOLD = 5;
 
 type Value = string | number | null | boolean | number[];
 type Row = Record<string, Value>;
@@ -19,6 +21,7 @@ type Policy = {
   host_branch_id: string;
   currency: string;
   timezone: string;
+  stock_remaining?: Record<string, number>;
   config: { tiers: Row[]; promotions: Row[]; rewards: Row[] } & Record<
     string,
     Value | Row[]
@@ -29,6 +32,24 @@ export default function Program(desk: Desk) {
   const { t } = useTranslation();
   const q = useSaleRead<Policy>(scopeOf(desk), { action: "program" });
   if (!q.data) return <Loading {...q} />;
+  const stockAlerts = q.data.config.rewards
+    .map((reward) => {
+      const id = String(reward.id ?? "");
+      const stock = Number(reward.stock ?? 0);
+      const remaining = q.data?.stock_remaining?.[id];
+      return {
+        id,
+        name: String(reward.name ?? id),
+        stock,
+        remaining,
+      };
+    })
+    .filter(
+      (item) =>
+        item.remaining != null &&
+        item.stock > 0 &&
+        item.remaining <= LOW_STOCK_THRESHOLD,
+    );
   return (
     <>
       <p className="break-all">
@@ -36,6 +57,22 @@ export default function Program(desk: Desk) {
         · {q.data.timezone}
       </p>
       {q.data.held && <p role="status">{t("pos.held")}</p>}
+      {stockAlerts.length > 0 && (
+        <section role="alert" className="panel space-y-1 text-sm">
+          <strong>{t("pos.stockAlertsTitle")}</strong>
+          {stockAlerts.map((item) => (
+            <p key={item.id}>
+              {item.name} ·{" "}
+              {item.remaining === 0
+                ? t("pos.stockOut")
+                : t("pos.stockLow", {
+                    remaining: item.remaining,
+                    total: item.stock,
+                  })}
+            </p>
+          ))}
+        </section>
+      )}
       {q.data.latest_version !== q.data.version && (
         <p>
           {t(q.data.draft ? "pos.working" : "pos.scheduled")} ·{" "}
@@ -270,6 +307,7 @@ function values(f: FormData, group: Group | "base", prefix: string) {
 function Editor({ desk, policy }: { desk: Desk; policy: Policy }) {
   const { t } = useTranslation();
   const [draft, simulate] = useState<Draft>();
+  const [formError, setFormError] = useState("");
   const [rows, setRows] = useState(() => ({
     tiers: policy.config.tiers.map((_, i) => String(i)),
     promotions: policy.config.promotions.map((_, i) => String(i)),
@@ -278,16 +316,30 @@ function Editor({ desk, policy }: { desk: Desk; policy: Policy }) {
   return (
     <form
       className="space-y-4"
-      onChange={() => simulate(undefined)}
+      onChange={() => {
+        simulate(undefined);
+        setFormError("");
+      }}
       onSubmit={(e) => {
         e.preventDefault();
+        setFormError("");
         const f = new FormData(e.currentTarget);
-        const config: Record<string, unknown> = values(f, "base", "");
-        for (const group of sections)
-          config[group] = rows[group].map((i) => values(f, group, group + i));
+        let config: Record<string, unknown>;
+        let simAmount = 0;
         const intent = (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
           "name",
         );
+        try {
+          config = values(f, "base", "");
+          for (const group of sections)
+            config[group] = rows[group].map((i) => values(f, group, group + i));
+          if (intent !== "publish" && intent !== "draft") {
+            simAmount = cents(String(f.get("amount")));
+          }
+        } catch {
+          setFormError("invalid_input");
+          return;
+        }
         if (intent === "publish" || intent === "draft") {
           if (intent === "draft" || window.confirm(t("pos.publishHint")))
             desk.op.send({
@@ -299,9 +351,10 @@ function Editor({ desk, policy }: { desk: Desk; policy: Policy }) {
               version: policy.latest_version ?? policy.version,
               config,
             });
-        } else simulate({ config, amount: cents(String(f.get("amount"))) });
+        } else simulate({ config, amount: simAmount });
       }}
     >
+      <ErrorNotice error={formError} />
       <section className="panel grid gap-3">
         <h2 className="text-lg font-semibold">
           {t("pos.program")} · {policy.version}
@@ -312,27 +365,56 @@ function Editor({ desk, policy }: { desk: Desk; policy: Policy }) {
       {sections.map((group) => (
         <section key={group} className="panel space-y-4">
           <h3 className="font-semibold">{t("pos." + group)}</h3>
-          {rows[group].map((i) => (
-            <div key={i} className="space-y-3 border-b pb-4">
-              <Controls
-                group={group}
-                values={policy.config[group][Number(i)] ?? {}}
-                prefix={group + i}
-              />
-              <Button
-                type="button"
-                onClick={() => {
-                  simulate(undefined);
-                  setRows({
-                    ...rows,
-                    [group]: rows[group].filter((id) => id !== i),
-                  });
-                }}
-              >
-                {t("pos.remove")}
-              </Button>
-            </div>
-          ))}
+          {rows[group].map((i) => {
+            const rowData = policy.config[group][Number(i)] ?? {};
+            const rewardId =
+              group === "rewards" ? String(rowData.id ?? "") : "";
+            const remaining =
+              group === "rewards" && rewardId
+                ? policy.stock_remaining?.[rewardId]
+                : undefined;
+            const totalStock =
+              group === "rewards" ? Number(rowData.stock ?? 0) : 0;
+            return (
+              <div key={i} className="space-y-3 border-b pb-4">
+                {group === "rewards" && remaining != null && (
+                  <p
+                    role={
+                      remaining <= LOW_STOCK_THRESHOLD && totalStock > 0
+                        ? "status"
+                        : undefined
+                    }
+                    className="text-sm font-medium"
+                  >
+                    {remaining === 0
+                      ? t("pos.stockOut")
+                      : remaining <= LOW_STOCK_THRESHOLD
+                        ? t("pos.stockLow", {
+                            remaining,
+                            total: totalStock,
+                          })
+                        : t("pos.stockAvailable", {
+                            remaining,
+                            total: totalStock,
+                          })}
+                  </p>
+                )}
+                <Controls group={group} values={rowData} prefix={group + i} />
+                <Button
+                  type="button"
+                  onClick={() => {
+                    simulate(undefined);
+                    setRows({
+                      ...rows,
+                      [group]: rows[group].filter((id) => id !== i),
+                    });
+                  }}
+                >
+                  {t("pos.remove")}
+                </Button>
+              </div>
+            );
+          })}
           <Button
             type="button"
             disabled={

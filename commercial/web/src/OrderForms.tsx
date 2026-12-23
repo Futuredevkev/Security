@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
+import { ErrorNotice } from "./Common";
 import { Field } from "./Till";
 import { type Command, cents } from "./salesApi";
 import { CreditFields, readCredit, type Order } from "./Credit";
@@ -36,18 +37,30 @@ export function Editor({
 }) {
   const { t } = useTranslation();
   const [lines, setLines] = useState(initial?.draft.items.length ?? 1);
+  const [formError, setFormError] = useState("");
   return (
     <form
       autoComplete="off"
       className="panel grid gap-3"
       onSubmit={(e) => {
         e.preventDefault();
+        setFormError("");
         const f = new FormData(e.currentTarget);
-        const items = Array.from({ length: lines }, (_, i) => ({
-          sku: f.get("sku" + i),
-          quantity: Number(f.get("qty" + i)),
-          amount: cents(String(f.get("line" + i))),
-        }));
+        let items: {
+          sku: FormDataEntryValue | null;
+          quantity: number;
+          amount: number;
+        }[];
+        try {
+          items = Array.from({ length: lines }, (_, i) => ({
+            sku: f.get("sku" + i),
+            quantity: Number(f.get("qty" + i)),
+            amount: cents(String(f.get("line" + i))),
+          }));
+        } catch {
+          setFormError("invalid_input");
+          return;
+        }
         run({
           action: "save",
           id: initial?.id,
@@ -62,6 +75,7 @@ export function Editor({
         });
       }}
     >
+      <ErrorNotice error={formError} />
       <p role="status">{t("orders.local")}</p>
       <p>
         {currency} ·{" "}

@@ -98,6 +98,10 @@ class Loyalty:
 
     def program(self) -> Row:
         """Return the current version or an unpublished default for editing."""
+        claimed = self._claimed(self.config)
+        stock_remaining = {
+            r.id: max(0, r.stock - claimed.get(r.id, 0)) for r in self.config.rewards
+        }
         return dict(
             version=self.version,
             config=self.config.model_dump(),
@@ -111,6 +115,7 @@ class Loyalty:
             timezone=self.zone,
             host_branch_id=self.host[1],
             held=self.held,
+            stock_remaining=stock_remaining,
         )
 
     def publish(

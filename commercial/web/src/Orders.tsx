@@ -13,8 +13,10 @@ import { useTime } from "./Monitoring";
 import { Editor, Settings, type Policy } from "./OrderForms";
 type Data = {
   mine: string[];
+  mine_status?: Record<string, string>;
   reviews: string[];
   unanswered?: string[];
+  staff_names?: Record<string, string>;
   policy: Policy;
   items: Order[];
   operate: boolean;
@@ -68,6 +70,7 @@ export default function Orders({
     remaining: number;
     currency: string;
     settle_reasons?: string[];
+    staff_names?: Record<string, string>;
   }>();
   const [saved, setSaved] = useState(false);
   const [expired, setExpired] = useState(false);
@@ -106,6 +109,7 @@ export default function Orders({
       remaining: number;
       currency: string;
       settle_reasons?: string[];
+      staff_names?: Record<string, string>;
     }>(path, {
       method: "POST",
       signal: controller.signal,
@@ -129,6 +133,7 @@ export default function Orders({
             remaining: data.remaining,
             currency: data.currency,
             settle_reasons: data.settle_reasons ?? [],
+            staff_names: data.staff_names,
           });
         }
       })
@@ -148,6 +153,7 @@ export default function Orders({
       remaining: number;
       currency: string;
       settle_reasons?: string[];
+      staff_names?: Record<string, string>;
     }>(path, { ...scope, ...body }, (data) => {
       if (data.denied) {
         fail("conflict");
@@ -161,6 +167,7 @@ export default function Orders({
               remaining: data.remaining,
               currency: data.currency,
               settle_reasons: data.settle_reasons ?? [],
+              staff_names: data.staff_names,
             }
           : undefined,
       );
@@ -173,8 +180,33 @@ export default function Orders({
     });
   };
   if (!q.data) return <Loading {...q} />;
-  const { policy, items, currency, operate, mine, reviews, unanswered } =
-    q.data;
+  const {
+    policy,
+    items,
+    currency,
+    operate,
+    mine,
+    mine_status,
+    reviews,
+    unanswered,
+    staff_names,
+  } = q.data;
+  const staffLabel = (uid: string) => {
+    const resolved = review?.staff_names?.[uid] ?? staff_names?.[uid];
+    return resolved ? `${resolved} (${uid.slice(0, 8)})` : uid;
+  };
+  const pendingMine = mine.filter(
+    (saleId) => (mine_status?.[saleId] ?? "pending") === "pending",
+  );
+  const respondedMine = mine.filter(
+    (saleId) => (mine_status?.[saleId] ?? "pending") !== "pending",
+  );
+  const actionRequiredIds = [
+    ...new Set([...reviews, ...(unanswered ?? []), ...pendingMine]),
+  ];
+  const respondedOnlyIds = respondedMine.filter(
+    (saleId) => !actionRequiredIds.includes(saleId),
+  );
   const returnedCount = seller
     ? items.filter((item) => item.state === "returned").length
     : 0;
@@ -327,14 +359,15 @@ export default function Orders({
             </code>
             <p>
               {t("orders.creator")} ·{" "}
-              <code className="break-all">{row.creator}</code>
+              <code className="break-all">{staffLabel(row.creator)}</code>
             </p>
             <p>
               {t("orders." + credit.mode)}{" "}
               {Object.entries(credit.shares).map(([person, bp], index) => (
                 <span key={person}>
                   {index > 0 ? " · " : ""}
-                  <code className="break-all">{person}</code> {bp / 100}%
+                  <code className="break-all">{staffLabel(person)}</code>{" "}
+                  {bp / 100}%
                 </span>
               ))}
             </p>
@@ -472,18 +505,53 @@ export default function Orders({
           </article>
         );
       })}
-      {[...new Set([...mine, ...reviews, ...(unanswered ?? [])])].map((id) => (
-        <Button
-          key={id}
-          className="h-auto whitespace-normal break-all"
-          onClick={() => run({ action: "history", id })}
-        >
-          {unanswered?.includes(id) && !reviews.includes(id)
-            ? t("orders.settlePending")
-            : t("orders.history")}{" "}
-          · {id}
-        </Button>
-      ))}
+      {actionRequiredIds.length > 0 && (
+        <section className="panel space-y-2">
+          <h3 className="font-semibold">
+            {t("orders.inboxActionTitle")} ({actionRequiredIds.length})
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {actionRequiredIds.map((id) => {
+              const badge = reviews.includes(id)
+                ? t("orders.reviewRequired")
+                : unanswered?.includes(id)
+                  ? t("orders.settlePending")
+                  : t("orders.awaitingResponse");
+              return (
+                <Button
+                  key={id}
+                  className="h-auto whitespace-normal break-all"
+                  onClick={() => run({ action: "history", id })}
+                >
+                  {badge} · {id}
+                </Button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {respondedOnlyIds.length > 0 && (
+        <details className="panel space-y-2">
+          <summary className="cursor-pointer font-semibold">
+            {t("orders.inboxRespondedTitle")} ({respondedOnlyIds.length})
+          </summary>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {respondedOnlyIds.map((id) => {
+              const st = mine_status?.[id] ?? "accept";
+              return (
+                <Button
+                  key={id}
+                  variant="secondary"
+                  className="h-auto whitespace-normal break-all"
+                  onClick={() => run({ action: "history", id })}
+                >
+                  {t("orders.history")} · {t("orders." + st)} · {id}
+                </Button>
+              );
+            })}
+          </div>
+        </details>
+      )}
       {review && (
         <p>
           {t("orders.remaining")} · {money(review.remaining, review.currency)}
@@ -516,13 +584,13 @@ export default function Orders({
             {t("orders." + action)} · {time(ts)} · v{version}
           </strong>
           <p>
-            <code className="break-all">{actor}</code> ·{" "}
+            <code className="break-all">{staffLabel(actor)}</code> ·{" "}
             {t("orders." + x.source)} · {t("orders." + x.credit.mode)}{" "}
             {x.reason && t("orders." + x.reason)}
           </p>
           <p>
             {t("roles.cashier")} ·{" "}
-            <code className="break-all">{x.cashier}</code> ·{" "}
+            <code className="break-all">{staffLabel(x.cashier)}</code> ·{" "}
             {Object.entries(x.versions)
               .map(([level, v]) => t("orders." + level) + " v" + v)
               .join(" · ")}
@@ -540,7 +608,7 @@ export default function Orders({
               {x.creator && (
                 <>
                   {t("orders.creator")} ·{" "}
-                  <code className="break-all">{x.creator}</code>
+                  <code className="break-all">{staffLabel(x.creator)}</code>
                 </>
               )}
             </p>
@@ -563,8 +631,8 @@ export default function Orders({
           )}
           {Object.entries(x.credit.shares).map(([person, bp]) => (
             <p key={person}>
-              <code className="break-all">{person}</code> · {bp / 100}% ·{" "}
-              {money(x.allocated[person], review.currency)} ·{" "}
+              <code className="break-all">{staffLabel(person)}</code> ·{" "}
+              {bp / 100}% · {money(x.allocated[person], review.currency)} ·{" "}
               {t("orders." + (x.responses[person] ?? "pending"))}
             </p>
           ))}

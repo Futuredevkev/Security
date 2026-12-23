@@ -142,6 +142,7 @@ type View = Statement & {
     version: number;
     reason?: string;
   }[];
+  staff_names?: Record<string, string>;
 };
 
 export default function Incentives({
@@ -253,6 +254,8 @@ function Period({
   if (!q.data) return <Loading {...q} />;
   const v = q.data,
     r = v.rules;
+  const staffLabel = (uid: string) =>
+    v.staff_names?.[uid] ? `${v.staff_names[uid]} (${uid.slice(0, 8)})` : uid;
   const fmt = (n: number) => money(n, v.currency);
   const send: Send = (action, fields) =>
     void write(
@@ -428,12 +431,12 @@ function Period({
         button(v.shared ? "hide" : "share")}
       {v.recognition.map((u) => (
         <p key={u}>
-          {l("badge")} · {u}
+          {l("badge")} · {staffLabel(u)}
         </p>
       ))}
       {Object.entries(v.people).map(([u, p]) => (
         <article className="panel space-y-2" key={u}>
-          <strong>{u}</strong>
+          <strong>{staffLabel(u)}</strong>
           <p>
             {l("net")} {fmt(p.net)} · {l("tickets")} {p.tickets} ·{" "}
             {l("progress")} {p.progress / 100}%
@@ -499,7 +502,7 @@ function Period({
       ))}
       {v.shifts.map((s) => (
         <p key={s.ref}>
-          {s.worker} · {time(s.start)} / {time(s.end)} · {s.task} ·{" "}
+          {staffLabel(s.worker)} · {time(s.start)} / {time(s.end)} · {s.task} ·{" "}
           {s.opportunity} · {l("rest")} {s.rest} ·{" "}
           {l(s.validated ? "confirmed" : "pending")}{" "}
           {v.independent && !s.validated && button("validate", { ref: s.ref })}
@@ -558,7 +561,7 @@ function Period({
         )}
       {v.claims.map((c) => (
         <p key={c.ref}>
-          {c.worker} · {l(c.reason)} · {c.receipt} ·{" "}
+          {staffLabel(c.worker)} · {l(c.reason)} · {c.receipt} ·{" "}
           {c.resolved ? l(c.decision) : l("reviewer")}{" "}
           {!c.resolved &&
             v.independent &&
@@ -638,7 +641,8 @@ function Period({
             className="flex flex-wrap items-center gap-2 rounded border border-border/60 p-2 text-sm"
           >
             <span>
-              {o.worker} · {o.code} · {l(o.status)} · {time(o.expiry)}
+              {staffLabel(o.worker)} · {o.code} · {l(o.status)} ·{" "}
+              {time(o.expiry)}
               {o.reason && <> · {l(o.reason)}</>}
               {o.status === "deliver" && (
                 <>
@@ -711,8 +715,8 @@ function Period({
         <summary>{l("history")}</summary>
         {v.history.map((h) => (
           <p key={h.version}>
-            {h.version} · {time(h.ts)} · {h.actor} · {l(h.action)}{" "}
-            {h.reason && l(h.reason)}
+            {h.version} · {time(h.ts)} · {h.actor ? staffLabel(h.actor) : ""} ·{" "}
+            {l(h.action)} {h.reason && l(h.reason)}
           </p>
         ))}
       </details>

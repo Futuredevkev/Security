@@ -98,6 +98,8 @@ type Overview = {
   campaigns?: boolean;
   attribution?: boolean;
   open_shift_requests?: number;
+  pending_reviews?: number;
+  pending_orders?: number;
   shift: null | {
     id: string;
     actor_id: string;
@@ -188,24 +190,37 @@ function Station({
   return (
     <>
       <div className="flex flex-wrap gap-2 print:hidden">
-        {tabs.map((k) => (
-          <Button
-            key={k}
-            variant={k === page ? "select" : "default"}
-            aria-pressed={k === page}
-            disabled={op.busy}
-            onClick={() => {
-              setInitial(undefined);
-              setOrderSale(undefined);
-              setPage(k);
-              q.refresh();
-              op.fail("");
-              op.dismiss();
-            }}
-          >
-            {t("pos." + k)}
-          </Button>
-        ))}
+        {tabs.map((k) => {
+          const badge =
+            k === "review"
+              ? (q.data?.pending_reviews ?? 0)
+              : k === "orders"
+                ? (q.data?.pending_orders ?? 0)
+                : 0;
+          return (
+            <Button
+              key={k}
+              variant={k === page ? "select" : "default"}
+              aria-pressed={k === page}
+              disabled={op.busy}
+              onClick={() => {
+                setInitial(undefined);
+                setOrderSale(undefined);
+                setPage(k);
+                q.refresh();
+                op.fail("");
+                op.dismiss();
+              }}
+            >
+              {t("pos." + k)}
+              {badge > 0 && (
+                <span className="ml-1.5 rounded-full bg-background px-1.5 py-0.5 text-xs font-semibold text-foreground">
+                  {badge}
+                </span>
+              )}
+            </Button>
+          );
+        })}
       </div>
       {result && (
         <div

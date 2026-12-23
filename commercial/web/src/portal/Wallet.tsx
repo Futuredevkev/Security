@@ -306,6 +306,21 @@ export function Wallet({
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<PortalTab>("overview");
   const unreadCount = view.unread_reward_notices ?? 0;
+  const nowSec = view.as_of ?? 0;
+  const sevenDays = 7 * 86400;
+  const expiringPoints =
+    nowSec > 0 &&
+    account?.next_expiry &&
+    account.next_expiry.expires > nowSec &&
+    account.next_expiry.expires <= nowSec + sevenDays
+      ? account.next_expiry
+      : null;
+  const expiringCoupons =
+    nowSec > 0 && account
+      ? account.coupons.filter(
+          (c) => c.expires > nowSec && c.expires <= nowSec + sevenDays,
+        )
+      : [];
 
   useEffect(() => {
     setActiveTab("overview");
@@ -343,6 +358,30 @@ export function Wallet({
             >
               {t("myRewards.openInbox")}
             </Button>
+          )}
+        </section>
+      )}
+      {(expiringPoints || expiringCoupons.length > 0) && (
+        <section
+          role="status"
+          className="panel space-y-1 border-amber-500/50 bg-amber-50/70 text-sm dark:bg-amber-950/30"
+        >
+          <strong>{t("expiringSoonTitle")}</strong>
+          {expiringPoints && (
+            <p>
+              {t("expiringPointsSoon", {
+                points: expiringPoints.points,
+                date: date(expiringPoints.expires),
+              })}
+            </p>
+          )}
+          {expiringCoupons.length > 0 && (
+            <p>
+              {t("expiringCouponsSoon", {
+                count: expiringCoupons.length,
+                date: date(Math.min(...expiringCoupons.map((c) => c.expires))),
+              })}
+            </p>
           )}
         </section>
       )}

@@ -22,6 +22,7 @@ type Reply = {
   rows: Row[];
   warnings: string[];
   choices?: string[];
+  choice_labels?: Record<string, string>;
   cutoff: number;
   source?: string;
   revision: string;
@@ -481,7 +482,9 @@ function Conversation({
                 key={id}
                 onClick={() => send(draft, id)}
               >
-                {id}
+                {reply.choice_labels?.[id]
+                  ? `${reply.choice_labels[id]} · ${id.slice(0, 8)}`
+                  : id}
               </Button>
             ))}
           </div>

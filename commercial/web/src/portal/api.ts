@@ -185,6 +185,7 @@ export type PortalPushConfigResponse = {
 };
 
 export type View = {
+  as_of?: number;
   campaigns?: import("./Challenges").Challenge[];
   unread_reward_notices?: number;
   profile: {

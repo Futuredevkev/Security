@@ -55,8 +55,14 @@ export function ShiftForm({
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
-        const value =
-          cents(String(f.get(name))) * (f.get("dir") === "out" ? -1 : 1);
+        let value: number;
+        try {
+          value =
+            cents(String(f.get(name))) * (f.get("dir") === "out" ? -1 : 1);
+        } catch {
+          desk.op.fail("invalid_input");
+          return;
+        }
         if (window.confirm(t("pos." + action) + " · " + String(f.get(name))))
           desk.op.send({
             action,
@@ -167,17 +173,25 @@ export function Purchase(
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
-          const amount = order
-            ? order.draft.items.reduce((n, x) => n + x.amount, 0)
-            : cents(String(f.get("amount")));
-          const payments = allocation(f, amount);
-          const items =
-            order?.draft.items ??
-            Array.from({ length: lines }, (_, i) => ({
-              sku: String(f.get("sku" + i)),
-              quantity: Number(f.get("qty" + i)),
-              amount: cents(String(f.get("line" + i))),
-            }));
+          let amount: number;
+          let payments: Record<string, number>;
+          let items: { sku: string; quantity: number; amount: number }[];
+          try {
+            amount = order
+              ? order.draft.items.reduce((n, x) => n + x.amount, 0)
+              : cents(String(f.get("amount")));
+            payments = allocation(f, amount);
+            items =
+              order?.draft.items ??
+              Array.from({ length: lines }, (_, i) => ({
+                sku: String(f.get("sku" + i)),
+                quantity: Number(f.get("qty" + i)),
+                amount: cents(String(f.get("line" + i))),
+              }));
+          } catch {
+            desk.op.fail("invalid_input");
+            return;
+          }
           if (
             amount <= 0 ||
             Object.values(payments).reduce((a, b) => a + b, 0) !== amount ||
@@ -614,12 +628,22 @@ export function Correction({
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
-        const value =
-          kind === "refund"
-            ? cents(String(f.get("amount")))
-            : kind === "adjust"
-              ? Number(f.get("points"))
-              : 0;
+        let value: number;
+        let refundPayments: Record<string, number> | undefined;
+        try {
+          value =
+            kind === "refund"
+              ? cents(String(f.get("amount")))
+              : kind === "adjust"
+                ? Number(f.get("points"))
+                : 0;
+          if (kind === "refund") {
+            refundPayments = allocation(f, value || amount || 0);
+          }
+        } catch {
+          desk.op.fail("invalid_input");
+          return;
+        }
         if (window.confirm(t("pos." + kind) + " · " + target))
           desk.op.send({
             action: "request",
@@ -627,9 +651,7 @@ export function Correction({
             target,
             reason: f.get("reason"),
             amount: value,
-            ...(kind === "refund"
-              ? { payments: allocation(f, value || amount || 0) }
-              : {}),
+            ...(refundPayments ? { payments: refundPayments } : {}),
           });
       }}
     >
@@ -719,6 +741,7 @@ export function Decisions({
   const q = useSaleRead<{
     items: Request[];
     import_alerts?: ImportAlert[];
+    staff_names?: Record<string, string>;
     next: string | null;
   }>(scopeOf(desk), {
     action: "requests",
@@ -729,6 +752,7 @@ export function Decisions({
     next: string | null;
   }>(scopeOf(desk), { action: "closures", after });
   if (!q.data) return <Loading {...q} />;
+  const staffNames = q.data.staff_names;
   return (
     <>
       <Button
@@ -755,7 +779,10 @@ export function Decisions({
               {t("pos.operation")} · {r.target}
             </p>
             <p>
-              {t("pos.actor")} · {r.actor_id}
+              {t("pos.actor")} ·{" "}
+              {staffNames?.[r.actor_id]
+                ? `${staffNames[r.actor_id]} (${r.actor_id.slice(0, 8)})`
+                : r.actor_id}
             </p>
             {shiftClosed && <p role="alert">{t("pos.shiftClosedRequest")}</p>}
             {(r.target_pending_count ?? 1) > 1 && (

@@ -397,6 +397,9 @@ def _team(
     ids = [item["id"] for item in listing["items"]]
     if not q.subject:
         out["choices"] = ids
+        out["choice_labels"] = {
+            item["id"]: str(item["name"]) for item in listing["items"]
+        }
         out["warnings"].append("choose")
         return
     require(q.subject in ids, 403)
@@ -599,13 +602,12 @@ def _project(
             out["warnings"].append("unassigned")
     elif tool in ("budget", "outcomes"):
         if not q.subject:
-            out["choices"] = [
-                r[0]
-                for r in sql(
-                    "SELECT id FROM campaign WHERE org=? AND branch=? ORDER BY rowid DESC LIMIT 50",
-                    (org, branch),
-                )
-            ]
+            campaign_rows = sql(
+                "SELECT id, json_extract(rules, '$.name') FROM campaign WHERE org=? AND branch=? ORDER BY rowid DESC LIMIT 50",
+                (org, branch),
+            ).fetchall()
+            out["choices"] = [str(r[0]) for r in campaign_rows]
+            out["choice_labels"] = {str(r[0]): str(r[1] or r[0]) for r in campaign_rows}
             out["warnings"].append("choose")
             return
         engine = Loyalty(store.conn, org, branch, user, now, uuid4().hex)
