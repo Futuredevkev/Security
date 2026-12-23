@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from .insights import UNUSABLE_CROSSING_SQL
 from .loyalty import Loyalty
+from .private_profile import customer_awards
 from .sales_inputs import Ranking, Report, Rights
 from .service import Refusal
 from .store import Row
@@ -53,7 +54,13 @@ def subject(conn: sqlite3.Connection, scope: tuple[str, str], body: Rights) -> R
             for field in ("amount", "currency", "refunded", "items"):
                 item.pop(field, None)
         items.append(item)
-    return dict(items=items, next=rows[49]["position"] if len(rows) > 50 else None)
+    return dict(
+        items=items,
+        next=rows[49]["position"] if len(rows) > 50 else None,
+        awards=customer_awards(conn, *scope, body.customer_id)
+        if body.before is None
+        else [],
+    )
 
 
 def _ranking(

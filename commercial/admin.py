@@ -12,6 +12,13 @@ from pydantic import TypeAdapter, ValidationError
 
 from .db import Database, DatabaseBusy, InvalidDatabase
 from .models import Password, Settings
+from .private_crypto import (
+    CryptoError,
+    add_key_to_file,
+    init_keyring_file,
+    retire_key_from_file,
+    rotate_database_keys,
+)
 from .service import password_hasher
 from .store import Store
 
@@ -71,18 +78,47 @@ def main() -> None:
     reset.add_argument("database", type=Path)
     reset.add_argument("organization")
     reset.add_argument("username")
+    init_keys = commands.add_parser("init-private-keyring")
+    init_keys.add_argument("keyring", type=Path)
+    init_keys.add_argument("--key-id", default="k1")
+    add_key = commands.add_parser("add-private-key")
+    add_key.add_argument("keyring", type=Path)
+    add_key.add_argument("key_id")
+    add_key.add_argument("--activate", action="store_true")
+    rotate = commands.add_parser("rotate-private-keys")
+    rotate.add_argument("database", type=Path)
+    rotate.add_argument("keyring", type=Path)
+    retire = commands.add_parser("retire-private-key")
+    retire.add_argument("keyring", type=Path)
+    retire.add_argument("database", type=Path)
+    retire.add_argument("key_id")
     args = parser.parse_args()
     try:
         if args.operation == "init":
             initialize(args.config, args.database, args.origin)
-        else:
+        elif args.operation == "reset-owner":
             password = getpass.getpass("New owner password: ")
             if password != getpass.getpass("Confirm owner password: "):
                 parser.error("Passwords did not match")
             reset_owner(args.database, args.organization, args.username, password)
+        elif args.operation == "init-private-keyring":
+            key_id = init_keyring_file(args.keyring, args.key_id)
+            print(f"Initialized private keyring with active key {key_id}")
+        elif args.operation == "add-private-key":
+            active = add_key_to_file(args.keyring, args.key_id, activate=args.activate)
+            print(f"Updated private keyring (active key {active})")
+        elif args.operation == "rotate-private-keys":
+            counts = rotate_database_keys(args.database, args.keyring)
+            print(
+                f"Rotated {counts['rotated']} profiles ({counts['already_current']} already current)"
+            )
+        else:
+            retire_key_from_file(args.keyring, args.database, args.key_id)
+            print(f"Retired private key {args.key_id}")
     except (
         OSError,
         sqlite3.Error,
+        CryptoError,
         DatabaseBusy,
         InvalidDatabase,
         ValidationError,

@@ -127,6 +127,9 @@ class Service:
             "organization": store.find("organizations", org, org),
             "csrf": self._csrf(session),
             "customers": self.settings.customers,
+            "private_profiles": self.settings.customers
+            and self.settings.private_profiles
+            and actor["role"] == "owner",
             "synthetic_assistance": self.settings.customers
             and self.settings.synthetic_assistance
             and actor["role"] in ("manager", "owner", "cashier"),

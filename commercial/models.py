@@ -1,5 +1,8 @@
 """Validated local configuration and administrative inputs."""
 
+import base64
+import binascii
+import hmac
 import re
 from datetime import date, timedelta
 from pathlib import Path
@@ -21,6 +24,7 @@ from .insights.service_capacity import QueueSample
 from .mqtt import MqttSettings
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+KeyId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")]
 Name = Annotated[
     str,
     StringConstraints(
@@ -45,6 +49,39 @@ class Input(BaseModel):
     """Reject unknown fields and implicit coercion from untrusted clients."""
 
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+
+
+def decode_private_key(raw: str) -> bytes:
+    """Decode a strict 256-bit base64 or urlsafe-base64 key."""
+    if not raw or len(raw) > 64 or not raw.isascii():
+        raise ValueError("Invalid key encoding")
+    normalized = raw.replace("-", "+").replace("_", "/")
+    if len(normalized) % 4 == 1:
+        raise ValueError("Invalid key encoding")
+    normalized += "=" * ((4 - len(normalized) % 4) % 4)
+    try:
+        decoded = base64.b64decode(normalized, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise ValueError("Invalid key encoding") from exc
+    if len(decoded) != 32:
+        raise ValueError("Private encryption key must be 32 bytes")
+    return decoded
+
+
+class PrivateKeyring(Input):
+    """External key material for encrypted private customer records."""
+
+    active_key_id: KeyId
+    keys: dict[KeyId, SecretStr] = Field(min_length=1, max_length=16, exclude=True)
+
+    @model_validator(mode="after")
+    def validate_keys(self) -> "PrivateKeyring":
+        """Require active key presence and valid 256-bit key material."""
+        if self.active_key_id not in self.keys:
+            raise ValueError("Active key identifier missing from keyring")
+        for secret in self.keys.values():
+            decode_private_key(secret.get_secret_value())
+        return self
 
 
 class CampaignComparison(Input):
@@ -159,6 +196,9 @@ class Settings(Input):
     auth_per_minute: int = Field(default=30, ge=2, le=300)
     min_free_mb: int = Field(default=256, ge=1, le=1048576)
     customers: bool = False
+    private_profiles: bool = False
+    private_keyring: PrivateKeyring | None = Field(default=None, exclude=True)
+    private_keyring_file: Path | None = None
     sales: bool = False
     campaign_comparisons: dict[Identifier, CampaignComparison] = Field(
         default_factory=dict, max_length=128
@@ -184,6 +224,25 @@ class Settings(Input):
                 raise ValueError(
                     "A separate portal hostname and enabled sales and customers are required"
                 )
+        if self.private_profiles and not self.customers:
+            raise ValueError("Enabled customers are required for private profiles")
+        if self.private_keyring is not None and self.private_keyring_file is not None:
+            raise ValueError(
+                "Configure either private_keyring or private_keyring_file, not both"
+            )
+        if self.private_keyring_file is not None:
+            if not self.private_keyring_file.is_absolute():
+                raise ValueError("Absolute private keyring path required")
+            if self.private_keyring_file.resolve() == self.database.resolve():
+                raise ValueError("Private keyring must be separate from database")
+        if self.private_keyring is not None:
+            session_secret = self.secret.get_secret_value().encode("utf-8")
+            for key_secret in self.private_keyring.keys.values():
+                raw = key_secret.get_secret_value().encode("utf-8")
+                if hmac.compare_digest(raw, session_secret):
+                    raise ValueError(
+                        "Private encryption keys must differ from session secret"
+                    )
         return self
 
     insights: Limits | None = None

@@ -29,6 +29,7 @@ _MIGRATIONS = tuple(
         "012_campaigns.sql",
         "013_incentives.sql",
         "014_analysis.sql",
+        "015_private_profile.sql",
     )
 )
 _BUSY_SECONDS = 1.0
@@ -278,6 +279,18 @@ class Database:
                         snapshot.execute(
                             """UPDATE customer SET active=0,visits=0,digest=NULL,
                             version=version+1 WHERE active=1"""
+                        )
+                        # Mark private profiles for post-restore reconciliation without silent reuse.
+                        snapshot.execute(
+                            """INSERT INTO customer_private_event
+                            (organization_id,branch_id,customer_id,profile_ref,ts,actor_kind,actor_id,action,purpose)
+                            SELECT organization_id,branch_id,customer_id,profile_ref,unixepoch(),'system',NULL,'restore_flag','recovery'
+                            FROM customer_private_profile WHERE revalidation_required=0"""
+                        )
+                        snapshot.execute(
+                            """UPDATE customer_private_profile
+                            SET revalidation_required=1,version=version+1,updated_ts=unixepoch()
+                            WHERE revalidation_required=0"""
                         )
             # A same-filesystem hard link publishes the finished file atomically
             # and fails if another process created the destination in the meantime.

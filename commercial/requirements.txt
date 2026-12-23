@@ -13,9 +13,13 @@ argon2-cffi==25.1.0
 argon2-cffi-bindings==26.2.0
     # via argon2-cffi
 cffi==2.1.1
-    # via argon2-cffi-bindings
+    # via
+    #   argon2-cffi-bindings
+    #   cryptography
 click==8.5.1
     # via uvicorn
+cryptography==46.0.7
+    # via -r commercial/requirements.in
 fastapi==0.168.3
     # via -r commercial/requirements.in
 h11==0.16.0

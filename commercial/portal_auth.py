@@ -61,6 +61,7 @@ class Auth:
     """Allow one session per enrollment and bound password cost independently of staff."""
 
     def __init__(self, settings: Settings):
+        self.settings = settings
         self.db = Database(settings.database)
         self.secret = settings.secret.get_secret_value().encode()
         self.ttl = min(settings.session_seconds, 1800)

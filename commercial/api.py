@@ -25,6 +25,7 @@ from . import (
     imports,
     incentives,
     orders,
+    private_profile,
     sales,
     sales_inputs,
     staff_chat,
@@ -261,6 +262,18 @@ def create_app(
     def change_customer(body: Write, session: _Auth, key: _Key) -> Row:
         """Perform one voluntary customer operation."""
         return customers.execute(service, session, body, str(key))
+
+    @api.post("/customers/private/read")
+    def read_private_customer(body: private_profile.StaffRead, session: _Auth) -> Row:
+        """Read or export encrypted private customer profile as an authorized owner."""
+        return private_profile.execute_staff(service, session, body)
+
+    @api.post("/customers/private/write")
+    def write_private_customer(
+        body: private_profile.StaffWrite, session: _Auth, key: _Key
+    ) -> Row:
+        """Perform one audited owner mutation on an encrypted private profile."""
+        return private_profile.execute_staff(service, session, body, str(key))
 
     @api.post("/sales/analysis")
     def change_analysis(body: modules.Change, session: _Auth, key: _Key) -> Row:

@@ -8,11 +8,20 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator
 
 from . import portal_access as access
+from . import private_profile
 from .campaign_portal import Participation, decide, wallet
 from .loyalty import Loyalty
 from .loyalty_rules import Points, Slug
-from .models import Identifier, Input, Password, Version
+from .models import Identifier, Input, Password, Settings, Version
 from .portal_auth import Auth, Subject, clear_session_codes
+from .private_profile import (
+    PortalPrivateClear,
+    PortalPrivateCommand,
+    PortalPrivateConfirm,
+    PortalPrivateExport,
+    PortalPrivateUpdate,
+    PortalPrivateView,
+)
 from .service import Refusal, Session
 from .store import Row
 
@@ -86,7 +95,18 @@ class Approve(Confirm):
 
 
 Command = Annotated[
-    Participation | Page | Proof | Join | Preferences | Close | Approve,
+    Participation
+    | Page
+    | Proof
+    | Join
+    | Preferences
+    | Close
+    | Approve
+    | PortalPrivateView
+    | PortalPrivateUpdate
+    | PortalPrivateClear
+    | PortalPrivateExport
+    | PortalPrivateConfirm,
     Field(discriminator="action"),
 ]
 
@@ -94,8 +114,9 @@ Command = Annotated[
 class Portal:
     """Keep current authorization and all dependent writes in one transaction."""
 
-    def __init__(self, conn: sqlite3.Connection, subject: Subject):
+    def __init__(self, conn: sqlite3.Connection, subject: Subject, settings: Settings):
         self.conn = conn
+        self.settings = settings
         self.scope = (subject.org, subject.branch)
         self.customer = subject.customer
         self.subject = subject
@@ -114,6 +135,7 @@ class Portal:
         return dict(
             row,
             visits=bool(row["visits"]),
+            private_profiles=bool(self.settings.private_profiles),
             number=self.subject.number,
             expires=self.subject.expires,
         )
@@ -337,12 +359,42 @@ class Portal:
             self.conn.execute(
                 "DELETE FROM portal_account WHERE customer_id=?", (self.customer,)
             )
+            private_profile.purge_on_close(
+                self.conn,
+                *self.scope,
+                self.customer,
+                actor_kind="titular",
+                actor_id=None,
+            )
             access.log(self.conn, self.customer, "consent", "visits-v1", False)
             access.log(self.conn, self.customer, "close", "portal-v1", False)
             return {}
-        if self.conn.execute(
-            "SELECT 1 FROM sales_freeze WHERE organization_id=?", (self.subject.org,)
-        ).fetchone():
+        frozen = bool(
+            self.conn.execute(
+                "SELECT 1 FROM sales_freeze WHERE organization_id=?",
+                (self.subject.org,),
+            ).fetchone()
+        )
+        if isinstance(
+            body,
+            (
+                PortalPrivateView,
+                PortalPrivateUpdate,
+                PortalPrivateClear,
+                PortalPrivateExport,
+                PortalPrivateConfirm,
+            ),
+        ):
+            private_cmd: PortalPrivateCommand = body
+            return private_profile.execute_portal(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                private_cmd,
+                frozen=frozen,
+            )
+        if frozen:
             raise Refusal(503, "unavailable")
         if isinstance(body, Participation):
             return decide(self.loyalty, self.customer, body)
@@ -371,8 +423,18 @@ class Portal:
 
 def execute(auth: Auth, session: Session, body: Command) -> Row:
     """Recheck the same session after expensive password work outside the lock."""
-    if isinstance(body, (Approve, Close)):
+    if isinstance(
+        body,
+        (
+            Approve,
+            Close,
+            PortalPrivateUpdate,
+            PortalPrivateClear,
+            PortalPrivateExport,
+            PortalPrivateConfirm,
+        ),
+    ):
         auth.recheck(session, body.password)
     with auth.db.transaction(write=True) as conn:
         subject = auth.subject(conn, session)
-        return Portal(conn, subject).perform(body)
+        return Portal(conn, subject, auth.settings).perform(body)
