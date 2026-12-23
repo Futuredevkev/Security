@@ -17,7 +17,14 @@ from .contact_preferences import (
     StaffContactRecordOptOut,
     StaffContactRecordProviderSuppression,
 )
-from .models import Identifier, Input, Password, Settings, Version
+from .models import (
+    Identifier,
+    Input,
+    Password,
+    Settings,
+    Version,
+    validate_email_address,
+)
 from .private_crypto import (
     PURPOSE_PROFILE,
     CipherEnvelope,
@@ -74,9 +81,6 @@ _KNOWN_PREFIXES = tuple(
         reverse=True,
     )
 )
-_LOCAL_EMAIL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$")
-_DOMAIN_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
-_TLD_RE = re.compile(r"^[a-z]{2,63}$")
 _E164_RE = re.compile(r"^\+[1-9][0-9]{6,14}$")
 _DIAL_RE = re.compile(r"^\+[1-9][0-9]{0,2}$")
 _FORMAT_STRIP_RE = re.compile(r"[\s().\-\u00a0]+")
@@ -172,32 +176,7 @@ def mask_phone(e164: str) -> str:
 
 def normalize_email(raw: str) -> str:
     """Validate an email without collapsing distinct local parts into one."""
-    value = raw.strip()
-    if (
-        not value
-        or len(value) > 254
-        or not value.isascii()
-        or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value)
-        or value.count("@") != 1
-    ):
-        raise ValueError("Invalid email address")
-    local, domain = value.split("@", 1)
-    if (
-        not _LOCAL_EMAIL_RE.fullmatch(local)
-        or local.startswith(".")
-        or local.endswith(".")
-        or ".." in local
-    ):
-        raise ValueError("Invalid email local part")
-    domain_lower = domain.lower()
-    if len(domain_lower) > 253 or "." not in domain_lower:
-        raise ValueError("Invalid email domain")
-    labels = domain_lower.split(".")
-    if any(not _DOMAIN_LABEL_RE.fullmatch(label) for label in labels):
-        raise ValueError("Invalid email domain label")
-    if not _TLD_RE.fullmatch(labels[-1]):
-        raise ValueError("Invalid email top-level domain")
-    return f"{local}@{domain_lower}"
+    return validate_email_address(raw)
 
 
 def mask_email(email: str) -> str:

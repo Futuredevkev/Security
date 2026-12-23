@@ -27,6 +27,7 @@ from . import (
     orders,
     private_photo,
     private_profile,
+    reward_email,
     reward_notices,
     sales,
     sales_inputs,
@@ -108,7 +109,16 @@ def create_app(
     """Construct the commercial application without importing Frigate."""
     service = Service(settings)
     runtime = Runtime(service)
-    dispatcher = RewardDispatcher(runtime, transports=reward_transports)
+    resolved_transports: dict[ExternalChannel, NoticeTransport] = {}
+    email_transport = reward_email.email_transport_from_settings(settings)
+    if email_transport is not None:
+        resolved_transports["email"] = email_transport
+    if reward_transports is not None:
+        resolved_transports.update(reward_transports)
+    active_transports: Mapping[ExternalChannel, NoticeTransport] | None = (
+        resolved_transports or None
+    )
+    dispatcher = RewardDispatcher(runtime, transports=active_transports)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -392,7 +402,7 @@ def create_app(
             session,
             body,
             worker_running=dispatcher.running,
-            transports=reward_transports,
+            transports=active_transports,
         )
 
     @api.post("/rewards/notices/write")
@@ -406,7 +416,7 @@ def create_app(
             body,
             str(key),
             worker_running=dispatcher.running,
-            transports=reward_transports,
+            transports=active_transports,
         )
 
     @api.post("/sales/orders")

@@ -20,6 +20,11 @@ from .private_crypto import (
     rotate_database_keys,
 )
 from .private_photo import prune_photo_orphans
+from .reward_email import (
+    SmtpCredentialsError,
+    validate_smtp_config,
+    write_smtp_credentials_file,
+)
 from .service import password_hasher
 from .store import Store
 
@@ -97,6 +102,12 @@ def main() -> None:
     prune = commands.add_parser("prune-private-photos")
     prune.add_argument("database", type=Path)
     prune.add_argument("photos_dir", type=Path)
+    smtp_creds = commands.add_parser("set-smtp-credentials")
+    smtp_creds.add_argument("credentials", type=Path)
+    smtp_creds.add_argument("username")
+    smtp_creds.add_argument("--credential-id", default="c1")
+    smtp_check = commands.add_parser("check-smtp-config")
+    smtp_check.add_argument("config", type=Path)
     args = parser.parse_args()
     try:
         if args.operation == "init":
@@ -130,6 +141,23 @@ def main() -> None:
                 f"Active photos: {counts['active']}, removed orphans: {counts['removed_orphans']}, "
                 f"removed temp files: {counts['removed_tmp']}, missing files: {counts['missing_files']}"
             )
+        elif args.operation == "set-smtp-credentials":
+            smtp_password = getpass.getpass("SMTP password: ")
+            if not smtp_password:
+                parser.error("SMTP password cannot be empty")
+            if smtp_password != getpass.getpass("Confirm SMTP password: "):
+                parser.error("SMTP passwords did not match")
+            cred_id = write_smtp_credentials_file(
+                args.credentials,
+                args.username,
+                smtp_password,
+                credential_id=args.credential_id,
+            )
+            print(f"Updated SMTP credentials (credential_id {cred_id})")
+        elif args.operation == "check-smtp-config":
+            cfg = Settings.model_validate_json(args.config.read_bytes())
+            summary = validate_smtp_config(cfg)
+            print(json.dumps(summary, indent=2, sort_keys=True))
         else:
             retire_key_from_file(args.keyring, args.database, args.key_id)
             print(f"Retired private key {args.key_id}")
@@ -137,6 +165,7 @@ def main() -> None:
         OSError,
         sqlite3.Error,
         CryptoError,
+        SmtpCredentialsError,
         DatabaseBusy,
         InvalidDatabase,
         ValidationError,
