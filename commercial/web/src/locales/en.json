@@ -597,6 +597,7 @@
     "issue": "Issue new QR",
     "revoke": "Revoke QR",
     "close": "Close registration",
+    "closureRequested": "Portal self-closure request pending. Finalize closure below before issuing new credentials.",
     "erase": "Erase profile",
     "history": "History",
     "export": "Export this page",

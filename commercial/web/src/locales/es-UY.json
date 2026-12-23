@@ -597,6 +597,7 @@
     "issue": "Emitir nuevo QR",
     "revoke": "Revocar QR",
     "close": "Dar de baja",
+    "closureRequested": "Hay una solicitud de baja desde el portal pendiente. Finalizá la baja antes de emitir nuevas credenciales.",
     "erase": "Eliminar perfil",
     "history": "Historial",
     "export": "Exportar esta página",

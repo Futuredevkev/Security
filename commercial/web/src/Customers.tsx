@@ -27,6 +27,7 @@ interface Profile extends Match {
   language: "en" | "es-UY";
   active: boolean;
   credential: boolean;
+  closure_requested?: boolean;
   created: number;
   count: number;
   last: number | null;
@@ -51,6 +52,8 @@ interface Result {
   id: string;
   version: number;
   code?: string;
+  title?: string;
+  hint?: string;
 }
 type Change = "edit" | "issue" | "revoke" | "consent" | "close" | "erase";
 type Done = (result: Result) => void;
@@ -104,7 +107,15 @@ function Desk(scope: Scope) {
     setResult(value);
     refresh((n) => n + 1);
   }
-  if (result?.code) return <Credential value={result.code} clear={setResult} />;
+  if (result?.code)
+    return (
+      <Credential
+        value={result.code}
+        title={result.title}
+        hint={result.hint}
+        clear={setResult}
+      />
+    );
   if (id)
     return (
       <Detail
@@ -163,12 +174,17 @@ function Desk(scope: Scope) {
 }
 function Credential({
   value,
+  title,
+  hint,
   clear,
 }: {
   value: string;
+  title?: string;
+  hint?: string;
   clear: (value: undefined) => void;
 }) {
   const { t } = useTranslation();
+  const heading = title ?? t("client.card");
   useEffect(() => {
     const timer = setTimeout(() => clear(undefined), 120000);
     return () => clearTimeout(timer);
@@ -176,17 +192,17 @@ function Credential({
   return (
     <section className="panel mx-auto grid max-w-sm justify-items-center gap-4 text-center print:bg-white print:text-black">
       <h2 role="status" className="font-semibold">
-        {t("client.card")}
+        {heading}
       </h2>
       <QRCodeSVG
         size={208}
         level="M"
         marginSize={4}
-        title={t("client.card")}
+        title={heading}
         value={value}
       />
       <code className="break-all font-mono">{value}</code>
-      <p className="print:hidden">{t("client.once")}</p>
+      <p className="print:hidden">{hint ?? t("client.once")}</p>
       <div className="flex gap-2 print:hidden">
         <Button onClick={() => window.print()}>{t("flow.print")}</Button>
         <Button variant="select" onClick={() => clear(undefined)}>
@@ -394,6 +410,12 @@ function Detail({
   });
   const owner = scope.session.role === "owner";
   const profile = query.data?.profile;
+  const recovery = useWrite(scope.session.csrf);
+  const canRecover =
+    Boolean(profile?.active) &&
+    !profile?.closure_requested &&
+    Boolean(scope.session.sales) &&
+    scope.session.role !== "cashier";
   function change(action: Change) {
     return (
       <Modal
@@ -467,6 +489,48 @@ function Detail({
                   )}
                 />
               )}
+              {profile.closure_requested && (
+                <p role="alert" className="basis-full text-sm font-medium">
+                  {t("client.closureRequested")}
+                </p>
+              )}
+              {canRecover &&
+                (scope.session.portal
+                  ? (["activate", "physical"] as const)
+                  : (["physical"] as const)
+                ).map((action) => (
+                  <Button
+                    key={action}
+                    type="button"
+                    disabled={recovery.busy}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          t("pos.verified") + " · " + profile.name,
+                        )
+                      )
+                        return;
+                      void recovery.write<{ id: string; code?: string }>(
+                        "sales/write",
+                        {
+                          branch_id: scope.branch_id,
+                          action,
+                          customer_id: profile.id,
+                        },
+                        (res) =>
+                          done({
+                            id: profile.id,
+                            version: profile.version,
+                            code: res.code,
+                            title: t("pos." + action),
+                            hint: t("pos.handoff"),
+                          }),
+                      );
+                    }}
+                  >
+                    {t("pos." + action)}
+                  </Button>
+                ))}
               {profile.active ? (
                 <>
                   {scope.session.synthetic_assistance && (
@@ -482,6 +546,7 @@ function Detail({
                 owner && change("erase")
               )}
             </div>
+            <ErrorNotice error={recovery.error} />
           </section>
           <section className="panel space-y-3">
             <h2 className="font-semibold">

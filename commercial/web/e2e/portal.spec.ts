@@ -1032,3 +1032,149 @@ test("portal web push: link device, explicit consent, shared-device sync revocat
       await new Promise<void>((done) => bridge.once("exit", () => done()));
   }
 });
+
+test("cardless invite customer recovers portal access directly from Customers detail", async ({
+  page,
+  browser,
+}) => {
+  const bridge = spawn(
+    process.env.COMMERCIAL_PYTHON ?? "python",
+    ["-u", "-m", "commercial.web.e2e.portal_bridge"],
+    { cwd: resolve("../.."), stdio: ["pipe", "pipe", "inherit"] },
+  );
+  const lines = createInterface({ input: bridge.stdout })[
+    Symbol.asyncIterator
+  ]();
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  let sequence = Promise.resolve();
+  try {
+    const first = await lines.next();
+    if (first.done) throw Error("Bridge failed to initialize");
+    const init = JSON.parse(first.value) as { code: string; org: string };
+    const bridgeRoute = (staff: boolean) => async (route: Route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (url.origin !== (staff ? "https://store.test" : "https://club.test")) {
+        errors.push(url.origin);
+        await route.abort();
+        return;
+      }
+      if (
+        url.pathname === "/" ||
+        (!staff && url.pathname === "/sw.js") ||
+        /^\/assets\/[\w.-]+$/.test(url.pathname)
+      ) {
+        await route.fulfill({
+          path: resolve(
+            staff ? "dist" : "portal/dist",
+            url.pathname === "/" ? "index.html" : url.pathname.slice(1),
+          ),
+          ...(url.pathname === "/sw.js"
+            ? { contentType: "text/javascript; charset=utf-8" }
+            : {}),
+        });
+        return;
+      }
+      if (!url.pathname.startsWith("/api/v1/")) {
+        await route.abort();
+        return;
+      }
+      const payload = {
+        staff,
+        method: req.method(),
+        path: url.pathname + url.search,
+        headers: await req.allHeaders(),
+        body: req.postData(),
+      };
+      const runRequest = async () => {
+        bridge.stdin.write(JSON.stringify(payload) + "\n");
+        const line = await lines.next();
+        if (line.done) throw Error("Bridge stopped");
+        await route.fulfill(JSON.parse(line.value));
+      };
+      const pending = sequence.then(runRequest, runRequest);
+      sequence = pending.catch(() => undefined);
+      await pending;
+    };
+
+    // 1. Customer enrolls via portal invite (no printed card exists) and signs out.
+    await page.route("**/*", bridgeRoute(false));
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.goto("https://club.test");
+    await button(en.register).click();
+    await page.getByLabel(en.code).fill(init.code);
+    await page.getByLabel(en.alias, { exact: true }).fill("Cardless Member");
+    await page.locator("input[name=password]").fill("Initial.secret.42");
+    await page.locator("input[name=repeat]").fill("Initial.secret.42");
+    await page.getByLabel(en.notice).check();
+    await button(en.register).click();
+    await expect(page.getByText("Cardless Member")).toBeVisible();
+    await button(en.logout).click();
+
+    // 2. Manager locates the cardless customer in Customers -> Detail and issues activate directly.
+    const managerCtx = await browser.newContext({
+      viewport: page.viewportSize() ?? undefined,
+      locale: "en-US",
+    });
+    const manager = await managerCtx.newPage();
+    let recoveryCode = "";
+    try {
+      await manager.route("**/*", bridgeRoute(true));
+      await manager.goto("https://store.test");
+      await manager.getByLabel("Organization ID").fill(init.org);
+      await manager.getByLabel("Username").fill("manager");
+      await manager.getByLabel("Password").fill("a test credential only");
+      const mBtn = (name: string) =>
+        manager.getByRole("button", { name, exact: true });
+      await mBtn("Sign in").click();
+      await expect(manager.getByRole("navigation")).toBeVisible();
+      const menu = manager.locator("#section-menu");
+      if (!(await mBtn("Customers").isVisible()) && (await menu.isVisible()))
+        await menu.click();
+      await mBtn("Customers").click();
+      await manager.getByRole("button", { name: /Cardless Member/ }).click();
+      await expect(
+        manager.getByRole("heading", { name: "Cardless Member" }),
+      ).toBeVisible();
+      // Direct recovery buttons exist without minting a printed card.
+      await expect(mBtn("Activate or recover portal access")).toBeVisible();
+      await expect(mBtn("Issue physical authorization")).toBeVisible();
+      manager.once("dialog", (d) => d.accept());
+      await mBtn("Activate or recover portal access").click();
+      const codeEl = manager.locator("code");
+      await expect(codeEl).toHaveText(/^[A-F0-9]{32}$/);
+      recoveryCode = (await codeEl.innerText()).trim();
+      await mBtn("Close").click();
+      await expect(manager.locator("code")).toHaveCount(0);
+    } finally {
+      await managerCtx.close();
+    }
+
+    // 3. Customer activates/recovers portal access with the one-time code and new password.
+    await button(en.activate).click();
+    await page.getByLabel(en.code).fill(recoveryCode);
+    const recoveredNumber = await page
+      .locator("input[name=number]")
+      .inputValue();
+    await page.locator("input[name=password]").fill("Recovered.secret.99");
+    await page.locator("input[name=repeat]").fill("Recovered.secret.99");
+    await page.getByLabel(en.linkNotice).check();
+    await button(en.activate).click();
+    await expect(page.getByText("Cardless Member")).toBeVisible();
+    await button(en.logout).click();
+
+    // Sign in again with the recovered number and new password.
+    await page.locator("input[name=number]").fill(recoveredNumber);
+    await page.locator("input[name=password]").fill("Recovered.secret.99");
+    await button(en.login).click();
+    await expect(page.getByText("Cardless Member")).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);
+    bridge.stdin.end();
+    if (bridge.exitCode === null)
+      await new Promise<void>((done) => bridge.once("exit", () => done()));
+  }
+});

@@ -27,7 +27,8 @@ from .service import Refusal, Service, Session
 from .store import Row, Store
 
 _PROFILE = """id,name,language,created,version,active,visits,
-              digest IS NOT NULL AS credential,count,last"""
+              digest IS NOT NULL AS credential,count,last,
+              EXISTS(SELECT 1 FROM portal_request WHERE customer_id=customer.id) AS closure_requested"""
 _SCOPE = "organization_id=? AND branch_id=?"
 
 
@@ -47,7 +48,10 @@ def _digest(code: str) -> str:
 def _profile(row: sqlite3.Row) -> Row:
     return {
         **dict(row),
-        **{key: bool(row[key]) for key in ("visits", "active", "credential")},
+        **{
+            key: bool(row[key])
+            for key in ("visits", "active", "credential", "closure_requested")
+        },
     }
 
 
