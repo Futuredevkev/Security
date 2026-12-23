@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
-from . import private_photo, reward_email, reward_sms
+from . import private_photo, reward_email, reward_sms, reward_whatsapp
 from .contact_preferences import (
     MultiChannelVerificationSender,
     VerificationSender,
@@ -60,6 +60,11 @@ def _build_verification_sender(settings: Settings) -> VerificationSender | None:
     sms_sender = reward_sms.sms_verification_sender_from_settings(settings)
     if sms_sender is not None:
         senders["sms"] = sms_sender
+    whatsapp_sender = reward_whatsapp.whatsapp_verification_sender_from_settings(
+        settings
+    )
+    if whatsapp_sender is not None:
+        senders["whatsapp"] = whatsapp_sender
     if not senders:
         return None
     return MultiChannelVerificationSender(senders)

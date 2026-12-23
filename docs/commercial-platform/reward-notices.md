@@ -1,6 +1,6 @@
 # Reward Notice Lifecycle, Portal Inbox, and Supervised Local Outbox
 
-Status: **Implemented and locally tested** (Branch `05`, `codex/reward-notice-lifecycle`; external adapters added in Branches `08` through `11`: [reward-email.md](reward-email.md), [reward-sms.md](reward-sms.md), [reward-push.md](reward-push.md)).
+Status: **Implemented and locally tested** (Branch `05`, `codex/reward-notice-lifecycle`; external adapters added in Branches `08` through `11`: [reward-email.md](reward-email.md), [reward-sms.md](reward-sms.md), [reward-whatsapp.md](reward-whatsapp.md), [reward-push.md](reward-push.md)).
 Not yet enabled for live operations: production activation requires local legal review, explicit host opt-in (`Settings.reward_dispatcher=true`), provider credentials, and owner unpause.
 
 ## 1. Authoritative Business Transition

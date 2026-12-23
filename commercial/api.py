@@ -31,6 +31,7 @@ from . import (
     reward_notices,
     reward_push,
     reward_sms,
+    reward_whatsapp,
     sales,
     sales_inputs,
     staff_chat,
@@ -118,6 +119,9 @@ def create_app(
     sms_transport = reward_sms.sms_transport_from_settings(settings)
     if sms_transport is not None:
         resolved_transports["sms"] = sms_transport
+    whatsapp_transport = reward_whatsapp.whatsapp_transport_from_settings(settings)
+    if whatsapp_transport is not None:
+        resolved_transports["whatsapp"] = whatsapp_transport
     push_transport = reward_push.push_transport_from_settings(settings)
     if push_transport is not None:
         resolved_transports["push"] = push_transport
