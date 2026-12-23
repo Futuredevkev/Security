@@ -40,6 +40,7 @@ from .reward_whatsapp import (
     validate_whatsapp_config,
     write_whatsapp_credentials_file,
 )
+from .sales_verification import inspect_failed_outbox, reverify_failed_outbox
 from .service import password_hasher
 from .store import Store
 
@@ -142,6 +143,13 @@ def main() -> None:
     wa_creds.add_argument("--with-app-secret", action="store_true")
     wa_check = commands.add_parser("check-whatsapp-config")
     wa_check.add_argument("config", type=Path)
+    outbox_inspect = commands.add_parser("inspect-sales-outbox")
+    outbox_inspect.add_argument("database", type=Path)
+    outbox_inspect.add_argument("--organization", default=None)
+    outbox_reverify = commands.add_parser("reverify-sales-outbox")
+    outbox_reverify.add_argument("database", type=Path)
+    outbox_reverify.add_argument("organization")
+    outbox_reverify.add_argument("--confirm", action="store_true")
     args = parser.parse_args()
     try:
         if args.operation == "init":
@@ -256,6 +264,22 @@ def main() -> None:
             cfg = Settings.model_validate_json(args.config.read_bytes())
             summary = validate_whatsapp_config(cfg)
             print(json.dumps(summary, indent=2, sort_keys=True))
+        elif args.operation == "inspect-sales-outbox":
+            items = inspect_failed_outbox(args.database, args.organization)
+            print(
+                json.dumps(
+                    {"count": len(items), "items": items},
+                    indent=2,
+                    sort_keys=True,
+                )
+            )
+        elif args.operation == "reverify-sales-outbox":
+            summary = reverify_failed_outbox(
+                args.database, args.organization, confirm=args.confirm
+            )
+            print(json.dumps(summary, indent=2, sort_keys=True))
+            if args.confirm and not summary["ready_to_resume"]:
+                parser.exit(1, "Sales outbox re-verification failed closed\n")
         else:
             retire_key_from_file(args.keyring, args.database, args.key_id)
             print(f"Retired private key {args.key_id}")

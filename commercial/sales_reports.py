@@ -428,6 +428,7 @@ def check(
     ).fetchone()
     return dict(
         mismatches=errors + failed,
+        failed_checks=int(failed),
         open_requests=pending,
         frozen=frozen,
         verified=verified,

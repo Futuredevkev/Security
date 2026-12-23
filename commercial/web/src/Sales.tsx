@@ -409,6 +409,7 @@ function Check({ op, session, branch_id }: Desk) {
   const time = useTime(session);
   const q = useSaleRead<{
     mismatches: number;
+    failed_checks?: number;
     verified: number;
     pending_checks: number;
     oldest_check: number | null;
@@ -417,11 +418,16 @@ function Check({ op, session, branch_id }: Desk) {
     frozen: boolean;
   }>({ session, branch_id }, { action: "reconcile" });
   if (!q.data) return <Loading {...q} />;
+  const failedChecks = q.data.failed_checks ?? 0;
   return (
     <section className="panel grid gap-4">
       <p>
         {t("pos.mismatches")} · {q.data.mismatches}
       </p>
+      <p>
+        {t("pos.failedChecks")} · {failedChecks}
+      </p>
+      {failedChecks > 0 && <p role="alert">{t("pos.failedChecksHint")}</p>}
       <p>
         {t("pos.open_requests")} · {q.data.open_requests}
       </p>
