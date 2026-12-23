@@ -31,6 +31,7 @@ _MIGRATIONS = tuple(
         "014_analysis.sql",
         "015_private_profile.sql",
         "016_private_photo.sql",
+        "017_contact_preferences.sql",
     )
 )
 _BUSY_SECONDS = 1.0
@@ -305,6 +306,39 @@ class Database:
                             """UPDATE customer_private_photo
                             SET revalidation_required=1,version=version+1,updated_ts=unixepoch()
                             WHERE revalidation_required=0"""
+                        )
+                        # Destroy open verification challenges and require post-restore consent reconciliation.
+                        snapshot.execute("DELETE FROM customer_contact_challenge")
+                        snapshot.execute(
+                            """INSERT INTO customer_contact_consent_event
+                            (organization_id,branch_id,customer_id,ts,purpose,channel,
+                             notice_version,consent_version,action,decision,actor_kind,
+                             actor_id,source,reason)
+                            SELECT organization_id,branch_id,customer_id,unixepoch(),
+                                   purpose,channel,notice_version,version+1,
+                                   'restore_flag',NULL,'system',NULL,'recovery','recovery'
+                            FROM customer_contact_consent
+                            WHERE granted=1 AND revalidation_required=0"""
+                        )
+                        snapshot.execute(
+                            """UPDATE customer_contact_consent
+                            SET revalidation_required=1,version=version+1,updated_ts=unixepoch()
+                            WHERE granted=1 AND revalidation_required=0"""
+                        )
+                        snapshot.execute(
+                            """INSERT INTO customer_contact_event
+                            (organization_id,branch_id,customer_id,ts,destination_type,
+                             destination_version,channel,action,actor_kind,actor_id,reason)
+                            SELECT organization_id,branch_id,customer_id,unixepoch(),
+                                   destination_type,destination_version,NULL,
+                                   'restore_flag','system',NULL,'recovery'
+                            FROM customer_contact_verification
+                            WHERE revoked_ts IS NULL AND revalidation_required=0"""
+                        )
+                        snapshot.execute(
+                            """UPDATE customer_contact_verification
+                            SET revalidation_required=1,updated_ts=unixepoch()
+                            WHERE revoked_ts IS NULL AND revalidation_required=0"""
                         )
             # A same-filesystem hard link publishes the finished file atomically
             # and fails if another process created the destination in the meantime.

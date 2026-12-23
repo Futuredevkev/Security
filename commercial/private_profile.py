@@ -11,7 +11,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator, model_validator
 
-from . import private_photo
+from . import contact_preferences, private_photo
+from .contact_preferences import (
+    StaffContactHistory,
+    StaffContactRecordOptOut,
+    StaffContactRecordProviderSuppression,
+)
 from .models import Identifier, Input, Password, Settings, Version
 from .private_crypto import (
     PURPOSE_PROFILE,
@@ -336,7 +341,12 @@ class StaffRevalidate(StaffScope):
 
 
 StaffRead = Annotated[
-    StaffSummary | StaffReveal | StaffExport | StaffHistory | StaffPhotoHistory,
+    StaffSummary
+    | StaffReveal
+    | StaffExport
+    | StaffHistory
+    | StaffPhotoHistory
+    | StaffContactHistory,
     Field(discriminator="action"),
 ]
 StaffWrite = Annotated[
@@ -345,7 +355,9 @@ StaffWrite = Annotated[
     | StaffClear
     | StaffRevalidate
     | StaffPhotoDelete
-    | StaffPhotoRevalidate,
+    | StaffPhotoRevalidate
+    | StaffContactRecordOptOut
+    | StaffContactRecordProviderSuppression,
     Field(discriminator="action"),
 ]
 
@@ -624,6 +636,8 @@ def _upsert(
         old_payload: dict[str, object] = {}
         profile_ref = secrets.token_hex(16)
         next_version = 1
+        phone_changed = False
+        email_changed = False
         phone_version = 1 if body.phone is not None else 0
         email_version = 1 if body.email is not None else 0
     else:
@@ -634,8 +648,10 @@ def _upsert(
         next_version = expected_version + 1
         old_phone = old_payload.get("phone")
         old_email = old_payload.get("email")
-        phone_version = int(existing["phone_version"]) + int(body.phone != old_phone)
-        email_version = int(existing["email_version"]) + int(body.email != old_email)
+        phone_changed = body.phone != old_phone
+        email_changed = body.email != old_email
+        phone_version = int(existing["phone_version"]) + int(phone_changed)
+        email_version = int(existing["email_version"]) + int(email_changed)
 
     whatsapp_flag = bool(body.whatsapp_available and body.phone is not None)
     payload: dict[str, object] = {
@@ -750,6 +766,30 @@ def _upsert(
         evidence_ref=evidence_ref,
         fields_mask=changed_fields,
     )
+    if phone_changed:
+        contact_preferences.invalidate_destination_in_tx(
+            conn,
+            org,
+            branch,
+            customer_id,
+            destination_type="phone",
+            destination_version=phone_version,
+            actor_kind=actor_kind,
+            actor_id=actor_id,
+            ts=ts,
+        )
+    if email_changed:
+        contact_preferences.invalidate_destination_in_tx(
+            conn,
+            org,
+            branch,
+            customer_id,
+            destination_type="email",
+            destination_version=email_version,
+            actor_kind=actor_kind,
+            actor_id=actor_id,
+            ts=ts,
+        )
     return {
         "profile_ref": profile_ref,
         "version": next_version,
@@ -880,6 +920,17 @@ def execute_staff(
             photo_meta = private_photo.photo_summary(conn, org, branch, customer_id)
             row = _profile_row(conn, org, branch, customer_id)
             if row is None:
+                contact_meta = contact_preferences.contact_summary(
+                    conn,
+                    service.settings,
+                    org,
+                    branch,
+                    customer_id,
+                    profile_row=None,
+                    payload=None,
+                    customer_active=active,
+                    org_frozen=frozen,
+                )
                 _log_event(
                     conn,
                     org,
@@ -915,8 +966,20 @@ def execute_staff(
                     "assisted_pending": False,
                     "updated_ts": None,
                     **photo_meta,
+                    "contact": contact_meta,
                 }
             payload = _decrypt_row(service.settings, row)
+            contact_meta = contact_preferences.contact_summary(
+                conn,
+                service.settings,
+                org,
+                branch,
+                customer_id,
+                profile_row=row,
+                payload=payload,
+                customer_active=active,
+                org_frozen=frozen,
+            )
             ref = str(row["profile_ref"])
             _log_event(
                 conn,
@@ -934,6 +997,7 @@ def execute_staff(
             return {
                 **_masked_summary(row, payload, str(customer["language"]), active),
                 **photo_meta,
+                "contact": contact_meta,
             }
 
         if isinstance(body, StaffReveal):
@@ -1003,14 +1067,44 @@ def execute_staff(
                 include_actor_id=True,
             )
 
+        if isinstance(body, StaffContactHistory):
+            row = _profile_row(conn, org, branch, customer_id)
+            ref = str(row["profile_ref"]) if row else branch
+            store.audit(actor, "private_contact.history", ref, branch)
+            return contact_preferences.contact_events_page(
+                conn,
+                org,
+                branch,
+                customer_id,
+                before=body.before,
+                include_actor_id=True,
+            )
+
         if isinstance(body, StaffExport):
             row = _profile_row(conn, org, branch, customer_id)
             profile_data: Row | None = None
             export_ref: str | None = None
+            export_payload: dict[str, object] | None = None
             if row is not None:
-                payload = _decrypt_row(service.settings, row)
+                export_payload = _decrypt_row(service.settings, row)
                 export_ref = str(row["profile_ref"])
-                profile_data = _decrypted_view(row, payload, str(customer["language"]))
+                profile_data = _decrypted_view(
+                    row, export_payload, str(customer["language"])
+                )
+            contact_meta = contact_preferences.contact_summary(
+                conn,
+                service.settings,
+                org,
+                branch,
+                customer_id,
+                profile_row=row,
+                payload=export_payload,
+                customer_active=active,
+                org_frozen=frozen,
+            )
+            contact_history = contact_preferences.contact_events_page(
+                conn, org, branch, customer_id, include_actor_id=False
+            )
             _log_event(
                 conn,
                 org,
@@ -1040,6 +1134,11 @@ def execute_staff(
                 "private_photo_events": private_photo.photo_events_page(
                     conn, org, branch, customer_id, include_actor_id=False
                 )["items"],
+                "contact_verification": contact_meta["verification"],
+                "contact_consents": contact_meta["consents"],
+                "contact_suppressions": contact_meta["suppressions"],
+                "contact_consent_events": contact_history["consent_events"],
+                "contact_events": contact_history["contact_events"],
                 "awards": customer_awards(conn, org, branch, customer_id),
             }
 
@@ -1132,6 +1231,14 @@ def execute_staff(
                 actor_id=str(actor["id"]),
                 purpose=body.purpose,
             )
+            contact_preferences.purge_on_clear(
+                conn,
+                org,
+                branch,
+                customer_id,
+                actor_kind="owner",
+                actor_id=str(actor["id"]),
+            )
             result = {"profile_ref": ref, "cleared": True}
             audit_action = "private_profile.clear"
             audit_target = ref
@@ -1151,6 +1258,31 @@ def execute_staff(
             )
             audit_action = "private_photo.revalidate"
             audit_target = str(result["photo_id"])
+        elif isinstance(body, StaffContactRecordOptOut):
+            row = _profile_row(conn, org, branch, customer_id)
+            result = contact_preferences.record_opt_out_staff_in_tx(
+                conn,
+                service.settings,
+                org,
+                branch,
+                customer_id,
+                str(actor["id"]),
+                body,
+            )
+            audit_action = "private_contact.record_opt_out"
+            audit_target = str(row["profile_ref"]) if row else branch
+        elif isinstance(body, StaffContactRecordProviderSuppression):
+            result = contact_preferences.record_provider_suppression_staff_in_tx(
+                conn,
+                service.settings,
+                org,
+                branch,
+                customer_id,
+                str(actor["id"]),
+                body,
+            )
+            audit_action = "private_contact.provider_suppression"
+            audit_target = str(result["suppression_id"])
         else:
             # StaffRevalidate
             if frozen:
@@ -1236,10 +1368,27 @@ def execute_portal(
         row = _profile_row(conn, org, branch, customer_id)
         profile_data: Row | None = None
         ref: str | None = None
+        export_payload: dict[str, object] | None = None
         if row is not None:
-            payload = _decrypt_row(settings, row)
+            export_payload = _decrypt_row(settings, row)
             ref = str(row["profile_ref"])
-            profile_data = _decrypted_view(row, payload, str(customer["language"]))
+            profile_data = _decrypted_view(
+                row, export_payload, str(customer["language"])
+            )
+        contact_meta = contact_preferences.contact_summary(
+            conn,
+            settings,
+            org,
+            branch,
+            customer_id,
+            profile_row=row,
+            payload=export_payload,
+            customer_active=True,
+            org_frozen=frozen,
+        )
+        contact_history = contact_preferences.contact_events_page(
+            conn, org, branch, customer_id, include_actor_id=False
+        )
         _log_event(
             conn,
             org,
@@ -1271,6 +1420,11 @@ def execute_portal(
             "private_photo_events": private_photo.photo_events_page(
                 conn, org, branch, customer_id, include_actor_id=False
             )["items"],
+            "contact_verification": contact_meta["verification"],
+            "contact_consents": contact_meta["consents"],
+            "contact_suppressions": contact_meta["suppressions"],
+            "contact_consent_events": contact_history["consent_events"],
+            "contact_events": contact_history["contact_events"],
             "awards": customer_awards(conn, org, branch, customer_id),
         }
 
@@ -1306,6 +1460,14 @@ def execute_portal(
             actor_id=None,
             purpose="self_service",
         )
+        contact_preferences.purge_on_clear(
+            conn,
+            org,
+            branch,
+            customer_id,
+            actor_kind="titular",
+            actor_id=None,
+        )
         if purged_photo and unlink_photos is not None:
             unlink_photos.append(purged_photo)
         return {"cleared": True}
@@ -1317,6 +1479,18 @@ def execute_portal(
         photo_meta = private_photo.photo_summary(conn, org, branch, customer_id)
         row = _profile_row(conn, org, branch, customer_id)
         if row is None:
+            contact_meta = contact_preferences.contact_summary(
+                conn,
+                settings,
+                org,
+                branch,
+                customer_id,
+                profile_row=None,
+                payload=None,
+                customer_active=True,
+                org_frozen=frozen,
+                include_pending_challenge=True,
+            )
             return {
                 "exists": False,
                 "profile_ref": None,
@@ -1337,11 +1511,25 @@ def execute_portal(
                 "assisted_pending": False,
                 "updated_ts": None,
                 **photo_meta,
+                "contact": contact_meta,
             }
         payload = _decrypt_row(settings, row)
+        contact_meta = contact_preferences.contact_summary(
+            conn,
+            settings,
+            org,
+            branch,
+            customer_id,
+            profile_row=row,
+            payload=payload,
+            customer_active=True,
+            org_frozen=frozen,
+            include_pending_challenge=True,
+        )
         return {
             **_decrypted_view(row, payload, str(customer["language"])),
             **photo_meta,
+            "contact": contact_meta,
         }
 
     if isinstance(body, PortalPrivateConfirm):

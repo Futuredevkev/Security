@@ -107,6 +107,34 @@ class PrivateCipher:
             info=info,
         ).derive(master)
 
+    def key_ids(self) -> tuple[str, ...]:
+        """Return all configured key identifiers in deterministic order."""
+        return tuple(self._keys)
+
+    def mac_hex(
+        self,
+        data: bytes,
+        *,
+        purpose: bytes,
+        key_id: str | None = None,
+    ) -> tuple[str, str]:
+        """Compute a keyed HMAC-SHA256 hex digest using a purpose-bound subkey."""
+        selected = key_id or self.active_key_id
+        subkey = self._subkey(selected, purpose)
+        return selected, hmac.digest(subkey, data, "sha256").hex()
+
+    def verify_mac(
+        self,
+        data: bytes,
+        expected_hex: str,
+        *,
+        purpose: bytes,
+        key_id: str,
+    ) -> bool:
+        """Verify a hex HMAC-SHA256 digest in constant time under a specific key."""
+        _, actual = self.mac_hex(data, purpose=purpose, key_id=key_id)
+        return hmac.compare_digest(actual.encode("ascii"), expected_hex.encode("ascii"))
+
     def encrypt_bytes(
         self,
         plaintext: bytes,
@@ -348,10 +376,45 @@ def unlink_encrypted_blob(photos_dir: Path | None, photo_id: str | None) -> None
         pass
 
 
+def suppression_mac_input(
+    org_id: str, destination_type: str, normalized_destination: str
+) -> bytes:
+    """Build canonical HMAC input for an organization-scoped destination index."""
+    return json.dumps(
+        ["dest-v1", org_id, destination_type, normalized_destination],
+        separators=(",", ":"),
+        ensure_ascii=True,
+    ).encode("ascii")
+
+
+def verification_mac_input(
+    org_id: str,
+    branch_id: str,
+    customer_id: str,
+    destination_type: str,
+    destination_version: int,
+    normalized_destination: str,
+) -> bytes:
+    """Build canonical HMAC input binding verification to subject and version."""
+    return json.dumps(
+        [
+            "verify-dest-v1",
+            org_id,
+            branch_id,
+            customer_id,
+            destination_type,
+            destination_version,
+            normalized_destination,
+        ],
+        separators=(",", ":"),
+        ensure_ascii=True,
+    ).encode("ascii")
+
+
 def rotate_database_keys(
     database: Path, keyring_path: Path, photos_dir: Path | None = None
 ) -> dict[str, int]:
-    """Re-encrypt all private profile rows and encrypted photo blobs to active_key_id."""
+    """Re-encrypt all private profiles, photos, verifications, and suppressions."""
     keyring = load_keyring_file(keyring_path)
     cipher = PrivateCipher.from_keyring(keyring)
     target = cipher.active_key_id
@@ -360,19 +423,23 @@ def rotate_database_keys(
     already_current = 0
     photos_rotated = 0
     photos_already_current = 0
+    verifications_rotated = 0
+    suppressions_rotated = 0
     created_photo_ids: list[str] = []
     retired_photo_ids: list[str] = []
+    profile_destinations: dict[tuple[str, str, str], dict[str, tuple[int, str]]] = {}
     try:
         with Database(database).transaction(write=True) as conn:
             rows = conn.execute(
                 """SELECT organization_id, branch_id, customer_id, profile_ref,
-                          enc_version, key_id, nonce, ciphertext
+                          enc_version, key_id, nonce, ciphertext,
+                          phone_version, email_version
                    FROM customer_private_profile"""
             ).fetchall()
             for row in rows:
-                if row["key_id"] == target:
-                    already_current += 1
-                    continue
+                org_id = str(row["organization_id"])
+                branch_id = str(row["branch_id"])
+                customer_id = str(row["customer_id"])
                 envelope = CipherEnvelope(
                     enc_version=int(row["enc_version"]),
                     key_id=str(row["key_id"]),
@@ -381,17 +448,33 @@ def rotate_database_keys(
                 )
                 plaintext = cipher.decrypt_bytes(
                     envelope,
-                    org_id=str(row["organization_id"]),
-                    branch_id=str(row["branch_id"]),
-                    customer_id=str(row["customer_id"]),
+                    org_id=org_id,
+                    branch_id=branch_id,
+                    customer_id=customer_id,
                     record_type="profile",
                     purpose=PURPOSE_PROFILE,
                 )
+                try:
+                    decoded = json.loads(plaintext.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    raise DecryptionError("Corrupt encrypted payload") from exc
+                if isinstance(decoded, dict):
+                    dests: dict[str, tuple[int, str]] = {}
+                    phone_val = decoded.get("phone")
+                    email_val = decoded.get("email")
+                    if isinstance(phone_val, str):
+                        dests["phone"] = (int(row["phone_version"]), phone_val)
+                    if isinstance(email_val, str):
+                        dests["email"] = (int(row["email_version"]), email_val)
+                    profile_destinations[(org_id, branch_id, customer_id)] = dests
+                if row["key_id"] == target:
+                    already_current += 1
+                    continue
                 fresh = cipher.encrypt_bytes(
                     plaintext,
-                    org_id=str(row["organization_id"]),
-                    branch_id=str(row["branch_id"]),
-                    customer_id=str(row["customer_id"]),
+                    org_id=org_id,
+                    branch_id=branch_id,
+                    customer_id=customer_id,
                     record_type="profile",
                     purpose=PURPOSE_PROFILE,
                     key_id=target,
@@ -406,9 +489,9 @@ def rotate_database_keys(
                         fresh.nonce,
                         fresh.ciphertext,
                         now,
-                        row["organization_id"],
-                        row["branch_id"],
-                        row["customer_id"],
+                        org_id,
+                        branch_id,
+                        customer_id,
                     ),
                 )
                 conn.execute(
@@ -417,9 +500,9 @@ def rotate_database_keys(
                         actor_kind, actor_id, action, purpose, evidence_ref, fields_mask)
                        VALUES (?, ?, ?, ?, ?, 'system', NULL, 'key_rotate', 'maintenance', ?, NULL)""",
                     (
-                        row["organization_id"],
-                        row["branch_id"],
-                        row["customer_id"],
+                        org_id,
+                        branch_id,
+                        customer_id,
                         row["profile_ref"],
                         now,
                         target,
@@ -509,6 +592,145 @@ def rotate_database_keys(
                 )
                 retired_photo_ids.append(old_id)
                 photos_rotated += 1
+
+            # Re-key active destination verifications and clear stale/revoked ones.
+            ver_rows = conn.execute(
+                """SELECT organization_id, branch_id, customer_id,
+                          destination_type, destination_version, key_id,
+                          dest_hmac, revoked_ts
+                   FROM customer_contact_verification"""
+            ).fetchall()
+            for row in ver_rows:
+                if row["key_id"] == target:
+                    continue
+                org_id = str(row["organization_id"])
+                branch_id = str(row["branch_id"])
+                customer_id = str(row["customer_id"])
+                dest_type = str(row["destination_type"])
+                dest_version = int(row["destination_version"])
+                current = profile_destinations.get(
+                    (org_id, branch_id, customer_id), {}
+                ).get(dest_type)
+                if (
+                    row["revoked_ts"] is not None
+                    or current is None
+                    or current[0] != dest_version
+                ):
+                    conn.execute(
+                        """DELETE FROM customer_contact_verification
+                           WHERE customer_id=? AND destination_type=?""",
+                        (customer_id, dest_type),
+                    )
+                    continue
+                mac_data = verification_mac_input(
+                    org_id, branch_id, customer_id, dest_type, dest_version, current[1]
+                )
+                if not cipher.verify_mac(
+                    mac_data,
+                    str(row["dest_hmac"]),
+                    purpose=PURPOSE_VERIFICATION,
+                    key_id=str(row["key_id"]),
+                ):
+                    raise DecryptionError("Stored verification MAC mismatch")
+                _, new_hmac = cipher.mac_hex(
+                    mac_data, purpose=PURPOSE_VERIFICATION, key_id=target
+                )
+                conn.execute(
+                    """UPDATE customer_contact_verification
+                       SET key_id=?, dest_hmac=?, updated_ts=?
+                       WHERE customer_id=? AND destination_type=?""",
+                    (target, new_hmac, now, customer_id, dest_type),
+                )
+                conn.execute(
+                    """INSERT INTO customer_contact_event
+                       (organization_id, branch_id, customer_id, ts,
+                        destination_type, destination_version, channel,
+                        action, actor_kind, actor_id, reason, evidence_ref)
+                       VALUES (?, ?, ?, ?, ?, ?, NULL, 'key_rotate', 'system', NULL, 'maintenance', ?)""",
+                    (
+                        org_id,
+                        branch_id,
+                        customer_id,
+                        now,
+                        dest_type,
+                        dest_version,
+                        target,
+                    ),
+                )
+                verifications_rotated += 1
+
+            # Ephemeral verification challenges under retired keys are invalidated offline.
+            conn.execute(
+                "DELETE FROM customer_contact_challenge WHERE key_id != ?",
+                (target,),
+            )
+
+            # Re-key encrypted suppression blind indexes and ciphertext envelopes.
+            sup_rows = conn.execute(
+                """SELECT id, organization_id, branch_id, destination_type,
+                          enc_version, key_id, dest_hmac, nonce, ciphertext
+                   FROM customer_contact_suppression"""
+            ).fetchall()
+            for row in sup_rows:
+                if row["key_id"] == target:
+                    continue
+                sup_id = str(row["id"])
+                org_id = str(row["organization_id"])
+                branch_scope = str(row["branch_id"]) if row["branch_id"] else ""
+                dest_type = str(row["destination_type"])
+                envelope = CipherEnvelope(
+                    enc_version=int(row["enc_version"]),
+                    key_id=str(row["key_id"]),
+                    nonce=bytes(row["nonce"]),
+                    ciphertext=bytes(row["ciphertext"]),
+                )
+                decoded = cipher.decrypt_json(
+                    envelope,
+                    org_id=org_id,
+                    branch_id=branch_scope,
+                    customer_id=sup_id,
+                    record_type="suppression",
+                    purpose=PURPOSE_VERIFICATION,
+                )
+                dest_value = decoded.get("destination")
+                if not isinstance(dest_value, str):
+                    raise DecryptionError("Corrupt encrypted suppression payload")
+                mac_data = suppression_mac_input(org_id, dest_type, dest_value)
+                if not cipher.verify_mac(
+                    mac_data,
+                    str(row["dest_hmac"]),
+                    purpose=PURPOSE_VERIFICATION,
+                    key_id=str(row["key_id"]),
+                ):
+                    raise DecryptionError("Stored suppression MAC mismatch")
+                _, new_hmac = cipher.mac_hex(
+                    mac_data, purpose=PURPOSE_VERIFICATION, key_id=target
+                )
+                fresh = cipher.encrypt_json(
+                    {"destination": dest_value},
+                    org_id=org_id,
+                    branch_id=branch_scope,
+                    customer_id=sup_id,
+                    record_type="suppression",
+                    purpose=PURPOSE_VERIFICATION,
+                    key_id=target,
+                )
+                conn.execute(
+                    """UPDATE customer_contact_suppression
+                       SET enc_version=?, key_id=?, dest_hmac=?, nonce=?,
+                           ciphertext=?, updated_ts=?
+                       WHERE id=?""",
+                    (
+                        fresh.enc_version,
+                        fresh.key_id,
+                        new_hmac,
+                        fresh.nonce,
+                        fresh.ciphertext,
+                        now,
+                        sup_id,
+                    ),
+                )
+                suppressions_rotated += 1
     except Exception:
         for created_id in created_photo_ids:
             unlink_encrypted_blob(photos_dir, created_id)
@@ -524,6 +746,8 @@ def rotate_database_keys(
         "photos_rotated": photos_rotated,
         "photos_already_current": photos_already_current,
         "photos_total": photos_rotated + photos_already_current,
+        "verifications_rotated": verifications_rotated,
+        "suppressions_rotated": suppressions_rotated,
     }
 
 
@@ -535,16 +759,18 @@ def retire_key_from_file(keyring_path: Path, database: Path, key_id: str) -> Non
     if key_id == current.active_key_id:
         raise ValueError("Cannot retire the active key")
     with Database(database).transaction() as conn:
-        in_use_profile = conn.execute(
-            "SELECT 1 FROM customer_private_profile WHERE key_id=? LIMIT 1",
-            (key_id,),
-        ).fetchone()
-        in_use_photo = conn.execute(
-            "SELECT 1 FROM customer_private_photo WHERE key_id=? LIMIT 1",
-            (key_id,),
-        ).fetchone()
-    if in_use_profile or in_use_photo:
-        raise ValueError("Key is still referenced by stored private data")
+        for table in (
+            "customer_private_profile",
+            "customer_private_photo",
+            "customer_contact_verification",
+            "customer_contact_challenge",
+            "customer_contact_suppression",
+        ):
+            if conn.execute(
+                f"SELECT 1 FROM {table} WHERE key_id=? LIMIT 1",
+                (key_id,),
+            ).fetchone():
+                raise ValueError("Key is still referenced by stored private data")
     keys = {k: v.get_secret_value() for k, v in current.keys.items() if k != key_id}
     payload: dict[str, object] = {
         "active_key_id": current.active_key_id,

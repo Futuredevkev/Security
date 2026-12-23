@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
 from . import private_photo
+from .contact_preferences import VerificationSender
 from .db import DatabaseBusy, InvalidDatabase
 from .models import Settings
 from .portal_auth import Auth, Login, Register
@@ -45,7 +46,11 @@ async def _read_bounded_body(request: Request, max_bytes: int) -> bytes:
     return bytes(chunks)
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(
+    settings: Settings,
+    *,
+    verification_sender: VerificationSender | None = None,
+) -> FastAPI:
     """Create only customer routes, without staff, telemetry or NVR handlers."""
     origin = settings.portal_origin
     if not origin or not settings.sales or not settings.customers:
@@ -181,7 +186,7 @@ def create_app(settings: Settings) -> FastAPI:
         session = Session(
             request.cookies.get(_COOKIE, ""), request.headers.get("X-CSRF-Token", "")
         )
-        result = execute(auth, session, body)
+        result = execute(auth, session, body, verification_sender=verification_sender)
         if body.action in ("close", "logout"):
             response.delete_cookie(
                 _COOKIE, secure=True, httponly=True, samesite="strict"

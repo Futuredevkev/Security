@@ -208,6 +208,10 @@ class Auth:
                 "DELETE FROM customer_private_photo_grant WHERE customer_id=? AND actor_kind='titular'",
                 (row[0],),
             )
+            conn.execute(
+                "DELETE FROM customer_contact_challenge WHERE customer_id=? AND status='pending'",
+                (row[0],),
+            )
             access.log(conn, row[0], "login")
         return token, dict(csrf=self.csrf(token))
 

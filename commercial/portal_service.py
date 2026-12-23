@@ -1,5 +1,6 @@
 """Customer self-service operations with no client-provided account scope."""
 
+import logging
 import secrets
 import sqlite3
 import time
@@ -7,9 +8,18 @@ from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 
+from . import contact_preferences, private_photo, private_profile
 from . import portal_access as access
-from . import private_photo, private_profile
 from .campaign_portal import Participation, decide, wallet
+from .contact_preferences import (
+    PortalContactConsentSet,
+    PortalContactOptOut,
+    PortalContactVerifyConfirm,
+    PortalContactVerifyRequest,
+    PortalContactView,
+    VerificationDelivery,
+    VerificationSender,
+)
 from .loyalty import Loyalty
 from .loyalty_rules import Points, Slug
 from .models import Identifier, Input, Password, Settings, Version
@@ -30,6 +40,8 @@ from .private_profile import (
 )
 from .service import Refusal, Session
 from .store import Row
+
+logger = logging.getLogger(__name__)
 
 
 class Page(Input):
@@ -115,7 +127,12 @@ Command = Annotated[
     | PortalPrivateConfirm
     | PortalPhotoPrepare
     | PortalPhotoDelete
-    | PortalPhotoConfirm,
+    | PortalPhotoConfirm
+    | PortalContactView
+    | PortalContactVerifyRequest
+    | PortalContactVerifyConfirm
+    | PortalContactConsentSet
+    | PortalContactOptOut,
     Field(discriminator="action"),
 ]
 
@@ -357,6 +374,10 @@ class Portal:
                 (self.customer,),
             )
             self.conn.execute(
+                "DELETE FROM customer_contact_challenge WHERE customer_id=? AND status='pending'",
+                (self.customer,),
+            )
+            self.conn.execute(
                 "UPDATE portal_account SET session=NULL WHERE customer_id=?",
                 (self.customer,),
             )
@@ -402,6 +423,13 @@ class Portal:
             )
             if purged_photo:
                 self.unlink_photos.append(purged_photo)
+            contact_preferences.purge_on_close(
+                self.conn,
+                *self.scope,
+                self.customer,
+                actor_kind="titular",
+                actor_id=None,
+            )
             access.log(self.conn, self.customer, "consent", "visits-v1", False)
             access.log(self.conn, self.customer, "close", "portal-v1", False)
             return {}
@@ -460,6 +488,31 @@ class Portal:
                 body,
                 frozen=frozen,
             )
+        if isinstance(body, PortalContactOptOut):
+            return contact_preferences.opt_out_portal_in_tx(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                body,
+            )
+        if isinstance(body, PortalContactView):
+            return contact_preferences.view_portal_in_tx(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                frozen=frozen,
+            )
+        if isinstance(body, PortalContactConsentSet):
+            return contact_preferences.set_consents_portal_in_tx(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                body,
+                frozen=frozen,
+            )
         if frozen:
             raise Refusal(503, "unavailable")
         if isinstance(body, Participation):
@@ -487,7 +540,13 @@ class Portal:
         return {}
 
 
-def execute(auth: Auth, session: Session, body: Command) -> Row:
+def execute(
+    auth: Auth,
+    session: Session,
+    body: Command,
+    *,
+    verification_sender: VerificationSender | None = None,
+) -> Row:
     """Recheck the same session after expensive password work outside the lock."""
     if isinstance(
         body,
@@ -501,11 +560,79 @@ def execute(auth: Auth, session: Session, body: Command) -> Row:
             PortalPhotoPrepare,
             PortalPhotoDelete,
             PortalPhotoConfirm,
+            PortalContactVerifyRequest,
+            PortalContactConsentSet,
+            PortalContactOptOut,
         ),
     ):
         auth.recheck(session, body.password)
-    unlink_photos: list[str] = []
     session_hash = auth.session_hash(session.token)
+
+    if isinstance(body, PortalContactVerifyRequest):
+        pending_delivery: VerificationDelivery | None = None
+        with auth.db.transaction(write=True) as conn:
+            subject = auth.subject(conn, session)
+            frozen = bool(
+                conn.execute(
+                    "SELECT 1 FROM sales_freeze WHERE organization_id=?",
+                    (subject.org,),
+                ).fetchone()
+            )
+            result, pending_delivery = (
+                contact_preferences.request_verification_portal_in_tx(
+                    conn,
+                    auth.settings,
+                    subject.org,
+                    subject.branch,
+                    subject.customer,
+                    session_hash,
+                    body,
+                    frozen=frozen,
+                    sender_configured=verification_sender is not None,
+                )
+            )
+        if pending_delivery is not None and verification_sender is not None:
+            succeeded = False
+            try:
+                verification_sender(pending_delivery)
+                succeeded = True
+            except (OSError, RuntimeError, ValueError):
+                logger.warning("Verification delivery failed outside transaction")
+            with auth.db.transaction(write=True) as conn:
+                contact_preferences.record_challenge_dispatch_result(
+                    conn, pending_delivery.challenge_id, succeeded=succeeded
+                )
+        return result
+
+    if isinstance(body, PortalContactVerifyConfirm):
+        confirm_result: Row | None = None
+        failure: Refusal | None = None
+        with auth.db.transaction(write=True) as conn:
+            subject = auth.subject(conn, session)
+            frozen = bool(
+                conn.execute(
+                    "SELECT 1 FROM sales_freeze WHERE organization_id=?",
+                    (subject.org,),
+                ).fetchone()
+            )
+            confirm_result, failure = (
+                contact_preferences.confirm_verification_portal_in_tx(
+                    conn,
+                    auth.settings,
+                    subject.org,
+                    subject.branch,
+                    subject.customer,
+                    session_hash,
+                    body,
+                    frozen=frozen,
+                )
+            )
+        if failure is not None:
+            raise failure
+        assert confirm_result is not None
+        return confirm_result
+
+    unlink_photos: list[str] = []
     with auth.db.transaction(write=True) as conn:
         subject = auth.subject(conn, session)
         result = Portal(

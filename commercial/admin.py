@@ -118,7 +118,9 @@ def main() -> None:
             )
             print(
                 f"Rotated {counts['rotated']} profiles ({counts['already_current']} already current) "
-                f"and {counts['photos_rotated']} photos ({counts['photos_already_current']} already current)"
+                f"and {counts['photos_rotated']} photos ({counts['photos_already_current']} already current) "
+                f"({counts['verifications_rotated']} verifications, "
+                f"{counts['suppressions_rotated']} suppressions)"
             )
         elif args.operation == "prune-private-photos":
             counts = prune_photo_orphans(

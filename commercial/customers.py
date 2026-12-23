@@ -7,7 +7,7 @@ import sqlite3
 import time
 import unicodedata
 
-from . import portal_access, private_photo, private_profile
+from . import contact_preferences, portal_access, private_photo, private_profile
 from .customer_inputs import (
     Consent,
     Counter,
@@ -244,6 +244,13 @@ class Registry:
                 )
                 if closed_photo:
                     self.unlinked_photos.append(closed_photo)
+                contact_preferences.purge_on_close(
+                    self.conn,
+                    *self.scope,
+                    target,
+                    actor_kind="owner" if self.actor["role"] == "owner" else "staff",
+                    actor_id=str(self.actor["id"]),
+                )
             else:
                 changes.update(digest=digest)
             columns = ",".join(f"{column}=?" for column in changes)
