@@ -86,6 +86,7 @@ type Overview = {
   orders?: boolean;
   campaigns?: boolean;
   attribution?: boolean;
+  open_shift_requests?: number;
   shift: null | {
     id: string;
     actor_id: string;
@@ -316,6 +317,13 @@ function Section({
           <p>
             {t("pos.expected")} · {money(shift.expected, shift.currency)}
           </p>
+          {(q.data.open_shift_requests ?? 0) > 0 && (
+            <p role="alert" className="mt-1 text-sm font-medium">
+              {t("pos.openShiftRequestsWarning", {
+                count: q.data.open_shift_requests,
+              })}
+            </p>
+          )}
         </div>
         <Button
           onClick={() => {

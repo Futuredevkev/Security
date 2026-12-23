@@ -225,8 +225,23 @@ class Counter:
                 if shift and self.role == "cashier" and shift["actor_id"] != self.user:
                     raise Refusal(403, "forbidden")
                 flags = policy(self.conn, self.org, self.branch, self.register)
+                open_shift_requests = (
+                    int(
+                        self.sql(
+                            """SELECT count(*) FROM sales_request r
+                            JOIN sales_entry e ON r.id=e.id
+                            WHERE r.organization_id=? AND r.branch_id=?
+                            AND r.resolved IS NULL AND r.kind IN ('refund','void')
+                            AND e.shift_id=?""",
+                            (*self.scope, shift["id"]),
+                        ).fetchone()[0]
+                    )
+                    if shift
+                    else 0
+                )
                 return dict(
                     shift=shift,
+                    open_shift_requests=open_shift_requests,
                     frozen=self.frozen,
                     can_operate=self.operate,
                     **{k: True for k in ("orders", "attribution") if flags[k]},
@@ -247,13 +262,17 @@ class Counter:
                     self.conn, self.scope, self.loyalty, self.frozen
                 )
             items = self.sql(
-                """SELECT e.id,r.kind,e.amount,e.target,e.reason,e.actor_id,e.register_id,e.ts,e.currency,e.payments
+                """SELECT e.id,r.kind,e.amount,e.target,e.reason,e.actor_id,e.register_id,e.shift_id,e.ts,e.currency,e.payments,
+                CASE WHEN r.kind IN ('refund','void')
+                    THEN EXISTS(SELECT 1 FROM sales_shift s WHERE s.id=e.shift_id AND s.closed IS NULL)
+                    ELSE 1
+                END AS shift_open
                 FROM sales_request r JOIN sales_entry e ON r.id=e.id
                 WHERE r.organization_id=? AND r.branch_id=? AND r.resolved IS NULL AND r.id>? ORDER BY r.id LIMIT 51""",
                 (*self.scope, body.after or ""),
             ).fetchall()
             return dict(
-                items=[dict(i) for i in items[:50]],
+                items=[dict(i, shift_open=bool(i["shift_open"])) for i in items[:50]],
                 next=items[49]["id"] if len(items) > 50 else None,
             )
         if isinstance(body, s.Rights):
@@ -515,6 +534,12 @@ class Counter:
         _require(original["actor_id"] != self.user, 403, "forbidden")
         if self.action == "reverse":
             return self.loyalty.reverse(original["id"])
+        origin_shift = self.sql(
+            f"SELECT closed FROM sales_shift WHERE {_SCOPE} AND id=?",
+            (*self.scope, request["shift_id"]),
+        ).fetchone()
+        if origin_shift and origin_shift["closed"] is not None:
+            raise Refusal(409, "shift_closed")
         self.shift = self.sql(
             f"SELECT * FROM sales_shift WHERE {_SCOPE} AND register_id=? AND closed IS NULL",
             (*self.scope, self.register),

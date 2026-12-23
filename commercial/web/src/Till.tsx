@@ -645,6 +645,8 @@ type Request = Breakdown & {
   reason: string;
   actor_id: string;
   register_id: string;
+  shift_id?: string | null;
+  shift_open?: boolean;
 };
 export function Decisions(desk: Desk) {
   const { t } = useTranslation();
@@ -675,34 +677,39 @@ export function Decisions(desk: Desk) {
         {t("refresh")}
       </Button>
       {!q.data.items.length && <p>{t("empty")}</p>}
-      {q.data.items.map((r) => (
-        <div key={r.id} className="panel grid gap-2 [overflow-wrap:anywhere]">
-          <strong>
-            {t("pos." + r.kind)} ·{" "}
-            {r.kind === "adjust" ? r.amount : money(r.amount, r.currency)}
-          </strong>
-          <Allocation desk={desk} row={r} />
-          <p>{r.reason}</p>
-          <p>
-            {t("pos.operation")} · {r.target}
-          </p>
-          <p>
-            {t("pos.actor")} · {r.actor_id}
-          </p>
-          {r.actor_id !== desk.session.id &&
-            ["approve", "reject"].map((action) => (
-              <Button
-                key={action}
-                onClick={() => {
-                  if (window.confirm(t("pos." + action) + " · " + r.target))
-                    desk.op.send({ action, target: r.id });
-                }}
-              >
-                {t("pos." + action)}
-              </Button>
-            ))}
-        </div>
-      ))}
+      {q.data.items.map((r) => {
+        const shiftClosed = r.shift_open === false;
+        return (
+          <div key={r.id} className="panel grid gap-2 [overflow-wrap:anywhere]">
+            <strong>
+              {t("pos." + r.kind)} ·{" "}
+              {r.kind === "adjust" ? r.amount : money(r.amount, r.currency)}
+            </strong>
+            <Allocation desk={desk} row={r} />
+            <p>{r.reason}</p>
+            <p>
+              {t("pos.operation")} · {r.target}
+            </p>
+            <p>
+              {t("pos.actor")} · {r.actor_id}
+            </p>
+            {shiftClosed && <p role="alert">{t("pos.shiftClosedRequest")}</p>}
+            {r.actor_id !== desk.session.id &&
+              ["approve", "reject"].map((action) => (
+                <Button
+                  key={action}
+                  disabled={action === "approve" && shiftClosed}
+                  onClick={() => {
+                    if (window.confirm(t("pos." + action) + " · " + r.target))
+                      desk.op.send({ action, target: r.id });
+                  }}
+                >
+                  {t("pos." + action)}
+                </Button>
+              ))}
+          </div>
+        );
+      })}
       <Button disabled={!cursor} onClick={() => setCursor(undefined)}>
         {t("first")}
       </Button>
