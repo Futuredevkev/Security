@@ -1,0 +1,19 @@
+{
+  "smtp": {
+    "provider_name": "smtp",
+    "maturity": "locally_tested",
+    "host": "",
+    "port": 465,
+    "security": "smtps",
+    "ca_file": null,
+    "local_hostname": null,
+    "from_address": "",
+    "from_name": "",
+    "reply_to": null,
+    "envelope_from": null,
+    "auth_required": true,
+    "credentials_file": "",
+    "timeout_seconds": 15,
+    "trust_smtp_hard_bounce": false
+  }
+}

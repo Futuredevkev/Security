@@ -27,6 +27,7 @@ from . import (
     orders,
     private_photo,
     private_profile,
+    reward_email,
     reward_notices,
     reward_push,
     sales,
@@ -110,6 +111,9 @@ def create_app(
     service = Service(settings)
     runtime = Runtime(service)
     resolved_transports: dict[ExternalChannel, NoticeTransport] = {}
+    email_transport = reward_email.email_transport_from_settings(settings)
+    if email_transport is not None:
+        resolved_transports["email"] = email_transport
     push_transport = reward_push.push_transport_from_settings(settings)
     if push_transport is not None:
         resolved_transports["push"] = push_transport

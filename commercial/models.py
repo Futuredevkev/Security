@@ -33,6 +33,7 @@ ChannelMaturity = Literal[
     "implemented", "locally_tested", "provider_tested", "live_enabled"
 ]
 PushUrgency = Literal["very-low", "low", "normal", "high"]
+SmtpSecurity = Literal["smtps", "starttls"]
 DEFAULT_PUSH_ENDPOINT_HOSTS: tuple[str, ...] = (
     "fcm.googleapis.com",
     "push.services.mozilla.com",
@@ -40,11 +41,15 @@ DEFAULT_PUSH_ENDPOINT_HOSTS: tuple[str, ...] = (
     "notify.windows.com",
 )
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
-_DOMAIN_LABEL_RE = re.compile(
+_PUBLIC_DOMAIN_RE = re.compile(
     r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
 )
 _MAILTO_LOCAL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$")
 _PRIVATE_TLDS = (".local", ".internal", ".lan", ".home", ".arpa")
+_LOCAL_EMAIL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$")
+_DOMAIN_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_TLD_RE = re.compile(r"^[a-z]{2,63}$")
+_FORBIDDEN_DISPLAY_CHARS = frozenset('<>\\"')
 Name = Annotated[
     str,
     StringConstraints(
@@ -148,7 +153,7 @@ def _is_public_domain(host: str) -> bool:
         pass
     else:
         return False
-    return bool(_DOMAIN_LABEL_RE.fullmatch(normalized))
+    return bool(_PUBLIC_DOMAIN_RE.fullmatch(normalized))
 
 
 def validate_push_subject(raw: str) -> str:
@@ -279,6 +284,138 @@ class PushSettings(Input):
         if not cleaned:
             raise ValueError("At least one allowed push endpoint host is required")
         return cleaned
+
+
+def validate_email_address(raw: str) -> str:
+    """Validate an ASCII email address without folding distinct local parts."""
+    value = raw.strip()
+    if (
+        not value
+        or len(value) > 254
+        or not value.isascii()
+        or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value)
+        or value.count("@") != 1
+    ):
+        raise ValueError("Invalid email address")
+    local, domain = value.split("@", 1)
+    if (
+        not _LOCAL_EMAIL_RE.fullmatch(local)
+        or local.startswith(".")
+        or local.endswith(".")
+        or ".." in local
+    ):
+        raise ValueError("Invalid email local part")
+    domain_lower = domain.lower()
+    if len(domain_lower) > 253 or "." not in domain_lower:
+        raise ValueError("Invalid email domain")
+    labels = domain_lower.split(".")
+    if any(not _DOMAIN_LABEL_RE.fullmatch(label) for label in labels):
+        raise ValueError("Invalid email domain label")
+    if not _TLD_RE.fullmatch(labels[-1]):
+        raise ValueError("Invalid email top-level domain")
+    return f"{local}@{domain_lower}"
+
+
+class SmtpCredentials(Input):
+    """SMTP authentication secret material stored outside the SQLite database."""
+
+    model_config = ConfigDict(
+        extra="forbid", strict=True, frozen=True, hide_input_in_errors=True
+    )
+
+    credential_id: KeyId = "c1"
+    username: str = Field(min_length=1, max_length=256, pattern=r"^[^\x00-\x1f\x7f]+$")
+    password: SecretStr = Field(min_length=1, max_length=512, exclude=True, repr=False)
+
+
+class SmtpSettings(Input):
+    """Private SMTP email transport configuration for a single local installation."""
+
+    model_config = ConfigDict(
+        extra="forbid", strict=True, frozen=True, hide_input_in_errors=True
+    )
+
+    provider_name: str = Field(
+        default="smtp",
+        min_length=1,
+        max_length=32,
+        pattern=r"^[a-z0-9][a-z0-9_.-]{0,31}$",
+    )
+    maturity: ChannelMaturity = "locally_tested"
+    host: str = Field(
+        min_length=1, max_length=253, pattern=r"^[A-Za-z0-9][A-Za-z0-9.:-]*$"
+    )
+    port: int = Field(default=465, ge=1, le=65535)
+    security: SmtpSecurity = "smtps"
+    ca_file: Path | None = None
+    local_hostname: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=253,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9.-]*$",
+    )
+    from_address: str = Field(min_length=3, max_length=254)
+    from_name: Name | None = None
+    reply_to: str | None = Field(default=None, min_length=3, max_length=254)
+    envelope_from: str | None = Field(default=None, min_length=3, max_length=254)
+    auth_required: bool = True
+    credentials: SmtpCredentials | None = Field(default=None, exclude=True, repr=False)
+    credentials_file: Path | None = None
+    timeout_seconds: int = Field(default=15, ge=2, le=60)
+    trust_smtp_hard_bounce: bool = False
+
+    @field_validator("from_address")
+    @classmethod
+    def check_from_address(cls, value: str) -> str:
+        """Require a valid sender email address without header control characters."""
+        return validate_email_address(value)
+
+    @field_validator("reply_to", "envelope_from")
+    @classmethod
+    def check_optional_email(cls, value: str | None) -> str | None:
+        """Require valid optional Reply-To and envelope sender email addresses."""
+        if value is None:
+            return None
+        return validate_email_address(value)
+
+    @field_validator("from_name")
+    @classmethod
+    def check_from_name(cls, value: str | None) -> str | None:
+        """Disallow header-breaking angle brackets or quotes in sender display names."""
+        if value is None:
+            return None
+        if any(ch in _FORBIDDEN_DISPLAY_CHARS for ch in value):
+            raise ValueError("Invalid characters in sender display name")
+        return value
+
+    @field_validator("ca_file", "credentials_file")
+    @classmethod
+    def check_absolute_path(cls, value: Path | None) -> Path | None:
+        """Require absolute file paths for TLS CA bundles and SMTP credentials."""
+        if value is not None and not value.is_absolute():
+            raise ValueError("Absolute SMTP path required")
+        return value
+
+    @model_validator(mode="after")
+    def check_auth_and_paths(self) -> "SmtpSettings":
+        """Enforce unambiguous SMTP authentication secret custody."""
+        if self.credentials is not None and self.credentials_file is not None:
+            raise ValueError(
+                "Configure either smtp credentials or credentials_file, not both"
+            )
+        if self.auth_required and (
+            self.credentials is None and self.credentials_file is None
+        ):
+            raise ValueError(
+                "SMTP authentication requires credentials or credentials_file"
+            )
+        if not self.auth_required and (
+            self.credentials is not None or self.credentials_file is not None
+        ):
+            raise ValueError(
+                "Do not supply SMTP credentials when auth_required is false"
+            )
+        return self
 
 
 class PrivateKeyring(Input):
@@ -416,6 +553,7 @@ class Settings(Input):
     private_photo_quota_mb: int = Field(default=64, ge=1, le=4096)
     reward_dispatcher: bool = False
     push: PushSettings | None = None
+    smtp: SmtpSettings | None = None
     sales: bool = False
     campaign_comparisons: dict[Identifier, CampaignComparison] = Field(
         default_factory=dict, max_length=128
@@ -532,6 +670,60 @@ class Settings(Input):
                         raise ValueError(
                             "Push CA bundle must stay outside private photos directory"
                         )
+        if self.smtp is not None:
+            db_resolved = self.database.resolve()
+            web_root = (Path(__file__).resolve().parent / "web").resolve()
+            if self.smtp.credentials_file is not None:
+                creds_resolved = self.smtp.credentials_file.resolve()
+                if creds_resolved == db_resolved:
+                    raise ValueError(
+                        "SMTP credentials file must stay separate from database"
+                    )
+                if creds_resolved.is_relative_to(web_root):
+                    raise ValueError(
+                        "SMTP credentials file must stay outside public web roots"
+                    )
+                if (
+                    self.private_keyring_file is not None
+                    and creds_resolved == self.private_keyring_file.resolve()
+                ):
+                    raise ValueError(
+                        "SMTP credentials file must stay separate from private keyring"
+                    )
+                if self.private_photos_dir is not None:
+                    photos_resolved = self.private_photos_dir.resolve()
+                    if (
+                        creds_resolved == photos_resolved
+                        or creds_resolved.is_relative_to(photos_resolved)
+                    ):
+                        raise ValueError(
+                            "SMTP credentials file must stay separate from private photos"
+                        )
+            if self.smtp.ca_file is not None:
+                ca_resolved = self.smtp.ca_file.resolve()
+                if ca_resolved == db_resolved:
+                    raise ValueError("SMTP CA file must stay separate from database")
+                if (
+                    self.private_keyring_file is not None
+                    and ca_resolved == self.private_keyring_file.resolve()
+                ):
+                    raise ValueError(
+                        "SMTP CA file must stay separate from private keyring"
+                    )
+                if (
+                    self.smtp.credentials_file is not None
+                    and ca_resolved == self.smtp.credentials_file.resolve()
+                ):
+                    raise ValueError(
+                        "SMTP CA file must stay separate from SMTP credentials"
+                    )
+            if self.smtp.credentials is not None:
+                session_secret = self.secret.get_secret_value().encode("utf-8")
+                smtp_secret = self.smtp.credentials.password.get_secret_value().encode(
+                    "utf-8"
+                )
+                if hmac.compare_digest(smtp_secret, session_secret):
+                    raise ValueError("SMTP password must differ from session secret")
         return self
 
     insights: Limits | None = None

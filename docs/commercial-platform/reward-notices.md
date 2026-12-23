@@ -1,6 +1,6 @@
 # Reward Notice Lifecycle, Portal Inbox, and Supervised Local Outbox
 
-Status: **Implemented and locally tested** (Branch `05`, `codex/reward-notice-lifecycle`).
+Status: **Implemented and locally tested** (Branch `05`, `codex/reward-notice-lifecycle`; SMTP email adapter added in Branch `08`, [reward-email.md](reward-email.md)).
 Not yet enabled for live operations: external channel adapters (`email`, `sms`, `whatsapp`, `push`) are delivered in separate branches (`08` through `11`), and production activation requires local legal review, explicit host opt-in (`Settings.reward_dispatcher=true`), provider credentials, and owner unpause.
 
 ## 1. Authoritative Business Transition
