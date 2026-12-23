@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
+import { useWrite } from "./api";
 import { type Desk, useSaleRead, scopeOf, useMoney } from "./salesApi";
 import { Field, Correction } from "./Till";
-import { Loading } from "./Common";
+import { ErrorNotice, Loading } from "./Common";
 import { useTime } from "./Monitoring";
 
 interface Account {
@@ -20,6 +21,7 @@ interface Account {
   version: number;
   program_version: number;
   segmentation: boolean;
+  can_unlink?: boolean;
   rewards: {
     id: string;
     name: string;
@@ -73,6 +75,127 @@ export default function Member(desk: Desk) {
   );
 }
 
+interface LinkPreviewData {
+  host_branch_id: string;
+  host_branch_name: string;
+  host_customer_id: string;
+  host_alias: string;
+  tier: string | null;
+  blocked_closed: boolean;
+}
+
+function LinkForm({ desk, code }: { desk: Desk; code: string }) {
+  const { t } = useTranslation();
+  const { session, branch_id, op } = desk;
+  const previewReq = useWrite(session.csrf);
+  const [hostBranchId, setHostBranchId] = useState("");
+  const [hostCustomerId, setHostCustomerId] = useState("");
+  const [preview, setPreview] = useState<LinkPreviewData>();
+  const validIds =
+    /^[a-f0-9]{32}$/.test(hostBranchId) &&
+    /^[a-f0-9]{32}$/.test(hostCustomerId);
+  return (
+    <form
+      className="grid gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!preview || preview.blocked_closed) return;
+        const f = new FormData(e.currentTarget);
+        op.send({
+          action: "link",
+          code,
+          segmentation: f.has("segment"),
+          consent: true,
+          host_branch_id: hostBranchId,
+          host_customer_id: hostCustomerId,
+        });
+      }}
+    >
+      <h3 className="font-semibold">{t("pos.link")}</h3>
+      <label>
+        {t("pos.host_branch_id")}
+        <input
+          className="block w-full rounded-md border bg-background px-3 py-2"
+          name="host_branch_id"
+          required
+          pattern="[a-f0-9]{32}"
+          value={hostBranchId}
+          onChange={(e) => {
+            setHostBranchId(e.target.value.trim());
+            setPreview(undefined);
+          }}
+        />
+      </label>
+      <label>
+        {t("pos.host_customer_id")}
+        <input
+          className="block w-full rounded-md border bg-background px-3 py-2"
+          name="host_customer_id"
+          required
+          pattern="[a-f0-9]{32}"
+          value={hostCustomerId}
+          onChange={(e) => {
+            setHostCustomerId(e.target.value.trim());
+            setPreview(undefined);
+          }}
+        />
+      </label>
+      <div>
+        <Button
+          type="button"
+          disabled={!validIds || previewReq.busy}
+          onClick={() => {
+            setPreview(undefined);
+            void previewReq.write<LinkPreviewData>(
+              "sales/read",
+              {
+                branch_id,
+                action: "link_preview",
+                host_branch_id: hostBranchId,
+                host_customer_id: hostCustomerId,
+              },
+              setPreview,
+            );
+          }}
+        >
+          {t("pos.linkPreview")}
+        </Button>
+      </div>
+      <ErrorNotice error={previewReq.error} />
+      {preview && (
+        <div role="status" className="rounded-md border p-3 text-sm">
+          <p className="font-semibold">
+            {t("pos.linkPreviewResult", {
+              alias: preview.host_alias,
+              branch: preview.host_branch_name,
+            })}
+            {preview.tier ? ` · ${preview.tier}` : ""}
+          </p>
+          {preview.blocked_closed && (
+            <p role="alert" className="mt-1 font-medium">
+              {t("pos.linkBlockedClosed")}
+            </p>
+          )}
+        </div>
+      )}
+      <label className="flex">
+        <input type="checkbox" required />
+        {t("pos.linked")}
+      </label>
+      <label className="flex">
+        <input name="segment" type="checkbox" />
+        {t("pos.segment")}
+      </label>
+      <Button
+        variant="select"
+        disabled={!preview || preview.blocked_closed || previewReq.busy}
+      >
+        {t("pos.link")}
+      </Button>
+    </form>
+  );
+}
+
 function Summary({ desk, code }: { desk: Desk; code: string }) {
   const { t } = useTranslation();
   const { session, op, register_id } = desk;
@@ -115,51 +238,33 @@ function Summary({ desk, code }: { desk: Desk; code: string }) {
         <Loading {...q} />
       ) : !a.version ? (
         <section className="panel space-y-4">
-          {["join", ...(admin ? ["link"] : [])].map((action) => (
-            <form
-              className="grid gap-3"
-              key={action}
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                op.send({
-                  action,
-                  code,
-                  segmentation: f.has("segment"),
-                  consent: true,
-                  ...(action === "join"
-                    ? { referrer_id: f.get("referrer_id") || undefined }
-                    : {
-                        host_branch_id: f.get("host_branch_id"),
-                        host_customer_id: f.get("host_customer_id"),
-                      }),
-                });
-              }}
-            >
-              <h3 className="font-semibold">{t("pos." + action)}</h3>
-              {action === "join" ? (
-                <Field
-                  name="referrer_id"
-                  pattern="[a-f0-9]{32}"
-                  required={false}
-                />
-              ) : (
-                <>
-                  <Field name="host_branch_id" pattern="[a-f0-9]{32}" />
-                  <Field name="host_customer_id" pattern="[a-f0-9]{32}" />
-                </>
-              )}
-              <label className="flex">
-                <input type="checkbox" required />
-                {t(action === "link" ? "pos.linked" : "pos.consent")}
-              </label>
-              <label className="flex">
-                <input name="segment" type="checkbox" />
-                {t("pos.segment")}
-              </label>
-              <Button variant="select">{t("pos." + action)}</Button>
-            </form>
-          ))}
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              op.send({
+                action: "join",
+                code,
+                segmentation: f.has("segment"),
+                consent: true,
+                referrer_id: f.get("referrer_id") || undefined,
+              });
+            }}
+          >
+            <h3 className="font-semibold">{t("pos.join")}</h3>
+            <Field name="referrer_id" pattern="[a-f0-9]{32}" required={false} />
+            <label className="flex">
+              <input type="checkbox" required />
+              {t("pos.consent")}
+            </label>
+            <label className="flex">
+              <input name="segment" type="checkbox" />
+              {t("pos.segment")}
+            </label>
+            <Button variant="select">{t("pos.join")}</Button>
+          </form>
+          {admin && <LinkForm desk={desk} code={code} />}
         </section>
       ) : (
         <>
@@ -203,6 +308,32 @@ function Summary({ desk, code }: { desk: Desk; code: string }) {
                       target={customer_id}
                       mode="adjust"
                     />
+                  </details>
+                )}
+                {session.role === "owner" && a.can_unlink && (
+                  <details className="rounded-md border p-3">
+                    <summary className="cursor-pointer font-medium">
+                      {t("pos.unlink")}
+                    </summary>
+                    <form
+                      className="mt-3 grid gap-3"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const reason = String(
+                          new FormData(e.currentTarget).get("reason") ?? "",
+                        ).trim();
+                        if (
+                          !reason ||
+                          !window.confirm(t("pos.unlinkConfirm") + " · " + name)
+                        )
+                          return;
+                        op.send({ action: "unlink", code, reason });
+                      }}
+                    >
+                      <p className="text-sm">{t("pos.unlinkHint")}</p>
+                      <Field name="reason" />
+                      <Button>{t("pos.unlink")}</Button>
+                    </form>
                   </details>
                 )}
               </>

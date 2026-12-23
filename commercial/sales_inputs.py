@@ -186,6 +186,18 @@ class Link(Enroll):
     host_customer_id: Identifier
 
 
+class Unlink(Counter):
+    action: Literal["unlink"]
+    code: Code
+    reason: Name
+
+
+class LinkPreview(Counter):
+    action: Literal["link_preview"]
+    host_branch_id: Identifier
+    host_customer_id: Identifier
+
+
 class Segment(Counter):
     action: Literal["segment"]
     code: Code
@@ -302,6 +314,7 @@ Write = Annotated[
     | Share
     | Join
     | Link
+    | Unlink
     | Segment
     | Redeem
     | Use,
@@ -314,6 +327,7 @@ Read = Annotated[
     | Closures
     | Status
     | Account
+    | LinkPreview
     | Preview
     | Simulate
     | Brief

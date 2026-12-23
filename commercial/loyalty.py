@@ -247,6 +247,100 @@ class Loyalty:
         )
         return self._attach(customer_id, member_id, segmentation, "join")
 
+    def link_preview(self, host_branch_id: str, host_customer_id: str) -> Row:
+        """Preview non-PII host alias and branch name before confirming a link."""
+        _require(self.version and host_branch_id != self.scope[1])
+        host = self._member(host_customer_id, host_branch_id)
+        if not host:
+            raise Refusal(404, "not_found")
+        row = self.conn.execute(
+            """SELECT c.name AS host_alias, b.name AS host_branch_name
+            FROM customer c
+            JOIN branches b ON b.organization_id=c.organization_id AND b.id=c.branch_id
+            WHERE c.organization_id=? AND c.branch_id=? AND c.id=? AND c.active=1""",
+            (self.scope[0], host_branch_id, host_customer_id),
+        ).fetchone()
+        if not row:
+            raise Refusal(404, "not_found")
+        blocked_closed = bool(
+            self.conn.execute(
+                f"""SELECT 1 FROM loyalty_consent WHERE {_SCOPE}
+                AND host_branch_id=? AND member_id=? AND action='close' LIMIT 1""",
+                (*self.scope, self.host[1], host["id"]),
+            ).fetchone()
+        )
+        return dict(
+            host_branch_id=host_branch_id,
+            host_branch_name=row["host_branch_name"],
+            host_customer_id=host_customer_id,
+            host_alias=row["host_alias"],
+            tier=host["tier"],
+            blocked_closed=blocked_closed,
+        )
+
+    def _can_unlink(self, customer_id: str, member_id: str) -> bool:
+        """Allow unlinking only a cross-branch link with zero local economic activity."""
+        has_other_link = self.conn.execute(
+            "SELECT 1 FROM loyalty_link WHERE member_id=? AND customer_id<>? LIMIT 1",
+            (member_id, customer_id),
+        ).fetchone()
+        if not has_other_link:
+            return False
+        latest_link_event = self.conn.execute(
+            f"""SELECT action FROM loyalty_consent
+            WHERE {_SCOPE} AND host_branch_id=? AND member_id=?
+            AND action IN ('join','link','unlink')
+            ORDER BY seq DESC LIMIT 1""",
+            (*self.scope, self.host[1], member_id),
+        ).fetchone()
+        if not latest_link_event or latest_link_event[0] != "link":
+            return False
+        for query, params in (
+            (
+                f"SELECT 1 FROM loyalty_purchase WHERE {_SCOPE} AND member_id=? LIMIT 1",
+                (*self.scope, member_id),
+            ),
+            (
+                f"SELECT 1 FROM loyalty_redemption WHERE {_SCOPE} AND member_id=? LIMIT 1",
+                (*self.scope, member_id),
+            ),
+            (
+                f"SELECT 1 FROM loyalty_movement WHERE {_SCOPE} AND member_id=? LIMIT 1",
+                (*self.scope, member_id),
+            ),
+            (
+                f"SELECT 1 FROM sales_entry WHERE {_SCOPE} AND member_id=? LIMIT 1",
+                (*self.scope, member_id),
+            ),
+            (
+                """SELECT 1 FROM campaign_award a
+                JOIN campaign c ON c.id=a.campaign
+                WHERE c.org=? AND c.branch=? AND a.member=? LIMIT 1""",
+                (*self.scope, member_id),
+            ),
+        ):
+            if self.conn.execute(query, params).fetchone():
+                return False
+        return True
+
+    def unlink(self, customer_id: str) -> Row:
+        """Detach a mistaken cross-branch link while preserving the host membership."""
+        row = self.conn.execute(
+            f"SELECT member_id FROM loyalty_link WHERE {_SCOPE} AND customer_id=?",
+            (*self.scope, customer_id),
+        ).fetchone()
+        if not row:
+            raise Refusal(404, "not_found")
+        member_id = str(row["member_id"])
+        _require(self._can_unlink(customer_id, member_id))
+        # Record immutable consent before removing the link so subject history indexes it.
+        self._consent(member_id, "unlink", False)
+        self.conn.execute(
+            f"DELETE FROM loyalty_link WHERE {_SCOPE} AND customer_id=?",
+            (*self.scope, customer_id),
+        )
+        return dict(unlinked=True)
+
     def link(
         self,
         customer_id: str,
@@ -564,6 +658,11 @@ class Loyalty:
             program_version=self.version,
             birthday_month=m["birthday_month"] if self.actor is None else None,
             segmentation=bool(m["segmentation"]),
+            can_unlink=(
+                self._can_unlink(customer_id, m["id"])
+                if self.actor is not None
+                else False
+            ),
         )
 
     def preview(

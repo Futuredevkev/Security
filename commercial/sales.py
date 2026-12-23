@@ -15,8 +15,8 @@ from .store import Row, Store
 
 _SCOPE = "organization_id=? AND branch_id=?"
 _REGISTER = {"open", "close", "cash", "purchase", "request", "redeem", "use"}
-_ADMIN = {"publish", "share", "link", "simulate", "program"}
-_OWNER = {"assign", "resume", "export", "rights", "hold"}
+_ADMIN = {"publish", "share", "link", "link_preview", "simulate", "program"}
+_OWNER = {"assign", "resume", "export", "rights", "hold", "unlink"}
 _MANAGER = {
     "approve",
     "reject",
@@ -44,6 +44,8 @@ _CLIENT = {
     "redeem",
     "use",
     "link",
+    "link_preview",
+    "unlink",
     "segment",
     "activate",
     "physical",
@@ -304,6 +306,8 @@ class Counter:
                 ],
                 next=rows[49]["seq"] if len(rows) > 50 else None,
             )
+        if isinstance(body, s.LinkPreview):
+            return self.loyalty.link_preview(body.host_branch_id, body.host_customer_id)
         if isinstance(body, s.Simulate):
             return self.loyalty.simulate(body.config, body.amount)
         if isinstance(body, s.Brief):
@@ -680,6 +684,10 @@ class Counter:
                         body.host_customer_id,
                         body.segmentation,
                     )
+            elif isinstance(body, s.Unlink):
+                self.target = customer
+                self.reason = body.reason
+                return self.loyalty.unlink(customer)
             elif isinstance(body, s.Segment):
                 return self.loyalty.segment(customer, body.segmentation)
             else:
