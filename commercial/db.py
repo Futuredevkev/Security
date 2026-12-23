@@ -33,6 +33,7 @@ _MIGRATIONS = tuple(
         "016_private_photo.sql",
         "017_contact_preferences.sql",
         "018_reward_notices.sql",
+        "019_award_vouchers.sql",
     )
 )
 _BUSY_SECONDS = 1.0
@@ -263,6 +264,12 @@ class Database:
                         snapshot.execute("DELETE FROM campaign_alias")
                         snapshot.execute(
                             "UPDATE campaign_award SET proof=lower(hex(randomblob(16))) WHERE state='available'"
+                        )
+                        snapshot.execute(
+                            """UPDATE campaign_award_voucher
+                               SET state='revoked', revoked_by=NULL,
+                                   revoked_ts=unixepoch(), revoked_reason='restore'
+                               WHERE state='active'"""
                         )
                         snapshot.execute("DELETE FROM pos_seller")
                         snapshot.execute(

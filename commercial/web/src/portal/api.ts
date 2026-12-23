@@ -50,8 +50,125 @@ export type Account = {
   };
   registers: { items: { id: string; name: string }[]; next: string | null };
 };
+
+export type ContactChannel = "portal" | "email" | "sms" | "whatsapp" | "push";
+export type ContactPurpose =
+  "award_available" | "award_reminder" | "final_rank_no_prize" | "promotional";
+export type DestinationType = "phone" | "email";
+
+export type PendingChallenge = {
+  challenge_id: string;
+  channel: string;
+  dispatch_state: string;
+  expires_ts: number;
+  attempts: number;
+};
+
+export type VerificationEntry = {
+  present: boolean;
+  destination_version: number;
+  verified: boolean;
+  method: string | null;
+  verified_ts: number | null;
+  revalidation_required: boolean;
+  pending_challenge?: PendingChallenge | null;
+};
+
+export type ConsentEntry = {
+  granted: boolean;
+  explicit: boolean;
+  notice_version: string | null;
+  version: number;
+  revalidation_required: boolean;
+  source: string | null;
+  updated_ts: number | null;
+};
+
+export type EligibilityEntry = {
+  eligible: boolean;
+  reason: string;
+  external: boolean;
+  destination_type: DestinationType | null;
+  destination_version: number;
+  consent_version: number;
+};
+
+export type SuppressionEntry = {
+  id: string;
+  channel: string;
+  source: string;
+  reason: string;
+  provider_managed: boolean;
+  created_ts: number;
+};
+
+export type PortalContactSummary = {
+  notice_versions: Record<ContactPurpose, string>;
+  verification: Record<DestinationType, VerificationEntry>;
+  consents: Record<ContactPurpose, Record<ContactChannel, ConsentEntry>>;
+  suppressions: Record<DestinationType, SuppressionEntry[]>;
+  eligibility: Record<ContactPurpose, Record<ContactChannel, EligibilityEntry>>;
+};
+
+export type PortalPrivateProfile = {
+  exists: boolean;
+  profile_ref: string | null;
+  version: number;
+  language: string;
+  greeting_name: string | null;
+  given_name: string | null;
+  family_name: string | null;
+  phone: string | null;
+  phone_local: string | null;
+  phone_version: number;
+  whatsapp_available: boolean;
+  email: string | null;
+  email_version: number;
+  timezone: string | null;
+  preferred_channel: string | null;
+  revalidation_required: boolean;
+  assisted_pending: boolean;
+  updated_ts: number | null;
+  has_photo: boolean;
+  photo_id: string | null;
+  photo_version: number;
+  photo_content_type: string | null;
+  photo_width: number | null;
+  photo_height: number | null;
+  photo_revalidation_required: boolean;
+  photo_assisted_pending: boolean;
+  photo_updated_ts: number | null;
+  contact: PortalContactSummary;
+};
+
+export type PortalRewardNotice = {
+  seq: number;
+  id: string;
+  campaign_id: string;
+  campaign_name: string;
+  award_id: string | null;
+  purpose: "award_available" | "award_reminder" | "final_rank_no_prize";
+  occurrence: number;
+  reward_id: string | null;
+  reward_name: string | null;
+  status: string;
+  award_state: string | null;
+  expires_ts: number;
+  receipt: string | null;
+  has_proof: boolean;
+  created_ts: number;
+  read_ts: number | null;
+};
+
+export type PortalRewardNoticesResponse = {
+  items: PortalRewardNotice[];
+  unread_count: number;
+  next: number | null;
+};
+
 export type View = {
   campaigns?: import("./Challenges").Challenge[];
+  unread_reward_notices?: number;
   profile: {
     number: string;
     name: string;
@@ -64,17 +181,54 @@ export type View = {
     last: number | null;
     timezone: string;
     expires: number;
+    private_profiles?: boolean;
+    private_photos?: boolean;
   };
   program: Program | null;
   account: Account | null;
 };
 export type Payload = Record<string, unknown>;
 export type Send = (body: Payload) => void;
+
+export class PortalError extends Error {
+  readonly detail: string;
+  readonly status: number;
+
+  constructor(bucket: string, detail: string, status: number) {
+    super(bucket);
+    this.detail = detail;
+    this.status = status;
+  }
+}
+
+export function errorDetail(err: unknown): string {
+  if (err instanceof PortalError) return err.detail;
+  if (err instanceof Error) return err.message;
+  return "error";
+}
+
+function toPortalError(status: number, detail: string): PortalError {
+  const bucket =
+    detail === "unauthenticated" || status === 403
+      ? "expired"
+      : status === 401 || status === 422
+        ? "invalid"
+        : status === 409
+          ? "stale"
+          : status === 429
+            ? "limited"
+            : "error";
+  return new PortalError(bucket, detail || bucket, status);
+}
+
 export async function request<T>(
   route: string,
   body?: Payload,
   csrf?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
+  const timeout = AbortSignal.timeout(12000);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const result = await fetch("/api/v1/" + route, {
     method: body ? "POST" : "GET",
     headers: {
@@ -83,20 +237,37 @@ export async function request<T>(
     },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
-    signal: AbortSignal.timeout(12000),
+    signal: combined,
   });
-  const data = await result.json();
-  if (!result.ok)
-    throw new Error(
-      data.detail === "unauthenticated" || result.status === 403
-        ? "expired"
-        : result.status === 401 || result.status === 422
-          ? "invalid"
-          : result.status === 409
-            ? "stale"
-            : result.status === 429
-              ? "limited"
-              : "error",
-    );
-  return data;
+  const data = (await result.json().catch(() => ({}))) as { detail?: string };
+  if (!result.ok) {
+    throw toPortalError(result.status, data.detail ?? "");
+  }
+  return data as T;
+}
+
+export async function uploadPortalPhoto(
+  uploadToken: string,
+  file: File,
+  csrf: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const timeout = AbortSignal.timeout(20000);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const result = await fetch("/api/v1/account/photo", {
+    method: "PUT",
+    headers: {
+      "Content-Type": file.type,
+      "X-CSRF-Token": csrf,
+      "X-Photo-Upload-Token": uploadToken,
+    },
+    body: file,
+    cache: "no-store",
+    signal: combined,
+  });
+  const data = (await result.json().catch(() => ({}))) as { detail?: string };
+  if (!result.ok) {
+    throw toPortalError(result.status, data.detail ?? "");
+  }
+  return data as Record<string, unknown>;
 }

@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { QrCode } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@ui/button";
 import type { Send } from "./api";
 
@@ -15,7 +18,12 @@ export type Challenge = {
   cap: number;
   sample: number;
   audience: string;
-  prizes: { kind: string; threshold: number; reward: string }[];
+  prizes: {
+    kind: string;
+    threshold: number;
+    reward: string;
+    reward_name?: string;
+  }[];
   joinable: boolean;
   claim: string | null;
   alias: string | null;
@@ -24,6 +32,7 @@ export type Challenge = {
     id: string;
     state: string;
     reward: string;
+    reward_name?: string;
     receipt: string | null;
     proof: string | null;
     expires: number;
@@ -41,6 +50,7 @@ export default function Challenges({
   currency: string;
 }) {
   const { t, i18n } = useTranslation();
+  const [openQrAwardId, setOpenQrAwardId] = useState<string | null>(null);
   const label = (k: string) => t("campaign." + k);
   return items.map((c) => {
     const amount = (n: number) =>
@@ -65,7 +75,7 @@ export default function Challenges({
         </p>
         {c.prizes.map((p, i) => (
           <p key={i}>
-            {i + 1} · {p.reward} · {label(p.kind)}{" "}
+            {i + 1} · {p.reward_name ?? p.reward} · {label(p.kind)}{" "}
             {["top", "place"].includes(p.kind)
               ? p.threshold
               : amount(p.threshold)}{" "}
@@ -76,56 +86,108 @@ export default function Challenges({
             )}
           </p>
         ))}
-        <p>{label("terms")}</p>
-        {(c.alias || c.joinable) && (
-          <>
-            <p>
+        <p className="text-sm text-secondary-foreground">{label("terms")}</p>
+        {(c.alias || c.joinable || c.board.length > 0) && (
+          <div className="grid gap-2 rounded-lg border p-3">
+            <p className="text-xs text-secondary-foreground">
+              {label("provisionalDisclaimer")}
+            </p>
+            <p className="text-sm">
               {label("privacy")} {c.alias}
             </p>
-            <Button
-              onClick={() =>
-                send({
-                  action: c.alias ? "withdraw" : "participate",
-                  campaign: c.id,
-                })
-              }
-            >
-              {label(c.alias ? "withdraw" : "participate")}
-            </Button>
-          </>
-        )}
-        {c.board.map((b) => (
-          <p key={b.alias}>
-            {b.rank} · {b.alias}
-          </p>
-        ))}
-        {c.awards.map((a) => (
-          <div className="break-all" key={a.id}>
-            {a.reward} · {label(a.state)} · {date(a.expires)}
-            <p>{a.id}</p>
-            {a.proof && (
-              <p>
-                {label("proof")} · {a.proof}
+            {(c.alias || c.joinable) && (
+              <div>
+                <Button
+                  type="button"
+                  onClick={() =>
+                    send({
+                      action: c.alias ? "withdraw" : "participate",
+                      campaign: c.id,
+                    })
+                  }
+                >
+                  {label(c.alias ? "withdraw" : "participate")}
+                </Button>
+              </div>
+            )}
+            {c.alias && c.board.length === 0 && (
+              <p className="text-xs text-secondary-foreground">
+                {label("minParticipantsNote")}
               </p>
             )}
-            {a.receipt && (
-              <p>
-                {label("receipt")} · {a.receipt}
+            {c.board.map((b) => (
+              <p key={b.alias} className="font-mono text-sm">
+                {b.rank} · {b.alias}
               </p>
-            )}
+            ))}
           </div>
-        ))}
+        )}
+        {c.awards.map((a) => {
+          const qrVisible = openQrAwardId === a.id && Boolean(a.proof);
+          return (
+            <div
+              className="grid gap-2 break-all rounded-lg border p-3"
+              key={a.id}
+            >
+              <div className="font-medium">
+                {a.reward_name ?? a.reward} · {label(a.state)} ·{" "}
+                {date(a.expires)}
+              </div>
+              <p className="font-mono text-xs text-secondary-foreground">
+                {a.id}
+              </p>
+              {a.proof && (
+                <div className="grid gap-2">
+                  <p className="font-mono text-sm">
+                    {label("proof")} · {a.proof}
+                  </p>
+                  <div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setOpenQrAwardId(qrVisible ? null : a.id)}
+                    >
+                      <QrCode size={16} className="mr-1.5" />
+                      {label(qrVisible ? "hideQr" : "showQr")}
+                    </Button>
+                  </div>
+                  {qrVisible && (
+                    <div className="grid justify-items-center gap-2 rounded-lg border border-selected p-3 text-center">
+                      <QRCodeSVG
+                        value={a.proof}
+                        marginSize={4}
+                        size={196}
+                        title={label("proof")}
+                      />
+                      <p className="text-xs text-secondary-foreground">
+                        {label("pickupKeepPhoneHint")}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+              {a.receipt && (
+                <p className="font-mono text-sm">
+                  {label("receipt")} · {a.receipt}
+                </p>
+              )}
+            </div>
+          );
+        })}
         {c.claim && (
           <p role="status">
             {label(c.claim === "claim" ? "pendingReview" : "reviewed")}
           </p>
         )}
-        <Button
-          disabled={c.claim === "claim"}
-          onClick={() => send({ action: "claim", campaign: c.id })}
-        >
-          {label("claim")}
-        </Button>
+        <div>
+          <Button
+            type="button"
+            disabled={c.claim === "claim"}
+            onClick={() => send({ action: "claim", campaign: c.id })}
+          >
+            {label("claim")}
+          </Button>
+        </div>
       </section>
     );
   });

@@ -42,6 +42,13 @@ export type AwardNoticeSummary = {
   next_action: string;
 };
 
+export type AwardVoucherSummary = {
+  id: string;
+  expires: number;
+  issued_ts: number;
+  evidence_ref: string;
+};
+
 export type ReviewAwardRow = {
   id: string;
   slot: number;
@@ -50,6 +57,7 @@ export type ReviewAwardRow = {
   expires: number;
   receipt?: string | null;
   alias?: string | null;
+  voucher?: AwardVoucherSummary | null;
   customer_id?: string | null;
   has_portal_account?: boolean;
   notice?: AwardNoticeSummary | null;

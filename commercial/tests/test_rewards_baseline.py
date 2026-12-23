@@ -291,6 +291,7 @@ class RewardsBaselineCharacterization(PortalFixture):
                 "expires",
                 "receipt",
                 "alias",
+                "voucher",
                 "customer_id",
                 "has_portal_account",
                 "notice",

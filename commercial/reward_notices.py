@@ -1089,7 +1089,11 @@ def review_awards_projection(
                   (SELECT max(d.last_attempt_ts) FROM reward_notice_dispatch d
                    WHERE d.notice_id=n.id) AS last_attempt_ts,
                   (SELECT count(*) FROM reward_manual_contact mc
-                   WHERE mc.award_id=a.id) AS manual_contacts_count
+                   WHERE mc.award_id=a.id) AS manual_contacts_count,
+                  v.id AS voucher_id,
+                  v.expires_ts AS voucher_expires,
+                  v.issued_ts AS voucher_issued_ts,
+                  v.evidence_ref AS voucher_evidence_ref
            FROM campaign_award a
            LEFT JOIN loyalty_link l
              ON l.organization_id=? AND l.branch_id=? AND l.member_id=a.member
@@ -1103,14 +1107,26 @@ def review_awards_projection(
              )
            LEFT JOIN reward_portal_notice pn
              ON pn.id=n.portal_notice_id
+           LEFT JOIN campaign_award_voucher v
+             ON v.award_id=a.id AND v.state='active' AND v.expires_ts>?
            WHERE a.campaign=?
            ORDER BY a.rowid ASC""",
-        (now_ts, org, branch, org, branch, campaign_id),
+        (now_ts, org, branch, org, branch, now_ts, campaign_id),
     ).fetchall()
 
     is_owner = role == "owner"
     result: list[Row] = []
     for row in rows:
+        voucher_summary: Row | None = (
+            {
+                "id": str(row["voucher_id"]),
+                "expires": int(row["voucher_expires"]),
+                "issued_ts": int(row["voucher_issued_ts"]),
+                "evidence_ref": str(row["voucher_evidence_ref"]),
+            }
+            if row["voucher_id"] is not None
+            else None
+        )
         item: Row = {
             "id": str(row["id"]),
             "slot": int(row["slot"]),
@@ -1119,6 +1135,7 @@ def review_awards_projection(
             "expires": int(row["expires"]),
             "receipt": row["receipt"],
             "alias": str(row["alias"]) if row["alias"] is not None else None,
+            "voucher": voucher_summary,
         }
         if is_owner:
             notice_summary: Row | None = None

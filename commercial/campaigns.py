@@ -1,6 +1,9 @@
 """Owner-approved customer awards and independent branch review."""
 
+import hashlib
+import hmac
 import json
+import secrets
 import sqlite3
 import time
 from fractions import Fraction
@@ -16,8 +19,17 @@ from .loyalty import Loyalty
 from .loyalty_rules import Program
 from .models import CampaignComparison, Identifier, Input
 from .order_rules import policy, require
-from .service import Service, Session
+from .service import Refusal, Service, Session
 from .store import Row, Store
+
+VOUCHER_TTL_SECONDS = 86400
+VoucherEvidence = Literal[
+    "in_person_verified", "written_request", "portal_support_ticket"
+]
+
+
+def _voucher_hash(code: str) -> str:
+    return hashlib.sha256(code.encode("ascii")).hexdigest()
 
 
 class Restrictions(Input):
@@ -63,6 +75,8 @@ class Command(Input):
         "deliver",
         "correct",
         "resolve",
+        "issue_voucher",
+        "revoke_voucher",
     ]
     id: Identifier | None = None
     rules: Rules | None = None
@@ -76,6 +90,10 @@ class Command(Input):
     reason: (
         Literal["return", "duplicate", "split", "conflict", "claim", "verified"] | None
     ) = None
+    request_evidence: VoucherEvidence | None = None
+    titular_verified_in_person: bool = False
+    without_device: bool = False
+    voucher_id: Identifier | None = None
 
 
 def _plan(
@@ -620,6 +638,13 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                     "UPDATE campaign_award SET state='corrected' WHERE id=?",
                     (cmd.award,),
                 )
+                sql(
+                    """UPDATE campaign_award_voucher
+                       SET state='revoked', revoked_by=?, revoked_ts=?,
+                           revoked_reason='award_corrected'
+                       WHERE award_id=? AND state='active'""",
+                    (engine.actor, now, cmd.award),
+                )
                 reward_notices.cancel_for_award_in_tx(
                     engine.conn,
                     award_id=cmd.award,
@@ -629,15 +654,58 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                     ts=now,
                     cancel_portal_notice=True,
                 )
-            else:
-                require(
-                    not engine.held
-                    and award["expires"] > now
-                    and sql(
-                        "SELECT 1 FROM loyalty_link WHERE organization_id=? AND branch_id=? AND member_id=?",
-                        (*scope, award["member"]),
-                    ).fetchone()
+            elif action == "revoke_voucher":
+                sql(
+                    """UPDATE campaign_award_voucher
+                       SET state='expired'
+                       WHERE award_id=? AND state='active' AND expires_ts<=?""",
+                    (cmd.award, now),
                 )
+                if cmd.voucher_id is not None:
+                    cur = sql(
+                        """UPDATE campaign_award_voucher
+                           SET state='revoked', revoked_by=?, revoked_ts=?,
+                               revoked_reason=?
+                           WHERE id=? AND organization_id=? AND branch_id=?
+                             AND campaign_id=? AND award_id=? AND state='active'""",
+                        (
+                            engine.actor,
+                            now,
+                            cmd.reason or "revoked",
+                            cmd.voucher_id,
+                            *scope,
+                            cid,
+                            cmd.award,
+                        ),
+                    )
+                    revoked_id = cmd.voucher_id
+                else:
+                    active_v = sql(
+                        """SELECT id FROM campaign_award_voucher
+                           WHERE organization_id=? AND branch_id=?
+                             AND campaign_id=? AND award_id=? AND state='active'""",
+                        (*scope, cid, cmd.award),
+                    ).fetchone()
+                    require(active_v is not None)
+                    assert active_v is not None
+                    revoked_id = str(active_v["id"])
+                    cur = sql(
+                        """UPDATE campaign_award_voucher
+                           SET state='revoked', revoked_by=?, revoked_ts=?,
+                               revoked_reason=?
+                           WHERE id=? AND state='active'""",
+                        (engine.actor, now, cmd.reason or "revoked", revoked_id),
+                    )
+                require(cur.rowcount == 1)
+                result["voucher_id"] = revoked_id
+                result["voucher_revoked"] = True
+            else:
+                link_row = sql(
+                    "SELECT customer_id FROM loyalty_link WHERE organization_id=? AND branch_id=? AND member_id=?",
+                    (*scope, award["member"]),
+                ).fetchone()
+                require(not engine.held and award["expires"] > now and link_row)
+                assert link_row is not None
                 if action == "issue":
                     require(award["state"] == "earned")
                     sql(
@@ -657,15 +725,99 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
                         now_ts=now,
                         actor_id=engine.actor,
                     )
-                else:
-                    require(
-                        award["state"] == "available" and cmd.proof == award["proof"]
-                    )
-                    result["receipt"] = uuid4().hex
+                elif action == "issue_voucher":
+                    require(award["state"] == "available")
+                    if (
+                        not cmd.titular_verified_in_person
+                        or cmd.request_evidence is None
+                    ):
+                        raise Refusal(422, "invalid_input")
                     sql(
-                        "UPDATE campaign_award SET state='redeemed',receipt=? WHERE id=?",
+                        """UPDATE campaign_award_voucher
+                           SET state='expired'
+                           WHERE award_id=? AND state='active' AND expires_ts<=?""",
+                        (cmd.award, now),
+                    )
+                    if sql(
+                        "SELECT 1 FROM campaign_award_voucher WHERE award_id=? AND state='active'",
+                        (cmd.award,),
+                    ).fetchone():
+                        raise Refusal(409, "voucher_exists")
+                    has_portal = (
+                        sql(
+                            "SELECT 1 FROM portal_account WHERE customer_id=?",
+                            (link_row["customer_id"],),
+                        ).fetchone()
+                        is not None
+                    )
+                    if has_portal and not cmd.without_device:
+                        raise Refusal(409, "portal_proof_exists")
+                    raw_code = secrets.token_hex(16)
+                    while hmac.compare_digest(raw_code, str(award["proof"])):
+                        raw_code = secrets.token_hex(16)
+                    voucher_id = secrets.token_hex(16)
+                    voucher_expires = min(
+                        now + VOUCHER_TTL_SECONDS, int(award["expires"])
+                    )
+                    require(voucher_expires > now)
+                    sql(
+                        """INSERT INTO campaign_award_voucher (
+                               id, organization_id, branch_id, campaign_id, award_id,
+                               code_hash, state, evidence_ref,
+                               issued_by, issued_ts, expires_ts
+                           ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)""",
+                        (
+                            voucher_id,
+                            *scope,
+                            cid,
+                            cmd.award,
+                            _voucher_hash(raw_code),
+                            cmd.request_evidence,
+                            engine.actor,
+                            now,
+                            voucher_expires,
+                        ),
+                    )
+                    result["voucher_id"] = voucher_id
+                    result["voucher_code"] = raw_code
+                    result["voucher_expires"] = voucher_expires
+                else:
+                    require(award["state"] == "available" and cmd.proof is not None)
+                    assert cmd.proof is not None
+                    matched_portal = hmac.compare_digest(cmd.proof, str(award["proof"]))
+                    matched_voucher_id: str | None = None
+                    if not matched_portal:
+                        v_row = sql(
+                            """SELECT id FROM campaign_award_voucher
+                               WHERE organization_id=? AND branch_id=? AND campaign_id=?
+                                 AND award_id=? AND state='active' AND expires_ts>?
+                                 AND code_hash=?""",
+                            (*scope, cid, cmd.award, now, _voucher_hash(cmd.proof)),
+                        ).fetchone()
+                        if v_row is not None:
+                            matched_voucher_id = str(v_row["id"])
+                    require(matched_portal or matched_voucher_id is not None)
+                    result["receipt"] = uuid4().hex
+                    cur = sql(
+                        "UPDATE campaign_award SET state='redeemed',receipt=? WHERE id=? AND state='available'",
                         (result["receipt"], cmd.award),
                     )
+                    require(cur.rowcount == 1)
+                    if matched_voucher_id is not None:
+                        sql(
+                            """UPDATE campaign_award_voucher
+                               SET state='redeemed', redeemed_by=?, redeemed_ts=?
+                               WHERE id=? AND state='active'""",
+                            (engine.actor, now, matched_voucher_id),
+                        )
+                    else:
+                        sql(
+                            """UPDATE campaign_award_voucher
+                               SET state='revoked', revoked_by=?, revoked_ts=?,
+                                   revoked_reason='award_redeemed'
+                               WHERE award_id=? AND state='active'""",
+                            (engine.actor, now, cmd.award),
+                        )
                     reward_notices.cancel_for_award_in_tx(
                         engine.conn,
                         award_id=cmd.award,
@@ -683,6 +835,11 @@ def _apply(engine: Loyalty, cmd: Command) -> Row:
 def _event(
     conn: sqlite3.Connection, cid: str, now: int, actor: str | None, cmd: Command
 ) -> None:
+    event_reason: str | None = cmd.reason
+    if cmd.action == "issue_voucher":
+        event_reason = cmd.request_evidence
+    elif cmd.action == "revoke_voucher" and event_reason is None:
+        event_reason = "revoked"
     conn.execute(
         "INSERT INTO campaign_event(campaign,ts,actor,action,subject,reason) VALUES(?,?,?,?,?,?)",
         (
@@ -691,7 +848,7 @@ def _event(
             actor,
             cmd.action,
             cmd.claimant if cmd.action == "resolve" else cmd.award,
-            cmd.reason,
+            event_reason,
         ),
     )
 
@@ -711,7 +868,15 @@ def _authorize(service: Service, store: Store, session: Session, cmd: Command) -
         owner
         or (
             actor["role"] == "manager"
-            and cmd.action in ("list", "review", "deliver", "resolve")
+            and cmd.action
+            in (
+                "list",
+                "review",
+                "deliver",
+                "resolve",
+                "issue_voucher",
+                "revoke_voucher",
+            )
         ),
         403,
     )
@@ -800,7 +965,15 @@ def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
                     {
                         k: v
                         for k, v in result.items()
-                        if k in ("id", "receipt", "closed")
+                        if k
+                        in (
+                            "id",
+                            "receipt",
+                            "closed",
+                            "voucher_id",
+                            "voucher_expires",
+                            "voucher_revoked",
+                        )
                     }
                 ),
             )

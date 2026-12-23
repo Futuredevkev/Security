@@ -458,8 +458,18 @@ class TestRewardNoticeLifecycle(PortalFixture):
         mgr_award = mgr_review["awards"][0]
         self.assertEqual(
             set(mgr_award),
-            {"id", "slot", "reward_id", "state", "expires", "receipt", "alias"},
+            {
+                "id",
+                "slot",
+                "reward_id",
+                "state",
+                "expires",
+                "receipt",
+                "alias",
+                "voucher",
+            },
         )
+        self.assertIsNone(mgr_award["voucher"])
         self.assertEqual(mgr_award["alias"], "Alice")
         self.assertNotIn("customer_id", mgr_award)
         self.assertNotIn("notice", mgr_award)

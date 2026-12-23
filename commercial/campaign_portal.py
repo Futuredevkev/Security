@@ -62,10 +62,37 @@ def decide(engine: Loyalty, customer: str, body: Participation) -> Row:
     return {}
 
 
+def _reward_names(
+    engine: Loyalty,
+    cache: dict[tuple[str, int], dict[str, str]],
+    host: str,
+    program_version: int,
+) -> dict[str, str]:
+    key = (host, program_version)
+    if key not in cache:
+        prog_row = engine.conn.execute(
+            """SELECT config FROM loyalty_program
+               WHERE organization_id=? AND branch_id=? AND version=?""",
+            (engine.scope[0], host, program_version),
+        ).fetchone()
+        names: dict[str, str] = {}
+        if prog_row is not None:
+            try:
+                cfg = json.loads(str(prog_row["config"]))
+                for rew in cfg.get("rewards", []):
+                    if isinstance(rew, dict) and "id" in rew and "name" in rew:
+                        names[str(rew["id"])] = str(rew["name"])
+            except json.JSONDecodeError:
+                pass
+        cache[key] = names
+    return cache[key]
+
+
 def wallet(engine: Loyalty, customer: str, account: Row) -> list[Row]:
     """Re-rank only current participants, suppress groups smaller than five."""
     sql = engine.conn.execute
     member = account["member_id"]
+    reward_names_cache: dict[tuple[str, int], dict[str, str]] = {}
     items = []
     for row in sql(
         "SELECT * FROM campaign WHERE org=? AND branch=? AND state IN ('active','paused','closed') ORDER BY rowid DESC",
@@ -73,6 +100,9 @@ def wallet(engine: Loyalty, customer: str, account: Row) -> list[Row]:
     ):
         cid = row["id"]
         r = Rules.model_validate_json(row["rules"])
+        names = _reward_names(
+            engine, reward_names_cache, str(row["host"]), int(row["program"])
+        )
         values: dict[str, int] = {}
         alias = None
         board = []
@@ -109,10 +139,12 @@ def wallet(engine: Loyalty, customer: str, account: Row) -> list[Row]:
             state = award["state"]
             if state in ("earned", "available") and award["expires"] <= engine.now:
                 state = "expired"
+            reward_id = str(award["reward_id"])
             awards.append(
                 dict(
                     id=award["id"],
-                    reward=award["reward_id"],
+                    reward=reward_id,
+                    reward_name=names.get(reward_id, reward_id),
                     expires=award["expires"],
                     state=state,
                     receipt=award["receipt"],
@@ -134,7 +166,13 @@ def wallet(engine: Loyalty, customer: str, account: Row) -> list[Row]:
                 grace=r.grace,
                 cap=r.cap,
                 sample=r.sample,
-                prizes=[p.model_dump(exclude={"cost"}) for p in r.prizes],
+                prizes=[
+                    {
+                        **p.model_dump(exclude={"cost"}),
+                        "reward_name": names.get(p.reward, p.reward),
+                    }
+                    for p in r.prizes
+                ],
                 score=values.get(member, 0) if account["segmentation"] else None,
                 alias=alias,
                 board=board,

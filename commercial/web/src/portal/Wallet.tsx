@@ -1,10 +1,22 @@
 import Challenges from "./Challenges";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
-import { BadgeCheck, Gift, QrCode } from "lucide-react";
+import {
+  BadgeCheck,
+  Bell,
+  Gift,
+  QrCode,
+  Settings2,
+  UserRound,
+} from "lucide-react";
 import { Check, Password } from "./Auth";
+import { MyData } from "./MyData";
+import { MyRewards } from "./MyRewards";
+import { NoticePreferences } from "./NoticePreferences";
 import type { Account, Program, Send, View } from "./api";
+
+type PortalTab = "overview" | "rewards" | "data" | "notices";
 
 export type ListKey = "registers" | "purchases" | "movements";
 export type Pages = Partial<Record<ListKey, (string | number)[]>>;
@@ -277,15 +289,28 @@ function Preferences({ view, send }: { view: View; send: Send }) {
 
 export function Wallet({
   view,
+  csrf,
   send,
   navigation,
+  onSessionExpired,
+  onUnreadChange,
 }: {
   view: View;
+  csrf: string;
   send: Send;
   navigation: Navigation;
+  onSessionExpired: () => void;
+  onUnreadChange: (count: number) => void;
 }) {
   const { profile, program, account } = view;
   const { t, i18n } = useTranslation();
+  const [activeTab, setActiveTab] = useState<PortalTab>("overview");
+  const unreadCount = view.unread_reward_notices ?? 0;
+
+  useEffect(() => {
+    setActiveTab("overview");
+  }, [profile.number]);
+
   const money = (value: number, currency: string) =>
     new Intl.NumberFormat(i18n.language, {
       style: "currency",
@@ -298,177 +323,295 @@ export function Wallet({
       dateStyle: "medium",
       timeStyle: "short",
     });
+
   return (
-    <div className="grid items-start gap-4 md:grid-cols-2">
-      <div className="space-y-4">
-        <section className="panel grid gap-4">
-          <div className="flex justify-between gap-3">
-            <div>
-              <p className="text-secondary-foreground">
-                {profile.organization} · {profile.branch}
-              </p>
-              <h2 className="text-xl font-semibold">{profile.name}</h2>
-              <p className="font-mono">{profile.number}</p>
-            </div>
-            <BadgeCheck className="shrink-0 text-selected" size={28} />
+    <div className="grid min-w-0 gap-4">
+      {unreadCount > 0 && (
+        <section
+          role="status"
+          className="panel flex flex-wrap items-center justify-between gap-3 border-selected bg-selected/10"
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <Bell size={18} className="shrink-0 text-selected" />
+            <span>{t("myRewards.unreadBanner", { count: unreadCount })}</span>
           </div>
-          {account && (
-            <div className="rounded-xl bg-selected px-5 py-4 text-white">
-              <p>{t("available")}</p>
-              <strong className="text-4xl tabular-nums">
-                {account.available.toLocaleString(i18n.language)}
-              </strong>
-              <p>{account.tier ?? t("base")}</p>
-              {program && account.next_tier && (
-                <p>
-                  {t("progress", {
-                    amount: money(
-                      account.next_tier.remaining,
-                      program.currency,
-                    ),
-                    tier: account.next_tier.name,
-                  })}
-                </p>
-              )}
-              {account.next_expiry && (
-                <p>
-                  {t("upcoming", {
-                    points: account.next_expiry.points,
-                    date: date(account.next_expiry.expires),
-                  })}
-                </p>
-              )}
-              {account.held && <p>{t("held", { value: account.pending })}</p>}
-              {account.debt > 0 && <p>{t("debt", { value: account.debt })}</p>}
-            </div>
+          {activeTab !== "rewards" && (
+            <Button
+              type="button"
+              variant="select"
+              onClick={() => setActiveTab("rewards")}
+            >
+              {t("myRewards.openInbox")}
+            </Button>
           )}
-          <Button variant="select" onClick={() => send({ action: "present" })}>
-            <QrCode className="mr-2" size={18} />
-            {t("show")}
-          </Button>
-          <div>
-            <p>{t("count", { value: profile.count })}</p>
-            {profile.last && <p>{t("last", { date: date(profile.last) })}</p>}
-          </div>
         </section>
-        {program ? (
-          <section className="panel space-y-3">
-            <h2 className="text-lg font-semibold">{program.name}</h2>
-            <p>
-              {t("rate", {
-                count: program.points,
-                unit: money(program.unit, program.currency),
-              })}
-            </p>
-            {program.visit_points > 0 && (
-              <p>{t("visitRate", { count: program.visit_points })}</p>
-            )}
-            {program.expiry_days > 0 && (
-              <p>{t("expiry", { days: program.expiry_days })}</p>
-            )}
-            {program.tiers.map((tier) => (
-              <p key={tier.name}>
-                {t("tier", {
-                  name: tier.name,
-                  rate: tier.multiplier / 10000,
-                  amount: money(tier.min_spend, program.currency),
-                })}
-                {tier.days > 0 && <> · {t("window", { days: tier.days })}</>}
-              </p>
-            ))}
-            {!account && (
-              <form
-                className="grid gap-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const form = new FormData(e.currentTarget);
-                  send({
-                    action: "join",
-                    confirmed: form.has("confirmed"),
-                    version: program.version,
-                    segmentation: form.has("segmentation"),
-                  });
-                }}
-              >
-                <Check title={t("consent")} name="confirmed" required />
-                <Check title={t("segmentation")} name="segmentation" />
-                <Button variant="select">{t("join")}</Button>
-              </form>
-            )}
-          </section>
-        ) : (
-          <p className="panel">{t("noProgram")}</p>
-        )}
-      </div>
-      <div className="space-y-4">
-        {program && account && (
-          <Approval
-            navigation={navigation}
-            key={program.version + "-" + account.version + "-" + account.held}
-            account={account}
-            program={program}
-            send={send}
-          />
-        )}
-        {program && view.campaigns && (
-          <Challenges
-            items={view.campaigns}
-            send={send}
-            date={date}
-            currency={program.currency}
-          />
-        )}
-        <Preferences view={view} send={send} />
-      </div>
-      {account && (
-        <>
-          <section className="panel space-y-3">
-            <h2 className="text-lg font-semibold">{t("history")}</h2>
-            {!account.movements.length && <p>{t("empty")}</p>}
-            {account.movements.map((m) => (
-              <div
-                key={m.seq}
-                className="flex items-center justify-between gap-2 border-t pt-2"
-              >
+      )}
+
+      <nav
+        aria-label={t("nav.label")}
+        className="flex flex-wrap gap-2 border-b pb-3"
+      >
+        <Button
+          type="button"
+          variant={activeTab === "overview" ? "select" : "secondary"}
+          aria-current={activeTab === "overview" ? "page" : undefined}
+          onClick={() => setActiveTab("overview")}
+        >
+          {t("nav.overview")}
+        </Button>
+        <Button
+          type="button"
+          variant={activeTab === "rewards" ? "select" : "secondary"}
+          aria-current={activeTab === "rewards" ? "page" : undefined}
+          onClick={() => setActiveTab("rewards")}
+        >
+          <Gift size={16} className="mr-1.5" />
+          {t("nav.rewards")}
+          {unreadCount > 0 && (
+            <span className="ml-1.5 rounded-full bg-background px-1.5 py-0.5 text-xs font-semibold text-foreground">
+              {unreadCount}
+            </span>
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant={activeTab === "data" ? "select" : "secondary"}
+          aria-current={activeTab === "data" ? "page" : undefined}
+          onClick={() => setActiveTab("data")}
+        >
+          <UserRound size={16} className="mr-1.5" />
+          {t("nav.data")}
+        </Button>
+        <Button
+          type="button"
+          variant={activeTab === "notices" ? "select" : "secondary"}
+          aria-current={activeTab === "notices" ? "page" : undefined}
+          onClick={() => setActiveTab("notices")}
+        >
+          <Settings2 size={16} className="mr-1.5" />
+          {t("nav.notices")}
+        </Button>
+      </nav>
+
+      {activeTab === "rewards" && (
+        <MyRewards
+          view={view}
+          csrf={csrf}
+          send={send}
+          date={date}
+          onSessionExpired={onSessionExpired}
+          onUnreadChange={onUnreadChange}
+        />
+      )}
+
+      {activeTab === "data" && (
+        <MyData
+          view={view}
+          csrf={csrf}
+          date={date}
+          onSessionExpired={onSessionExpired}
+          onGoToNotices={() => setActiveTab("notices")}
+        />
+      )}
+
+      {activeTab === "notices" && (
+        <NoticePreferences
+          view={view}
+          csrf={csrf}
+          date={date}
+          onSessionExpired={onSessionExpired}
+          onGoToData={() => setActiveTab("data")}
+        />
+      )}
+
+      {activeTab === "overview" && (
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <div className="space-y-4">
+            <section className="panel grid gap-4">
+              <div className="flex justify-between gap-3">
                 <div>
-                  {t("actions." + m.kind)}
-                  <p className="text-xs">{date(m.ts)}</p>
+                  <p className="text-secondary-foreground">
+                    {profile.organization} · {profile.branch}
+                  </p>
+                  <h2 className="text-xl font-semibold">{profile.name}</h2>
+                  <p className="font-mono">{profile.number}</p>
                 </div>
-                <strong>{t("points", { value: m.points })}</strong>
+                <BadgeCheck className="shrink-0 text-selected" size={28} />
               </div>
-            ))}
-            <Pager
-              navigation={navigation}
-              list="movements"
-              next={account.next}
-            />
-          </section>
-          <section className="panel space-y-3">
-            <h2 className="text-lg font-semibold">{t("purchases")}</h2>
-            {!account.purchases.items.length && <p>{t("empty")}</p>}
-            {account.purchases.items.map((m) => (
-              <div
-                key={m.id}
-                className="flex flex-wrap justify-between gap-2 border-t pt-2"
-              >
-                {date(m.ts)}
-                <div>
-                  <strong>{money(m.amount, m.currency)}</strong>
-                  {m.refunded > 0 && (
+              {account && (
+                <div className="rounded-xl bg-selected px-5 py-4 text-white">
+                  <p>{t("available")}</p>
+                  <strong className="text-4xl tabular-nums">
+                    {account.available.toLocaleString(i18n.language)}
+                  </strong>
+                  <p>{account.tier ?? t("base")}</p>
+                  {program && account.next_tier && (
                     <p>
-                      {t("refunded", { value: money(m.refunded, m.currency) })}
+                      {t("progress", {
+                        amount: money(
+                          account.next_tier.remaining,
+                          program.currency,
+                        ),
+                        tier: account.next_tier.name,
+                      })}
                     </p>
                   )}
+                  {account.next_expiry && (
+                    <p>
+                      {t("upcoming", {
+                        points: account.next_expiry.points,
+                        date: date(account.next_expiry.expires),
+                      })}
+                    </p>
+                  )}
+                  {account.held && (
+                    <p>{t("held", { value: account.pending })}</p>
+                  )}
+                  {account.debt > 0 && (
+                    <p>{t("debt", { value: account.debt })}</p>
+                  )}
                 </div>
+              )}
+              <Button
+                variant="select"
+                onClick={() => send({ action: "present" })}
+              >
+                <QrCode className="mr-2" size={18} />
+                {t("show")}
+              </Button>
+              <div>
+                <p>{t("count", { value: profile.count })}</p>
+                {profile.last && (
+                  <p>{t("last", { date: date(profile.last) })}</p>
+                )}
               </div>
-            ))}
-            <Pager
-              navigation={navigation}
-              list="purchases"
-              next={account.purchases.next}
-            />
-          </section>
-        </>
+            </section>
+            {program ? (
+              <section className="panel space-y-3">
+                <h2 className="text-lg font-semibold">{program.name}</h2>
+                <p>
+                  {t("rate", {
+                    count: program.points,
+                    unit: money(program.unit, program.currency),
+                  })}
+                </p>
+                {program.visit_points > 0 && (
+                  <p>{t("visitRate", { count: program.visit_points })}</p>
+                )}
+                {program.expiry_days > 0 && (
+                  <p>{t("expiry", { days: program.expiry_days })}</p>
+                )}
+                {program.tiers.map((tier) => (
+                  <p key={tier.name}>
+                    {t("tier", {
+                      name: tier.name,
+                      rate: tier.multiplier / 10000,
+                      amount: money(tier.min_spend, program.currency),
+                    })}
+                    {tier.days > 0 && (
+                      <> · {t("window", { days: tier.days })}</>
+                    )}
+                  </p>
+                ))}
+                {!account && (
+                  <form
+                    className="grid gap-4"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const form = new FormData(e.currentTarget);
+                      send({
+                        action: "join",
+                        confirmed: form.has("confirmed"),
+                        version: program.version,
+                        segmentation: form.has("segmentation"),
+                      });
+                    }}
+                  >
+                    <Check title={t("consent")} name="confirmed" required />
+                    <Check title={t("segmentation")} name="segmentation" />
+                    <Button variant="select">{t("join")}</Button>
+                  </form>
+                )}
+              </section>
+            ) : (
+              <p className="panel">{t("noProgram")}</p>
+            )}
+          </div>
+          <div className="space-y-4">
+            {program && account && (
+              <Approval
+                navigation={navigation}
+                key={
+                  program.version + "-" + account.version + "-" + account.held
+                }
+                account={account}
+                program={program}
+                send={send}
+              />
+            )}
+            {program && view.campaigns && (
+              <Challenges
+                items={view.campaigns}
+                send={send}
+                date={date}
+                currency={program.currency}
+              />
+            )}
+            <Preferences view={view} send={send} />
+          </div>
+          {account && (
+            <>
+              <section className="panel space-y-3">
+                <h2 className="text-lg font-semibold">{t("history")}</h2>
+                {!account.movements.length && <p>{t("empty")}</p>}
+                {account.movements.map((m) => (
+                  <div
+                    key={m.seq}
+                    className="flex items-center justify-between gap-2 border-t pt-2"
+                  >
+                    <div>
+                      {t("actions." + m.kind)}
+                      <p className="text-xs">{date(m.ts)}</p>
+                    </div>
+                    <strong>{t("points", { value: m.points })}</strong>
+                  </div>
+                ))}
+                <Pager
+                  navigation={navigation}
+                  list="movements"
+                  next={account.next}
+                />
+              </section>
+              <section className="panel space-y-3">
+                <h2 className="text-lg font-semibold">{t("purchases")}</h2>
+                {!account.purchases.items.length && <p>{t("empty")}</p>}
+                {account.purchases.items.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex flex-wrap justify-between gap-2 border-t pt-2"
+                  >
+                    {date(m.ts)}
+                    <div>
+                      <strong>{money(m.amount, m.currency)}</strong>
+                      {m.refunded > 0 && (
+                        <p>
+                          {t("refunded", {
+                            value: money(m.refunded, m.currency),
+                          })}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                <Pager
+                  navigation={navigation}
+                  list="purchases"
+                  next={account.purchases.next}
+                />
+              </section>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

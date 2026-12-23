@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Bell, PhoneCall, UserRound } from "lucide-react";
+import { Bell, PhoneCall, Ticket, UserRound } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import {
@@ -11,12 +12,13 @@ import {
   TableHeader,
   TableRow,
 } from "@ui/table";
-import { api, useRead, useWrite } from "./api";
+import { api, type Session, useRead, useWrite } from "./api";
 import { Loading, ErrorNotice, Modal } from "./Common";
 import { type Scope, useMoney } from "./salesApi";
 import { useTime } from "./Monitoring";
 import { PrivateProfilePanel } from "./PrivateProfile";
 import {
+  type AwardVoucherSummary,
   badgeClass,
   describeNoticeStatus,
   ManualContactPanel,
@@ -82,9 +84,261 @@ type Review = {
   claims?: string[];
   signals?: { id: string; tickets: number }[];
   receipt?: string;
+  voucher_id?: string;
+  voucher_code?: string;
+  voucher_expires?: number;
+  voucher_revoked?: boolean;
   awards?: ReviewAwardRow[];
   events?: { ts: number; action: string; subject?: string; reason?: string }[];
 };
+
+type VoucherEvidence =
+  "in_person_verified" | "written_request" | "portal_support_ticket";
+
+function CounterVoucherPanel({
+  session,
+  branch_id,
+  campaignId,
+  campaignVersion,
+  awardId,
+  alias,
+  rewardName,
+  hasPortalAccount,
+  activeVoucher,
+  onChanged,
+}: {
+  session: Session;
+  branch_id: string;
+  campaignId: string;
+  campaignVersion: number;
+  awardId: string;
+  alias: string;
+  rewardName: string;
+  hasPortalAccount?: boolean;
+  activeVoucher: AwardVoucherSummary | null | undefined;
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation();
+  const date = useTime(session);
+  const op = useWrite(session.csrf);
+  const [evidence, setEvidence] =
+    useState<VoucherEvidence>("in_person_verified");
+  const [verified, setVerified] = useState(false);
+  const [withoutDevice, setWithoutDevice] = useState(
+    hasPortalAccount === false,
+  );
+  const [revokeConfirmed, setRevokeConfirmed] = useState(false);
+  const [issued, setIssued] = useState<{
+    id: string;
+    code: string;
+    expires: number;
+  } | null>(null);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    return () => {
+      setIssued(null);
+    };
+  }, []);
+
+  if (issued) {
+    return (
+      <div className="grid gap-3">
+        <p className="text-sm font-medium">
+          {alias} · {rewardName}
+        </p>
+        <div
+          role="status"
+          className="grid justify-items-center gap-3 rounded-lg border border-amber-500/50 bg-amber-500/10 p-4 text-center"
+        >
+          <p className="text-sm font-semibold">{t("campaign.voucherIssued")}</p>
+          <p className="text-xs text-secondary-foreground">
+            {t("campaign.voucherOneTimeWarning")}
+          </p>
+          <QRCodeSVG
+            value={issued.code}
+            marginSize={4}
+            size={180}
+            title={t("campaign.voucherCode")}
+          />
+          <code className="select-all break-all rounded bg-background px-2 py-1 font-mono text-sm">
+            {issued.code}
+          </code>
+          <p className="text-xs text-secondary-foreground">
+            {t("campaign.voucherExpires")}: {date(issued.expires)}
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setIssued(null)}
+          >
+            {t("campaign.voucherHide")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <fieldset
+      disabled={op.busy}
+      aria-busy={op.busy}
+      className="grid gap-4 text-sm"
+    >
+      <p className="font-medium">
+        {alias} · {rewardName}
+      </p>
+      <p className="text-xs text-secondary-foreground">
+        {t("campaign.voucherHelp")}
+      </p>
+      <ErrorNotice error={op.error} />
+      {status && (
+        <p role="status" className="rounded border border-selected p-2 text-xs">
+          {status}
+        </p>
+      )}
+      {activeVoucher ? (
+        <div className="grid gap-3 rounded-lg border p-3">
+          <div className="text-xs">
+            <p className="font-semibold">{t("campaign.voucherActive")}</p>
+            <p className="mt-1 text-secondary-foreground">
+              {t("campaign.voucherExpires")}: {date(activeVoucher.expires)}
+            </p>
+            <p className="text-secondary-foreground">
+              {t("privateProfile.requestEvidence")}:{" "}
+              {t("privateProfile.evidence." + activeVoucher.evidence_ref)}
+            </p>
+            <p className="mt-1 text-secondary-foreground">
+              {t("campaign.voucherNotRetrievable")}
+            </p>
+          </div>
+          <label className="flex items-start gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={revokeConfirmed}
+              onChange={(e) => setRevokeConfirmed(e.target.checked)}
+            />
+            {t("campaign.voucherRevokeConfirm")}
+          </label>
+          <div>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!revokeConfirmed}
+              onClick={() => {
+                setStatus("");
+                op.write<Review>(
+                  path,
+                  {
+                    branch_id,
+                    action: "revoke_voucher",
+                    id: campaignId,
+                    version: campaignVersion,
+                    award: awardId,
+                    voucher_id: activeVoucher.id,
+                  },
+                  () => {
+                    setRevokeConfirmed(false);
+                    setStatus(t("campaign.voucherRevoked"));
+                    onChanged();
+                  },
+                );
+              }}
+            >
+              {t("campaign.revokeVoucher")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!verified) return;
+            setStatus("");
+            op.write<Review>(
+              path,
+              {
+                branch_id,
+                action: "issue_voucher",
+                id: campaignId,
+                version: campaignVersion,
+                award: awardId,
+                request_evidence: evidence,
+                titular_verified_in_person: true,
+                without_device: withoutDevice,
+              },
+              (res) => {
+                if (res.voucher_id && res.voucher_code && res.voucher_expires) {
+                  setIssued({
+                    id: res.voucher_id,
+                    code: res.voucher_code,
+                    expires: res.voucher_expires,
+                  });
+                }
+                setVerified(false);
+                onChanged();
+              },
+            );
+          }}
+        >
+          {hasPortalAccount === false ? (
+            <p className="rounded border border-blue-500/40 bg-blue-500/10 p-2 text-xs">
+              {t("campaign.voucherNoPortalNote")}
+            </p>
+          ) : (
+            <p className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
+              {t("campaign.voucherPortalExistsNote")}
+            </p>
+          )}
+          <label>
+            {t("privateProfile.requestEvidence")}
+            <select
+              value={evidence}
+              onChange={(e) => setEvidence(e.target.value as VoucherEvidence)}
+            >
+              {(
+                [
+                  "in_person_verified",
+                  "written_request",
+                  "portal_support_ticket",
+                ] as const
+              ).map((opt) => (
+                <option key={opt} value={opt}>
+                  {t("privateProfile.evidence." + opt)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-start gap-2 text-xs">
+            <input
+              type="checkbox"
+              required
+              checked={verified}
+              onChange={(e) => setVerified(e.target.checked)}
+            />
+            {t("campaign.voucherVerifyCheck")}
+          </label>
+          {hasPortalAccount !== false && (
+            <label className="flex items-start gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={withoutDevice}
+                onChange={(e) => setWithoutDevice(e.target.checked)}
+              />
+              {t("campaign.voucherWithoutDeviceCheck")}
+            </label>
+          )}
+          <div>
+            <Button type="submit" variant="select" disabled={!verified}>
+              {t("campaign.issueVoucher")}
+            </Button>
+          </div>
+        </form>
+      )}
+    </fieldset>
+  );
+}
 
 const path = "sales/campaigns";
 const metrics = [
@@ -706,6 +960,12 @@ export default function Campaigns({ session, branch_id }: Scope) {
                                     {label("receipt")}: {a.receipt}
                                   </div>
                                 )}
+                                {a.voucher && a.state === "available" && (
+                                  <div className="mt-1 inline-flex items-center rounded-full border border-blue-500/40 bg-blue-500/10 px-2 py-0.5 text-xs">
+                                    {label("voucherActiveBadge")} ·{" "}
+                                    {date(a.voucher.expires)}
+                                  </div>
+                                )}
                               </TableCell>
                               {owner && noticeStatus && (
                                 <TableCell>
@@ -902,30 +1162,76 @@ export default function Campaigns({ session, branch_id }: Scope) {
                                       )}
                                   </div>
                                   {a.state === "available" && (
-                                    <form
-                                      className="flex flex-wrap items-end gap-2"
-                                      onSubmit={(e) => {
-                                        e.preventDefault();
-                                        void run("deliver", item, {
-                                          award: a.id,
-                                          proof: new FormData(
-                                            e.currentTarget,
-                                          ).get("proof"),
-                                        });
-                                      }}
-                                    >
-                                      <label className="min-w-36 flex-1">
-                                        {label("proof")}
-                                        <Input
-                                          required
-                                          name="proof"
-                                          autoComplete="off"
+                                    <div className="grid gap-2">
+                                      <div className="flex flex-wrap gap-1.5">
+                                        <Modal
+                                          title={
+                                            label("voucherModalTitle") +
+                                            " · " +
+                                            aliasText
+                                          }
+                                          onOpenChange={(open) => {
+                                            if (!open) refreshReview(item);
+                                          }}
+                                          trigger={
+                                            <Button
+                                              type="button"
+                                              variant="secondary"
+                                            >
+                                              <Ticket
+                                                size={14}
+                                                className="mr-1.5"
+                                              />
+                                              {a.voucher
+                                                ? label("manageVoucher")
+                                                : label("issueVoucherButton")}
+                                            </Button>
+                                          }
+                                          render={() => (
+                                            <CounterVoucherPanel
+                                              session={session}
+                                              branch_id={branch_id}
+                                              campaignId={item.id}
+                                              campaignVersion={item.version}
+                                              awardId={a.id}
+                                              alias={aliasText}
+                                              rewardName={rewName}
+                                              hasPortalAccount={
+                                                a.has_portal_account
+                                              }
+                                              activeVoucher={a.voucher}
+                                              onChanged={() =>
+                                                refreshReview(item)
+                                              }
+                                            />
+                                          )}
                                         />
-                                      </label>
-                                      <Button type="submit">
-                                        {label("deliver")}
-                                      </Button>
-                                    </form>
+                                      </div>
+                                      <form
+                                        className="flex flex-wrap items-end gap-2"
+                                        onSubmit={(e) => {
+                                          e.preventDefault();
+                                          void run("deliver", item, {
+                                            award: a.id,
+                                            proof: new FormData(
+                                              e.currentTarget,
+                                            ).get("proof"),
+                                          });
+                                        }}
+                                      >
+                                        <label className="min-w-36 flex-1">
+                                          {label("proof")}
+                                          <Input
+                                            required
+                                            name="proof"
+                                            autoComplete="off"
+                                          />
+                                        </label>
+                                        <Button type="submit">
+                                          {label("deliver")}
+                                        </Button>
+                                      </form>
+                                    </div>
                                   )}
                                 </div>
                               </TableCell>

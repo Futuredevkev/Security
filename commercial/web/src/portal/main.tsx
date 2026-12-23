@@ -273,7 +273,20 @@ function App() {
         {identity && view && (
           <Wallet
             view={view}
+            csrf={identity.csrf}
             send={send}
+            onSessionExpired={() => {
+              setIdentity(undefined);
+              setView(undefined);
+              setProof(undefined);
+              setMessage("expired");
+              window.scrollTo(0, 0);
+            }}
+            onUnreadChange={(count) => {
+              setView((prev) =>
+                prev ? { ...prev, unread_reward_notices: count } : prev,
+              );
+            }}
             navigation={{
               pages,
               navigate: (target) =>

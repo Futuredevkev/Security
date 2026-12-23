@@ -199,7 +199,488 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
     ).not.toContain(number);
     expect(errors).toEqual([]);
   } finally {
-    await page.unrouteAll({ behavior: "wait" });
+    await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);
+    bridge.stdin.end();
+    if (bridge.exitCode === null)
+      await new Promise<void>((done) => bridge.once("exit", () => done()));
+  }
+});
+
+// Minimal valid 32x32 synthetic PNG generated in memory (no real photos).
+function syntheticPng32(): Buffer {
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    crcTable[n] = c >>> 0;
+  }
+  const crc32 = (buf: Buffer) => {
+    let c = 0xffffffff;
+    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const t = Buffer.from(type, "ascii");
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+    return Buffer.concat([len, t, data, crc]);
+  };
+  const width = 32;
+  const height = 32;
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const raw = Buffer.alloc(height * (1 + width * 3));
+  for (let y = 0; y < height; y++) {
+    const row = y * (1 + width * 3);
+    raw[row] = 0;
+    for (let x = 0; x < width; x++) {
+      raw[row + 1 + x * 3] = 36;
+      raw[row + 1 + x * 3 + 1] = 148;
+      raw[row + 1 + x * 3 + 2] = 112;
+    }
+  }
+  let a = 1;
+  let b = 0;
+  for (const byte of raw) {
+    a = (a + byte) % 65521;
+    b = (b + a) % 65521;
+  }
+  const adler = Buffer.alloc(4);
+  adler.writeUInt32BE(((b << 16) | a) >>> 0, 0);
+  const blockHdr = Buffer.alloc(5);
+  blockHdr[0] = 0x01;
+  blockHdr.writeUInt16LE(raw.length, 1);
+  blockHdr.writeUInt16LE(~raw.length & 0xffff, 3);
+  const idat = Buffer.concat([Buffer.from([0x78, 0x01]), blockHdr, raw, adler]);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", idat),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+test("member experience: private data, photo, verification, opt-out, reward inbox, isolation and 24h counter voucher", async ({
+  page,
+  browser,
+}) => {
+  test.slow();
+  const bridge = spawn(
+    process.env.COMMERCIAL_PYTHON ?? "python",
+    ["-u", "-m", "commercial.web.e2e.portal_bridge", "--member-experience"],
+    { cwd: resolve("../.."), stdio: ["pipe", "pipe", "inherit"] },
+  );
+  const lines = createInterface({ input: bridge.stdout })[
+    Symbol.asyncIterator
+  ]();
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  let sequence = Promise.resolve();
+  const callBridge = async (payload: Record<string, unknown>) => {
+    let out: Record<string, unknown> = {};
+    const run = async () => {
+      bridge.stdin.write(JSON.stringify(payload) + "\n");
+      const line = await lines.next();
+      if (line.done) throw Error("Bridge stopped");
+      out = JSON.parse(line.value) as Record<string, unknown>;
+    };
+    const pending = sequence.then(run, run);
+    sequence = pending.catch(() => undefined);
+    await pending;
+    return out;
+  };
+  try {
+    const first = await lines.next();
+    if (first.done) throw Error("Bridge failed to initialize");
+    const init = JSON.parse(first.value) as {
+      code: string;
+      code_b: string;
+      org: string;
+    };
+    const bridgeRoute = (staff: boolean) => async (route: Route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (url.origin !== (staff ? "https://store.test" : "https://club.test")) {
+        errors.push(url.origin);
+        await route.abort();
+        return;
+      }
+      if (url.pathname === "/" || /^\/assets\/[\w.-]+$/.test(url.pathname)) {
+        await route.fulfill({
+          path: resolve(
+            staff ? "dist" : "portal/dist",
+            url.pathname === "/" ? "index.html" : url.pathname.slice(1),
+          ),
+        });
+        return;
+      }
+      if (!url.pathname.startsWith("/api/v1/")) {
+        await route.abort();
+        return;
+      }
+      const isBinaryUpload =
+        req.method() === "PUT" && url.pathname === "/api/v1/account/photo";
+      const res = (await callBridge({
+        staff,
+        method: req.method(),
+        path: url.pathname + url.search,
+        headers: await req.allHeaders(),
+        body: isBinaryUpload ? null : req.postData(),
+        body_b64: isBinaryUpload
+          ? (req.postDataBuffer()?.toString("base64") ?? null)
+          : null,
+      })) as {
+        status: number;
+        headers: Record<string, string>;
+        body: string | null;
+        body_b64?: string | null;
+      };
+      await route.fulfill({
+        status: res.status,
+        headers: res.headers,
+        body: res.body_b64
+          ? Buffer.from(res.body_b64, "base64")
+          : (res.body ?? ""),
+      });
+    };
+
+    await page.route("**/*", bridgeRoute(false));
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+
+    // 1. Register Winner A in portal, join loyalty, check provisional standings disclaimer.
+    await page.goto("https://club.test");
+    await button(en.register).click();
+    await page.getByLabel(en.code).fill(init.code);
+    await page.getByLabel(en.alias, { exact: true }).fill("Winner A");
+    const numberA = await page.locator("input[name=number]").inputValue();
+    await page.locator("input[name=password]").fill("Example.club.42");
+    await page.locator("input[name=repeat]").fill("Example.club.42");
+    await page.getByLabel(en.notice).check();
+    await button(en.register).click();
+    await page.getByLabel(en.consent).check();
+    await page.getByLabel(en.segmentation).first().check();
+    await button(en.join).click();
+    await expect(
+      page.getByText(en.campaign.provisionalDisclaimer),
+    ).toBeVisible();
+
+    // 2. Open "My data": save private profile, upload voluntary photo (CSP data: preview + authenticated img), then delete photo.
+    await page
+      .getByRole("navigation", { name: en.nav.label })
+      .getByRole("button", { name: en.nav.data })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: en.myData.title }),
+    ).toBeVisible();
+    await page.getByLabel(en.myData.greetingName, { exact: true }).fill("Ana");
+    await page.getByLabel(en.myData.phone, { exact: true }).fill("099123456");
+    await page.getByLabel(en.myData.whatsappAvailable, { exact: true }).check();
+    await page
+      .getByLabel(en.myData.email, { exact: true })
+      .fill("ana@synthetic.test");
+    await page
+      .getByRole("combobox", { name: en.myData.preferredChannel })
+      .selectOption("whatsapp");
+    const profileForm = page
+      .locator("form")
+      .filter({ has: button(en.myData.saveProfile) });
+    await profileForm
+      .getByLabel(en.myData.reauthPassword)
+      .fill("Example.club.42");
+    await button(en.myData.saveProfile).click();
+    await expect(page.getByText(en.myData.profileSaved)).toBeVisible();
+
+    // Upload voluntary photo
+    await page.getByLabel(en.myData.photoFileLabel).setInputFiles({
+      name: "synthetic.png",
+      mimeType: "image/png",
+      buffer: syntheticPng32(),
+    });
+    await expect(page.getByAltText(en.myData.photoPreviewAlt)).toBeVisible();
+    await page.getByLabel(en.myData.photoUploadConsent).check();
+    const uploadForm = page
+      .locator("form")
+      .filter({ has: button(en.myData.uploadPhoto) });
+    await uploadForm
+      .getByLabel(en.myData.reauthPassword)
+      .fill("Example.club.42");
+    await button(en.myData.uploadPhoto).click();
+    await expect(page.getByText(en.myData.photoSaved)).toBeVisible();
+    const photoImg = page.getByAltText(en.myData.photoAlt);
+    await expect(photoImg).toBeVisible();
+    await expect
+      .poll(() =>
+        photoImg.evaluate(
+          (el) => el instanceof HTMLImageElement && el.naturalWidth > 0,
+        ),
+      )
+      .toBeTruthy();
+    const photoSrcA = await photoImg.getAttribute("src");
+    expect(photoSrcA).toMatch(/^\/api\/v1\/account\/photo\/[a-f0-9]{32}$/);
+
+    // 3. Open "How I want to receive notices": verify phone via synthetic OTP, enable explicit WhatsApp consent (none pre-checked), then test destination change & opt-out.
+    await page
+      .getByRole("navigation", { name: en.nav.label })
+      .getByRole("button", { name: en.nav.notices })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: en.noticePrefs.title }),
+    ).toBeVisible();
+    await expect(page.getByText(en.noticePrefs.noPromoNote)).toBeVisible();
+    await page
+      .getByLabel(en.noticePrefs.verifyChannel)
+      .selectOption("whatsapp");
+    const reqPhoneForm = page
+      .locator("form")
+      .filter({ has: button(en.noticePrefs.requestPhoneCode) });
+    await reqPhoneForm
+      .getByLabel(en.myData.reauthPassword)
+      .fill("Example.club.42");
+    await button(en.noticePrefs.requestPhoneCode).click();
+    const otpRes = (await callBridge({ control: "last_otp" })) as {
+      code: string;
+    };
+    expect(otpRes.code).toMatch(/^[0-9]{6}$/);
+    await page.getByLabel(en.noticePrefs.enterPhoneCode).fill(otpRes.code);
+    await button(en.noticePrefs.confirmCode).click();
+    await expect(page.getByText(en.noticePrefs.verifyConfirmed)).toBeVisible();
+    await expect(
+      page.getByText(en.noticePrefs.status.verified, { exact: true }),
+    ).toBeVisible();
+
+    // Grant explicit WhatsApp award_available consent (must start unchecked).
+    const consentForm = page
+      .locator("form")
+      .filter({ has: button(en.noticePrefs.saveConsents) });
+    const waAwardCheck = consentForm
+      .getByLabel(new RegExp("^" + en.noticePrefs.channels.whatsapp))
+      .first();
+    await expect(waAwardCheck).not.toBeChecked();
+    await waAwardCheck.check();
+    await consentForm
+      .getByLabel(en.myData.reauthPassword)
+      .fill("Example.club.42");
+    await button(en.noticePrefs.saveConsents).click();
+    await expect(page.getByText(en.noticePrefs.consentsSaved)).toBeVisible();
+
+    // Changing the phone number in My data must invalidate prior verification.
+    await page
+      .getByRole("navigation", { name: en.nav.label })
+      .getByRole("button", { name: en.nav.data })
+      .click();
+    await page.getByLabel(en.myData.phone, { exact: true }).fill("099654321");
+    await page
+      .locator("form")
+      .filter({ has: button(en.myData.saveProfile) })
+      .getByLabel(en.myData.reauthPassword)
+      .fill("Example.club.42");
+    await button(en.myData.saveProfile).click();
+    await expect(page.getByText(en.myData.profileSaved)).toBeVisible();
+    await page
+      .getByRole("navigation", { name: en.nav.label })
+      .getByRole("button", { name: en.nav.notices })
+      .click();
+    await expect(
+      page.getByText(en.noticePrefs.status.verified, { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText(en.noticePrefs.status.unverified, { exact: true }).first(),
+    ).toBeVisible();
+
+    // Immediate opt-out on SMS/WhatsApp must succeed without cancelling valid rewards.
+    await page
+      .getByLabel(en.noticePrefs.optOutChannelLabel)
+      .selectOption("whatsapp");
+    await page.getByLabel(en.noticePrefs.optOutConfirm).check();
+    const optOutForm = page
+      .locator("form")
+      .filter({ has: button(en.noticePrefs.optOutButton) });
+    await optOutForm
+      .getByLabel(en.myData.reauthPassword)
+      .fill("Example.club.42");
+    await button(en.noticePrefs.optOutButton).click();
+    await expect(page.getByText(en.noticePrefs.optOutDone)).toBeVisible();
+
+    // 4. Close campaign awarding Winner A + Walk-in Winner C (no phone / no portal).
+    await callBridge({ control: "seed_winner_and_close", number: numberA });
+    await button(en.refresh).click();
+    await expect(page.getByText(/1 unread reward notice/)).toBeVisible();
+
+    // Open "My rewards": verify winner copy, mark as read without consuming prize, display private pickup QR.
+    await button(en.myRewards.openInbox).click();
+    await expect(page.getByText(/You won Tea!/)).toBeVisible();
+    await button(en.myRewards.markRead).click();
+    await expect(
+      page.getByText(en.myRewards.readBadge, { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(/1 unread reward notice/)).toHaveCount(0);
+    await button(en.campaign.showQr).first().click();
+    await expect(
+      page.getByText(en.campaign.pickupKeepPhoneHint).first(),
+    ).toBeVisible();
+    await expect(page.locator("svg")).not.toHaveCount(0);
+
+    // 5. Isolation: Titular B registers in a separate browser context, cannot see Winner A's photo or notices.
+    const ctxB = await browser.newContext({
+      viewport: page.viewportSize() ?? undefined,
+      locale: "en-US",
+    });
+    const pageB = await ctxB.newPage();
+    try {
+      await pageB.route("**/*", bridgeRoute(false));
+      await pageB.goto("https://club.test");
+      await pageB
+        .getByRole("button", { name: en.register, exact: true })
+        .click();
+      await pageB.getByLabel(en.code).fill(init.code_b);
+      await pageB.getByLabel(en.alias, { exact: true }).fill("Titular B");
+      await pageB.locator("input[name=password]").fill("Example.club.42");
+      await pageB.locator("input[name=repeat]").fill("Example.club.42");
+      await pageB.getByLabel(en.notice).check();
+      await pageB
+        .getByRole("button", { name: en.register, exact: true })
+        .click();
+      await expect(pageB.getByText("Titular B")).toBeVisible();
+      await expect(pageB.getByText(/unread reward notice/)).toHaveCount(0);
+      const stolenStatus = await pageB.evaluate(async (src) => {
+        const resp = await fetch(src!, { cache: "no-store" });
+        return resp.status;
+      }, photoSrcA);
+      expect(stolenStatus).toBe(404);
+    } finally {
+      await ctxB.close();
+    }
+
+    // 6. Delete photo cleanly in "My data" and verify neutral avatar returns.
+    await page
+      .getByRole("navigation", { name: en.nav.label })
+      .getByRole("button", { name: en.nav.data })
+      .click();
+    await page.getByText(en.myData.deletePhotoSummary).click();
+    await page.getByLabel(en.myData.deletePhotoConfirm).check();
+    const deletePhotoForm = page
+      .locator("form")
+      .filter({ has: button(en.myData.deletePhotoButton) });
+    await deletePhotoForm
+      .getByLabel(en.myData.reauthPassword)
+      .fill("Example.club.42");
+    await button(en.myData.deletePhotoButton).click();
+    await expect(page.getByText(en.myData.photoDeleted)).toBeVisible();
+    await expect(page.getByText(en.myData.noPhoto)).toBeVisible();
+
+    // 7. Walk-in Winner C (no phone / no portal): Manager issues 24h counter voucher, revokes it, issues fresh one, delivers atomically once, and never sees private profiles.
+    const managerCtx = await browser.newContext({
+      viewport: page.viewportSize() ?? undefined,
+      locale: "en-US",
+    });
+    const manager = await managerCtx.newPage();
+    try {
+      await manager.route("**/*", bridgeRoute(true));
+      await manager.goto("https://store.test");
+      await manager.getByLabel("Organization ID").fill(init.org);
+      await manager.getByLabel("Username").fill("manager");
+      await manager.getByLabel("Password").fill("a test credential only");
+      const mBtn = (name: string) =>
+        manager.getByRole("button", { name, exact: true });
+      await mBtn("Sign in").click();
+      await expect(manager.getByRole("navigation")).toBeVisible();
+      const menu = manager.locator("#section-menu");
+      if (
+        !(await mBtn("Sales and loyalty").isVisible()) &&
+        (await menu.isVisible())
+      )
+        await menu.click();
+      await mBtn("Sales and loyalty").click();
+      await mBtn("Campaigns").click();
+      await mBtn("Review ranking").click();
+      // Manager must never see private profile buttons or phone/email.
+      await expect(manager.getByText("View private profile")).toHaveCount(0);
+      await expect(manager.getByText("ana@synthetic.test")).toHaveCount(0);
+
+      const walkinRow = manager
+        .locator("tr")
+        .filter({ hasText: "Walkin Winner" });
+      await expect(walkinRow).toBeVisible();
+      await walkinRow
+        .getByRole("button", { name: "Issue 24h voucher" })
+        .click();
+      const dlg = manager.getByRole("dialog");
+      await dlg
+        .getByLabel("I independently verified the winner's identity.")
+        .check();
+      await dlg
+        .getByRole("button", { name: "Issue single-use voucher" })
+        .click();
+      const code1 = (await dlg.locator("code").innerText()).trim();
+      expect(code1).toMatch(/^[a-f0-9]{32}$/);
+      await dlg.getByRole("button", { name: "Close" }).click();
+
+      // Active badge appears; reopen to revoke first voucher.
+      await expect(walkinRow.getByText(/24h voucher active/)).toBeVisible();
+      await walkinRow
+        .getByRole("button", { name: "Manage 24h voucher" })
+        .click();
+      const dlgRevoke = manager.getByRole("dialog");
+      await dlgRevoke
+        .getByLabel("Confirm revoking this active counter voucher immediately.")
+        .check();
+      await dlgRevoke
+        .getByRole("button", { name: "Revoke active voucher" })
+        .click();
+      await expect(
+        dlgRevoke.getByText("Active counter voucher revoked."),
+      ).toBeVisible();
+      await dlgRevoke.getByRole("button", { name: "Close" }).click();
+
+      // Issue fresh voucher and deliver once.
+      await walkinRow
+        .getByRole("button", { name: "Issue 24h voucher" })
+        .click();
+      const dlg2 = manager.getByRole("dialog");
+      await dlg2
+        .getByLabel("I independently verified the winner's identity.")
+        .check();
+      await dlg2
+        .getByRole("button", { name: "Issue single-use voucher" })
+        .click();
+      const code2 = (await dlg2.locator("code").innerText()).trim();
+      expect(code2).toMatch(/^[a-f0-9]{32}$/);
+      expect(code2).not.toBe(code1);
+      await dlg2.getByRole("button", { name: "Close" }).click();
+
+      await walkinRow.getByLabel(en.campaign.proof).fill(code2);
+      await walkinRow.getByRole("button", { name: "Confirm delivery" }).click();
+      await expect(
+        manager
+          .getByRole("status")
+          .filter({ hasText: /[a-f0-9]{32}/ })
+          .first(),
+      ).toBeVisible();
+    } finally {
+      await managerCtx.close();
+    }
+
+    // Verify no horizontal overflow and no sensitive PII/codes stored in browser storage.
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBeTruthy();
+    const storageDump = await page.evaluate(
+      () => JSON.stringify(localStorage) + JSON.stringify(sessionStorage),
+    );
+    expect(storageDump).not.toContain("ana@synthetic.test");
+    expect(storageDump).not.toContain("099123456");
+    expect(storageDump).not.toContain(numberA);
+    expect(errors).toEqual([]);
+  } finally {
+    await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);
     bridge.stdin.end();
     if (bridge.exitCode === null)
       await new Promise<void>((done) => bridge.once("exit", () => done()));
