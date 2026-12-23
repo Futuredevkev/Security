@@ -103,6 +103,7 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
   const { session } = scope;
   const op = useOperation(scope);
   const [initial, setInitial] = useState<ReportWindow>();
+  const [orderSale, setOrderSale] = useState<string>();
   const [page, setPage] = useState("till");
   const money = useMoney(session);
   const admin = ["owner", "admin"].includes(session.role);
@@ -175,6 +176,7 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
             disabled={op.busy}
             onClick={() => {
               setInitial(undefined);
+              setOrderSale(undefined);
               setPage(k);
               q.refresh();
               op.fail("");
@@ -237,6 +239,15 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
         <Suspense fallback={<p role="status">{t("loading")}</p>}>
           <Section
             initial={initial}
+            orderSale={orderSale}
+            openOrder={
+              tabs.includes("orders")
+                ? (saleId) => {
+                    setOrderSale(saleId);
+                    setPage("orders");
+                  }
+                : undefined
+            }
             openReport={(window) => {
               setInitial(window);
               setPage("report");
@@ -254,6 +265,8 @@ function Station({ branchName, ...scope }: Scope & { branchName: string }) {
 
 function Section({
   initial,
+  orderSale,
+  openOrder,
   openReport,
   q,
   page,
@@ -261,6 +274,8 @@ function Section({
   branchName,
 }: {
   initial?: ReportWindow;
+  orderSale?: string;
+  openOrder?: (saleId: string) => void;
   openReport: (window: ReportWindow) => void;
   q: ReturnType<typeof useSaleRead<Overview>>;
   page: string;
@@ -280,12 +295,13 @@ function Section({
         register_id={register_id}
       />
     );
-  if (page === "incentives") return <Incentives {...desk} />;
+  if (page === "incentives")
+    return <Incentives {...desk} openOrder={openOrder} />;
   if (page === "team" && register_id)
     return <Team {...desk} register_id={register_id} />;
   if (!q.data) return <Loading {...q} />;
   const { shift, can_operate, frozen } = q.data;
-  if (page === "orders") return <Orders {...desk} />;
+  if (page === "orders") return <Orders {...desk} initialSale={orderSale} />;
   if (page === "imports")
     return (
       <Imports

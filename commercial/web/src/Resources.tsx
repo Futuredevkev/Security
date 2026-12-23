@@ -250,7 +250,15 @@ function Editor({
   const { t } = useTranslation();
   const user = row && "username" in row ? row : undefined;
   const [role, setRole] = useState<Role>(user?.role ?? "cashier");
+  const [active, setActive] = useState<boolean>(user?.active ?? true);
+  const [branchId, setBranchId] = useState<string>(user?.branch_id ?? "");
   const save = useWrite(session.csrf);
+  const scopeChanging =
+    Boolean(user) &&
+    (!active ||
+      (user?.branch_id != null &&
+        (role === "admin" ||
+          (branchId !== "" && branchId !== user.branch_id))));
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = Object.fromEntries(new FormData(e.currentTarget));
@@ -299,17 +307,28 @@ function Editor({
               ))}
             </select>
           </label>
-          {role !== "admin" && <ParentPicker value={user?.branch_id} />}
+          {role !== "admin" && (
+            <ParentPicker
+              value={user?.branch_id}
+              onSelect={(id) => setBranchId(id)}
+            />
+          )}
           {user && (
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
                 name="active"
                 value="yes"
-                defaultChecked={user.active}
+                checked={active}
+                onChange={(e) => setActive(e.target.checked)}
               />
               {t("active")}
             </label>
+          )}
+          {scopeChanging && (
+            <p role="alert" className="text-sm font-medium">
+              {t("help.userScopeChangeWarning")}
+            </p>
           )}
         </>
       ) : (

@@ -126,6 +126,8 @@ def calculate(r: Rules, state: Row, sales: list[Row]) -> Row:
         reasons = []
         if proof.get("approver"):
             reasons.append("correction")
+        if "settled" in proof["responses"].values():
+            reasons.append("settled")
         if proof.get("reason") in ("self_purchase", "duplicate"):
             reasons.append(proof["reason"])
         if sale["refunded"] * 2 >= sale["amount"]:
@@ -146,7 +148,7 @@ def calculate(r: Rules, state: Row, sales: list[Row]) -> Row:
                 )
             )
         unresolved = c.mode == "pending" or any(
-            proof["responses"].get(u) != "accept" for u in c.shares
+            proof["responses"].get(u) not in ("accept", "settled") for u in c.shares
         )
         base: int | None = net
         if r.category and net and known:

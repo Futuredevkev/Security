@@ -101,7 +101,8 @@
     "branches": "Each branch belongs to one business.",
     "installations": "Local installations assigned to your branches.",
     "registers": "Registers assigned to each branch.",
-    "users": "Changes to access or passwords end the affected user’s sessions."
+    "users": "Changes to access or passwords end the affected user’s sessions.",
+    "userScopeChangeWarning": "Deactivating this user or changing their branch ends active sessions, cancels open presale orders, and leaves any unanswered sales credit requiring independent settlement in Sales -> Orders."
   },
   "stopHint": "Collection will stop. Events during the interruption may be lost.",
   "startHint": "Connect to the source configured on this server and receive events.",
@@ -278,6 +279,9 @@
       "removed": "Synthetic consent withdrawn"
     },
     "team": { "read": "Team access", "change": "Team update" },
+    "orders": {
+      "settle": "Settle unanswered credit"
+    },
     "owner": {
       "console_reset": "Owner password reset from console"
     },
@@ -687,6 +691,14 @@
     "accept": "Accept",
     "dispute": "Dispute",
     "correct": "Correct credit",
+    "settle": "Settle unanswered credit",
+    "settled": "Settled by independent reviewer",
+    "inactive_staff": "Staff member deactivated",
+    "transferred_staff": "Staff member transferred to another branch",
+    "period_ended": "Incentive period already ended",
+    "settlePending": "Unanswered credit ready to settle",
+    "settleHint": "Preserves the original credit allocation for eligible unanswered participants without changing shares. Recorded in the audit log and review signals.",
+    "settleConfirm": "Confirm independent settlement for eligible unanswered participants? The original credit split will be preserved.",
     "mapping": "POS mapping",
     "split": "Split",
     "duplicate": "Possible duplicate",
@@ -739,6 +751,16 @@
     "distribution": "The pool is split equally among volunteers before the first sale. Remaining cents go in staff ID order.",
     "expiry": "Days after end",
     "signal": "Review signal only",
+    "settled": "Settled for absent staff",
+    "openInOrders": "Review in Orders",
+    "pendingReason": {
+      "pending_credit": "Pending credit assignment",
+      "disputed": "Disputed by participant",
+      "inactive_staff": "Unanswered (deactivated staff)",
+      "transferred_staff": "Unanswered (transferred staff)",
+      "unanswered": "Awaiting staff acceptance",
+      "category_incomplete": "Refunded or itemless category sale"
+    },
     "interest": "Potential conflict of interest",
     "split": "Nearby sales",
     "correction": "Corrected credit",

@@ -75,6 +75,7 @@ type View = Statement & {
   spent: number;
   total: number;
   pending: string[];
+  pending_details?: { id: string; reasons: string[]; can_settle: boolean }[];
   proof?: string;
   snapshots: Statement[];
   rules: {
@@ -121,7 +122,11 @@ type View = Statement & {
   }[];
 };
 
-export default function Incentives({ session, branch_id }: Scope) {
+export default function Incentives({
+  session,
+  branch_id,
+  openOrder,
+}: Scope & { openOrder?: (saleId: string) => void }) {
   const { t } = useTranslation();
   const [id, pick] = useState("");
   const q = useRead<Index>(path, 0, {
@@ -181,6 +186,7 @@ export default function Incentives({ session, branch_id }: Scope) {
           branch_id={branch_id}
           id={id}
           blocked={q.data.blocked}
+          openOrder={openOrder}
         />
       )}
     </fieldset>
@@ -192,7 +198,12 @@ function Period({
   branch_id,
   id,
   blocked,
-}: Scope & { id: string; blocked: string[] }) {
+  openOrder,
+}: Scope & {
+  id: string;
+  blocked: string[];
+  openOrder?: (saleId: string) => void;
+}) {
   const { t } = useTranslation();
   const l = (key: string) => t("trial." + key);
   const money = useMoney(session);
@@ -281,10 +292,32 @@ function Period({
             {l("sample")} {fmt(v.sample)} · {l("total")} {fmt(v.total)} ·{" "}
             {l("spent")} {fmt(v.spent)}
           </p>
-          {v.pending.map((p) => (
-            <p key={p}>
-              {l("pending")} · {p}
-            </p>
+          {(
+            v.pending_details ??
+            v.pending.map((p) => ({ id: p, reasons: [], can_settle: false }))
+          ).map((item) => (
+            <div
+              key={item.id}
+              className="flex flex-wrap items-center gap-2 text-sm"
+            >
+              <span>
+                {l("pending")} · <code className="break-all">{item.id}</code>
+                {item.reasons.length > 0 && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    {item.reasons
+                      .map((reasonKey) => l("pendingReason." + reasonKey))
+                      .join(", ")}
+                  </>
+                )}
+              </span>
+              {openOrder && (
+                <Button type="button" onClick={() => openOrder(item.id)}>
+                  {l("openInOrders")}
+                </Button>
+              )}
+            </div>
           ))}
           {v.signals.map((s) => {
             const review = v.reviews[s.id];

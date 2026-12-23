@@ -215,6 +215,75 @@ def _stamp(result: Row) -> str:
     return hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest()
 
 
+def _pending_details(
+    store: Store,
+    org: str,
+    branch: str,
+    state: Row,
+    r: Rules,
+    pending_ids: list[str],
+    now: int,
+) -> list[Row]:
+    """Classify each pending sale blocking period settlement for managers."""
+    details: list[Row] = []
+    members = set(r.members)
+    for sale_id in pending_ids:
+        sale_row = store.conn.execute(
+            "SELECT amount,refunded,items FROM sales_entry WHERE organization_id=? AND branch_id=? AND id=? AND action='purchase'",
+            (org, branch, sale_id),
+        ).fetchone()
+        ev_row = store.conn.execute(
+            "SELECT evidence FROM order_event WHERE subject=? ORDER BY version DESC LIMIT 1",
+            (sale_id,),
+        ).fetchone()
+        if not sale_row or not ev_row:
+            details.append(dict(id=sale_id, reasons=[], can_settle=False))
+            continue
+        ev = json.loads(ev_row["evidence"])
+        credit = ev["credit"]
+        responses = ev["responses"]
+        reasons: list[str] = []
+        if credit["mode"] == "pending":
+            reasons.append("pending_credit")
+        if "dispute" in responses.values():
+            reasons.append("disputed")
+        for participant_id in credit["shares"]:
+            if participant_id in responses:
+                continue
+            user_row = store.conn.execute(
+                "SELECT active,branch_id FROM users WHERE organization_id=? AND id=?",
+                (org, participant_id),
+            ).fetchone()
+            if not user_row or not user_row["active"]:
+                tag = "inactive_staff"
+            elif user_row["branch_id"] != branch:
+                tag = "transferred_staff"
+            else:
+                tag = "unanswered"
+            if tag not in reasons:
+                reasons.append(tag)
+        net = int(sale_row["amount"]) - int(sale_row["refunded"])
+        items = json.loads(sale_row["items"])
+        if (
+            r.category
+            and net > 0
+            and (credit["shares"].keys() & members)
+            and (int(sale_row["refunded"]) > 0 or not items)
+        ):
+            reasons.append("category_incomplete")
+        can_settle = (
+            "pending_credit" not in reasons
+            and "disputed" not in reasons
+            and (
+                "inactive_staff" in reasons
+                or "transferred_staff" in reasons
+                or ("unanswered" in reasons and now >= state["end"])
+            )
+        )
+        details.append(dict(id=sale_id, reasons=reasons, can_settle=can_settle))
+    return details
+
+
 def _view(state: Row, r: Rules, result: Row, user: str, manager: bool, now: int) -> Row:
     history = state["history"]
     snapshots = state["snapshots"]
@@ -582,6 +651,10 @@ def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
             if action == "view":
                 store.audit(actor, "incentives.view", plan, branch)
                 view = _view(state, r, result, user, manager, now)
+                if manager:
+                    view["pending_details"] = _pending_details(
+                        store, org, branch, state, r, result["pending"], now
+                    )
                 view["enrollment"] = _enrollment(store, org, branch, state)
                 view["enrollment"] = view["enrollment"] and not any(
                     s["worker"] == user for s in state["shifts"].values()

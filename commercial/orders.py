@@ -3,6 +3,7 @@
 import hashlib
 import json
 import secrets
+import sqlite3
 import time
 from typing import Literal
 from uuid import uuid4
@@ -35,6 +36,10 @@ class Draft(Input):
     identify: bool = False
 
 
+_CORRECT_REASONS = ("mapping", "split", "self_purchase", "duplicate", "other")
+_SETTLE_REASONS = ("inactive_staff", "transferred_staff", "period_ended")
+
+
 class Command(Input):
     """Scoped reads and compare-and-swap writes."""
 
@@ -54,6 +59,7 @@ class Command(Input):
         "accept",
         "dispute",
         "correct",
+        "settle",
     ]
     id: Identifier | None = None
     version: int = Field(default=0, ge=0, lt=2**63)
@@ -65,7 +71,17 @@ class Command(Input):
     external: str | None = Field(default=None, pattern="^[A-Za-z0-9_.-]{1,32}$")
     credit: Credit | None = None
     reason: (
-        Literal["mapping", "split", "self_purchase", "duplicate", "other"] | None
+        Literal[
+            "mapping",
+            "split",
+            "self_purchase",
+            "duplicate",
+            "inactive_staff",
+            "transferred_staff",
+            "period_ended",
+            "other",
+        ]
+        | None
     ) = None
 
 
@@ -88,13 +104,95 @@ def _validate(
             )
 
 
+def _ended_periods(
+    conn: sqlite3.Connection, org: str, branch: str, now: int
+) -> list[Row]:
+    """Return published incentive periods in this branch that have already ended."""
+    periods: list[Row] = []
+    for row in conn.execute(
+        """SELECT d.plan, d.evidence AS draft_ev, p.evidence AS pub_ev,
+            (SELECT evidence FROM incentive_event
+             WHERE plan=d.plan AND action='pause'
+             ORDER BY version DESC LIMIT 1) AS pause_ev
+        FROM incentive_event d
+        JOIN incentive_event p ON p.plan=d.plan AND p.action='publish'
+        WHERE d.org=? AND d.branch=? AND d.action='draft'
+        ORDER BY d.seq DESC LIMIT 100""",
+        (org, branch),
+    ):
+        draft_ev = json.loads(row["draft_ev"])
+        pub_ev = json.loads(row["pub_ev"])
+        pause_ev = json.loads(row["pause_ev"]) if row["pause_ev"] else {}
+        end = int(draft_ev["end"])
+        if end > now:
+            continue
+        periods.append(
+            dict(
+                start=int(pub_ev.get("start", draft_ev["start"])),
+                end=end,
+                cutoff=int(pub_ev.get("cutoff", 2**63 - 1)),
+                stop=int(pause_ev.get("stop", 2**63 - 1)),
+                currency=draft_ev["currency"],
+                members=set(draft_ev["rules"]["members"]),
+            )
+        )
+    return periods
+
+
+def _settle_conditions(
+    conn: sqlite3.Connection,
+    org: str,
+    branch: str,
+    sale: Row,
+    current: Row,
+    now: int,
+    ended_periods: list[Row] | None = None,
+) -> dict[str, set[str]]:
+    """Compute server-verified settlement conditions for unanswered participants."""
+    credit = current["credit"]
+    responses = current["responses"]
+    if credit["mode"] == "pending" or "dispute" in responses.values():
+        return {}
+    unanswered = [u for u in credit["shares"] if u not in responses]
+    if not unanswered:
+        return {}
+    periods = (
+        _ended_periods(conn, org, branch, now)
+        if ended_periods is None
+        else ended_periods
+    )
+    in_ended_period = any(
+        sale["currency"] == period["currency"]
+        and period["start"] <= sale["ts"] < period["end"]
+        and period["cutoff"] < sale["seq"] <= period["stop"]
+        and bool(credit["shares"].keys() & period["members"])
+        for period in periods
+    )
+    conditions: dict[str, set[str]] = {}
+    for participant_id in unanswered:
+        user_row = conn.execute(
+            "SELECT active,branch_id FROM users WHERE organization_id=? AND id=?",
+            (org, participant_id),
+        ).fetchone()
+        reasons: set[str] = set()
+        if not user_row or not user_row["active"]:
+            reasons.add("inactive_staff")
+        elif user_row["branch_id"] != branch:
+            reasons.add("transferred_staff")
+        if in_ended_period:
+            reasons.add("period_ended")
+        if reasons:
+            conditions[participant_id] = reasons
+    return conditions
+
+
 def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
     sql = store.conn.execute
     user = actor["id"]
     if not cmd.id:
         raise Refusal(403, "forbidden")
     sale = sql(
-        "SELECT amount,actor_id,refunded,currency FROM sales_entry WHERE organization_id=? AND branch_id=? AND id=? AND action='purchase'",
+        "SELECT seq,ts,amount,actor_id,refunded,currency FROM sales_entry WHERE organization_id=? AND branch_id=? AND id=? AND action='purchase'",
         (actor["organization_id"], cmd.branch_id, cmd.id),
     ).fetchone()
     rows = sql(
@@ -105,8 +203,24 @@ def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
     current = json.loads(rows[0]["evidence"])
     manager = actor["role"] in ("owner", "manager")
     participant = user in current["credit"]["shares"]
+    independent = (
+        manager
+        and user not in (sale["actor_id"], current.get("creator"))
+        and not participant
+    )
     require(manager or participant or sale["actor_id"] == user, 403)
     if cmd.action == "history":
+        settle_reasons: list[str] = []
+        if independent:
+            conds = _settle_conditions(
+                store.conn,
+                actor["organization_id"],
+                cmd.branch_id,
+                dict(sale),
+                current,
+                now,
+            )
+            settle_reasons = sorted({r for rs in conds.values() for r in rs})
         return dict(
             remaining=sale["amount"] - sale["refunded"],
             currency=sale["currency"],
@@ -114,20 +228,20 @@ def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
                 {**dict(row), "evidence": json.loads(row["evidence"])}
                 for row in (rows if manager else rows[:1])
             ],
+            settle_reasons=settle_reasons,
         )
     require(cmd.version == rows[0]["version"] and cmd.id)
     if cmd.action == "correct":
         if cmd.credit is None:
             raise Refusal(409, "conflict")
         require(
-            manager
-            and user not in (sale["actor_id"], current.get("creator"))
-            and not participant
+            independent
             and user not in cmd.credit.shares
-            and cmd.reason,
+            and cmd.reason in _CORRECT_REASONS,
             403,
         )
         validate_staff(store.conn, cmd.branch_id, cmd.credit)
+        current.pop("settlements", None)
         current.update(
             credit=cmd.credit.model_dump(),
             responses={},
@@ -135,12 +249,34 @@ def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
             reason=cmd.reason,
             approver=user,
         )
+    elif cmd.action == "settle":
+        require(independent, 403)
+        require(cmd.reason in _SETTLE_REASONS)
+        conds = _settle_conditions(
+            store.conn,
+            actor["organization_id"],
+            cmd.branch_id,
+            dict(sale),
+            current,
+            now,
+        )
+        eligible = [u for u, rs in conds.items() if cmd.reason in rs]
+        require(eligible)
+        settlements = dict(current.get("settlements") or {})
+        for participant_id in eligible:
+            current["responses"][participant_id] = "settled"
+            settlements[participant_id] = dict(
+                actor=user,
+                reason=cmd.reason,
+                ts=now,
+            )
+        current["settlements"] = settlements
     else:
         require(
             participant
             and (
                 user not in current["responses"]
-                or current["responses"][user] == "accept"
+                or current["responses"][user] in ("accept", "settled")
                 and cmd.action == "dispute"
             ),
             403,
@@ -245,7 +381,7 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
                 (branch, cmd.external, cmd.id, now, user),
             )
         return {}
-    if action in ("history", "accept", "dispute", "correct"):
+    if action in ("history", "accept", "dispute", "correct", "settle"):
         return _review(store, actor, cmd, now)
     seller = role == "seller"
     shift = (
@@ -305,6 +441,38 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
                 )
             ]
 
+        unanswered: list[str] = []
+        if role in ("owner", "manager"):
+            ended = _ended_periods(store.conn, org, branch, now)
+            candidates = sql(
+                """SELECT s.id, s.seq, s.ts, s.amount, s.actor_id, s.refunded, s.currency, o.evidence
+                FROM (
+                    SELECT sale, max(ts) AS latest_ts
+                    FROM credit_inbox
+                    WHERE branch=? AND recipient<>'review'
+                    GROUP BY sale
+                    ORDER BY latest_ts DESC
+                    LIMIT 50
+                ) c
+                JOIN sales_entry s ON s.organization_id=? AND s.branch_id=? AND s.id=c.sale AND s.action='purchase'
+                JOIN order_event o ON o.subject=s.id AND o.version=(
+                    SELECT max(version) FROM order_event WHERE subject=s.id
+                )""",
+                (branch, org, branch),
+            ).fetchall()
+            for cand in candidates:
+                ev = json.loads(cand["evidence"])
+                if _settle_conditions(
+                    store.conn,
+                    org,
+                    branch,
+                    dict(cand),
+                    ev,
+                    now,
+                    ended_periods=ended,
+                ):
+                    unanswered.append(str(cand["id"]))
+
         return dict(
             items=items,
             policy=rules,
@@ -312,6 +480,7 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
             operate=bool(shift),
             mine=inbox(user),
             reviews=inbox("review") if role in ("owner", "manager") else [],
+            unanswered=unanswered,
         )
     token = None
     lease = 0

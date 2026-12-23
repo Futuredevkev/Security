@@ -3,7 +3,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
-import { useWrite, useRead } from "./api";
+import { api, code, useWrite, useRead } from "./api";
 import { Loading, ErrorNotice } from "./Common";
 import { Purchase } from "./Till";
 import { type Desk, type Command, type Scope, useMoney } from "./salesApi";
@@ -14,6 +14,7 @@ import { Editor, Settings, type Policy } from "./OrderForms";
 type Data = {
   mine: string[];
   reviews: string[];
+  unanswered?: string[];
   policy: Policy;
   items: Order[];
   operate: boolean;
@@ -47,7 +48,8 @@ export default function Orders({
   branch_id,
   register_id,
   op,
-}: Scope & { op?: Desk["op"] }) {
+  initialSale,
+}: Scope & { op?: Desk["op"]; initialSale?: string }) {
   const { t } = useTranslation();
   const money = useMoney(session);
   const time = useTime(session);
@@ -65,6 +67,7 @@ export default function Orders({
     events: Evidence[];
     remaining: number;
     currency: string;
+    settle_reasons?: string[];
   }>();
   const [saved, setSaved] = useState(false);
   const [expired, setExpired] = useState(false);
@@ -92,6 +95,45 @@ export default function Orders({
     }, 900000);
     return () => clearTimeout(timer);
   }, [edit]);
+  useEffect(() => {
+    if (!initialSale) return;
+    const controller = new AbortController();
+    void api<{
+      events: Evidence[];
+      remaining: number;
+      currency: string;
+      settle_reasons?: string[];
+    }>(path, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": session.csrf,
+        "Idempotency-Key": crypto.randomUUID(),
+      },
+      body: JSON.stringify({
+        branch_id,
+        register_id,
+        action: "history",
+        id: initialSale,
+      }),
+    })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setReview({
+            id: initialSale,
+            events: data.events,
+            remaining: data.remaining,
+            currency: data.currency,
+            settle_reasons: data.settle_reasons ?? [],
+          });
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) fail(code(err));
+      });
+    return () => controller.abort();
+  }, [initialSale, branch_id, register_id, session.csrf]);
   const run: Run = async (body) => {
     fail("");
     setSaved(false);
@@ -102,6 +144,7 @@ export default function Orders({
       events?: Evidence[];
       remaining: number;
       currency: string;
+      settle_reasons?: string[];
     }>(path, { ...scope, ...body }, (data) => {
       if (data.denied) {
         fail("conflict");
@@ -114,6 +157,7 @@ export default function Orders({
               events: data.events,
               remaining: data.remaining,
               currency: data.currency,
+              settle_reasons: data.settle_reasons ?? [],
             }
           : undefined,
       );
@@ -126,7 +170,8 @@ export default function Orders({
     });
   };
   if (!q.data) return <Loading {...q} />;
-  const { policy, items, currency, operate, mine } = q.data;
+  const { policy, items, currency, operate, mine, reviews, unanswered } =
+    q.data;
   return (
     <fieldset
       className="grid min-w-0 gap-4 break-words"
@@ -337,13 +382,16 @@ export default function Orders({
           </article>
         );
       })}
-      {[...new Set([...q.data.mine, ...q.data.reviews])].map((id) => (
+      {[...new Set([...mine, ...reviews, ...(unanswered ?? [])])].map((id) => (
         <Button
           key={id}
           className="h-auto whitespace-normal break-all"
           onClick={() => run({ action: "history", id })}
         >
-          {t("orders.history")} · {id}
+          {unanswered?.includes(id) && !reviews.includes(id)
+            ? t("orders.settlePending")
+            : t("orders.history")}{" "}
+          · {id}
         </Button>
       ))}
       {review && (
@@ -443,6 +491,40 @@ export default function Orders({
                   {t("orders." + k)}
                 </Button>
               ),
+            )}
+          {!i &&
+            ["owner", "manager"].includes(session.role) &&
+            !x.credit.shares[session.id] &&
+            session.id !== x.cashier &&
+            session.id !== x.creator &&
+            (review.settle_reasons?.length ?? 0) > 0 && (
+              <form
+                className="grid gap-2 rounded-lg border p-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  if (!window.confirm(t("orders.settleConfirm"))) return;
+                  run({
+                    action: "settle",
+                    id: review.id,
+                    version,
+                    reason: f.get("reason"),
+                  });
+                }}
+              >
+                <p className="text-sm">{t("orders.settleHint")}</p>
+                <label>
+                  {t("pos.reason")}
+                  <select name="reason">
+                    {(review.settle_reasons ?? []).map((k) => (
+                      <option key={k} value={k}>
+                        {t("orders." + k)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button>{t("orders.settle")}</Button>
+              </form>
             )}
           {!i &&
             ["owner", "manager"].includes(session.role) &&

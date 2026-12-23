@@ -101,7 +101,8 @@
     "branches": "Cada sucursal pertenece a un comercio.",
     "installations": "Instalaciones locales asignadas a tus sucursales.",
     "registers": "Cajas asignadas a cada sucursal.",
-    "users": "Los cambios de acceso o contraseña cierran las sesiones del usuario afectado."
+    "users": "Los cambios de acceso o contraseña cierran las sesiones del usuario afectado.",
+    "userScopeChangeWarning": "Desactivar este usuario o cambiar su sucursal cierra sus sesiones activas, cancela pedidos de preventa abiertos y deja cualquier mérito sin respuesta pendiente de liquidación independiente en Compras -> Pedidos."
   },
   "stopHint": "La recepción se va a detener. Se pueden perder eventos durante la interrupción.",
   "startHint": "Conectate a la fuente configurada en este servidor para recibir eventos.",
@@ -278,6 +279,9 @@
       "removed": "Consentimiento sintético retirado"
     },
     "team": { "read": "Acceso a Equipo", "change": "Cambio en Equipo" },
+    "orders": {
+      "settle": "Liquidar mérito sin respuesta"
+    },
     "owner": {
       "console_reset": "Contraseña del propietario restablecida desde la consola"
     },
@@ -687,6 +691,14 @@
     "accept": "Aceptar",
     "dispute": "Reclamar",
     "correct": "Corregir atribución",
+    "settle": "Liquidar mérito sin respuesta",
+    "settled": "Liquidado por revisor independiente",
+    "inactive_staff": "Personal desactivado",
+    "transferred_staff": "Personal trasladado a otra sucursal",
+    "period_ended": "Período de incentivos finalizado",
+    "settlePending": "Mérito sin respuesta listo para liquidar",
+    "settleHint": "Conserva la asignación original del mérito para los participantes sin respuesta habilitados sin cambiar los porcentajes. Queda registrado en auditoría e indicios de revisión.",
+    "settleConfirm": "¿Confirmás la liquidación independiente de los participantes sin respuesta habilitados? Se conservará el reparto original.",
     "mapping": "Asociación del POS",
     "split": "Reparto",
     "duplicate": "Posible duplicado",
@@ -739,6 +751,16 @@
     "distribution": "El bono se divide por igual entre quienes se sumen antes de la primera venta. Los centésimos restantes se asignan por identificador.",
     "expiry": "Días desde el cierre",
     "signal": "Indicio para revisar, sin veredicto",
+    "settled": "Liquidado por personal ausente",
+    "openInOrders": "Revisar en Pedidos",
+    "pendingReason": {
+      "pending_credit": "Atribución pendiente de asignar",
+      "disputed": "Reclamado por participante",
+      "inactive_staff": "Sin respuesta (personal desactivado)",
+      "transferred_staff": "Sin respuesta (personal trasladado)",
+      "unanswered": "Esperando aceptación del personal",
+      "category_incomplete": "Venta por categoría con devolución o sin ítems"
+    },
     "interest": "Posible conflicto de interés",
     "split": "Ventas próximas",
     "correction": "Reparto corregido",
