@@ -28,6 +28,7 @@ from .store import Row
 
 _COOKIE = "__Host-customer"
 _DIST = Path(__file__).parent / "web" / "portal" / "dist"
+_PUBLIC_SW = Path(__file__).parent / "web" / "portal" / "public" / "sw.js"
 
 
 def _error(status: int, code: str) -> JSONResponse:
@@ -228,6 +229,19 @@ def create_app(
                 "Content-Disposition": "inline",
                 "Cross-Origin-Resource-Policy": "same-origin",
             },
+        )
+
+    @app.get("/sw.js")
+    def service_worker() -> Response:
+        """Serve the portal-only Web Push Service Worker under strict portal headers."""
+        built = _DIST / "sw.js"
+        source = built if built.is_file() else _PUBLIC_SW
+        if not source.is_file():
+            return _error(404, "not_found")
+        return Response(
+            content=source.read_bytes(),
+            media_type="text/javascript; charset=utf-8",
+            headers={"Service-Worker-Allowed": "/"},
         )
 
     if (_DIST / "index.html").is_file():

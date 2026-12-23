@@ -36,12 +36,19 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
         await route.abort();
         return;
       }
-      if (url.pathname === "/" || /^\/assets\/[\w.-]+$/.test(url.pathname)) {
+      if (
+        url.pathname === "/" ||
+        (!staff && url.pathname === "/sw.js") ||
+        /^\/assets\/[\w.-]+$/.test(url.pathname)
+      ) {
         await route.fulfill({
           path: resolve(
             staff ? "dist" : "portal/dist",
             url.pathname === "/" ? "index.html" : url.pathname.slice(1),
           ),
+          ...(url.pathname === "/sw.js"
+            ? { contentType: "text/javascript; charset=utf-8" }
+            : {}),
         });
         return;
       }
@@ -310,12 +317,19 @@ test("member experience: private data, photo, verification, opt-out, reward inbo
         await route.abort();
         return;
       }
-      if (url.pathname === "/" || /^\/assets\/[\w.-]+$/.test(url.pathname)) {
+      if (
+        url.pathname === "/" ||
+        (!staff && url.pathname === "/sw.js") ||
+        /^\/assets\/[\w.-]+$/.test(url.pathname)
+      ) {
         await route.fulfill({
           path: resolve(
             staff ? "dist" : "portal/dist",
             url.pathname === "/" ? "index.html" : url.pathname.slice(1),
           ),
+          ...(url.pathname === "/sw.js"
+            ? { contentType: "text/javascript; charset=utf-8" }
+            : {}),
         });
         return;
       }
@@ -678,6 +692,338 @@ test("member experience: private data, photo, verification, opt-out, reward inbo
     expect(storageDump).not.toContain("ana@synthetic.test");
     expect(storageDump).not.toContain("099123456");
     expect(storageDump).not.toContain(numberA);
+    expect(errors).toEqual([]);
+  } finally {
+    await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);
+    bridge.stdin.end();
+    if (bridge.exitCode === null)
+      await new Promise<void>((done) => bridge.once("exit", () => done()));
+  }
+});
+
+test("portal web push: link device, explicit consent, shared-device sync revocation, and unlink", async ({
+  page,
+  browser,
+}) => {
+  test.slow();
+  const bridge = spawn(
+    process.env.COMMERCIAL_PYTHON ?? "python",
+    ["-u", "-m", "commercial.web.e2e.portal_bridge", "--member-experience"],
+    { cwd: resolve("../.."), stdio: ["pipe", "pipe", "inherit"] },
+  );
+  const lines = createInterface({ input: bridge.stdout })[
+    Symbol.asyncIterator
+  ]();
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  let sequence = Promise.resolve();
+  const callBridge = async (payload: Record<string, unknown>) => {
+    let out: Record<string, unknown> = {};
+    const run = async () => {
+      bridge.stdin.write(JSON.stringify(payload) + "\n");
+      const line = await lines.next();
+      if (line.done) throw Error("Bridge stopped");
+      out = JSON.parse(line.value) as Record<string, unknown>;
+    };
+    const pending = sequence.then(run, run);
+    sequence = pending.catch(() => undefined);
+    await pending;
+    return out;
+  };
+
+  // Valid synthetic P-256 uncompressed public key (RFC 8291 Appendix A) + 16-byte auth secret.
+  const syntheticEndpoint =
+    "https://127.0.0.1:44443/wpush/v2/synthetic-shared-browser";
+  const syntheticP256dh =
+    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+  const syntheticAuth = "BTBZMqHH6r4Tts7J_aSIgg";
+
+  const installMockPush = async (
+    targetPage: import("@playwright/test").Page,
+    preSubscribed: boolean,
+  ) => {
+    await targetPage.addInitScript(
+      ({ endpoint, p256dh, auth, startSubscribed }) => {
+        const b64ToBuf = (b64u: string) => {
+          const pad = "=".repeat((4 - (b64u.length % 4)) % 4);
+          const raw = atob((b64u + pad).replace(/-/g, "+").replace(/_/g, "/"));
+          const buf = new ArrayBuffer(raw.length);
+          const view = new Uint8Array(buf);
+          for (let i = 0; i < raw.length; i += 1) view[i] = raw.charCodeAt(i);
+          return buf;
+        };
+        const makeSub = (appKey?: ArrayBuffer) => ({
+          endpoint,
+          options: {
+            userVisibleOnly: true,
+            applicationServerKey: appKey ?? null,
+          },
+          getKey(name: string) {
+            if (name === "p256dh") return b64ToBuf(p256dh);
+            if (name === "auth") return b64ToBuf(auth);
+            return null;
+          },
+          toJSON() {
+            return { endpoint, keys: { p256dh, auth } };
+          },
+          async unsubscribe() {
+            (
+              window as unknown as { __pushUnsubCount: number }
+            ).__pushUnsubCount =
+              ((window as unknown as { __pushUnsubCount?: number })
+                .__pushUnsubCount ?? 0) + 1;
+            currentSub = null;
+            return true;
+          },
+        });
+        let currentSub: ReturnType<typeof makeSub> | null = startSubscribed
+          ? makeSub()
+          : null;
+        const fakeReg = {
+          pushManager: {
+            async getSubscription() {
+              return currentSub;
+            },
+            async subscribe(opts: { applicationServerKey?: BufferSource }) {
+              let buf: ArrayBuffer | undefined;
+              if (opts?.applicationServerKey instanceof ArrayBuffer) {
+                buf = opts.applicationServerKey;
+              } else if (opts?.applicationServerKey) {
+                const view = opts.applicationServerKey as ArrayBufferView;
+                buf = view.buffer.slice(
+                  view.byteOffset,
+                  view.byteOffset + view.byteLength,
+                ) as ArrayBuffer;
+              }
+              currentSub = makeSub(buf);
+              return currentSub;
+            },
+          },
+        };
+        Object.defineProperty(window, "PushManager", {
+          value: function PushManager() {},
+          configurable: true,
+        });
+        Object.defineProperty(window, "Notification", {
+          value: {
+            permission: "granted",
+            async requestPermission() {
+              return "granted";
+            },
+          },
+          configurable: true,
+        });
+        Object.defineProperty(navigator, "serviceWorker", {
+          value: {
+            ready: Promise.resolve(fakeReg),
+            async getRegistration() {
+              return fakeReg;
+            },
+            async register(url: string) {
+              const resp = await fetch(url, { cache: "no-store" });
+              if (!resp.ok) throw new Error("sw_fetch_failed");
+              return fakeReg;
+            },
+          },
+          configurable: true,
+        });
+      },
+      {
+        endpoint: syntheticEndpoint,
+        p256dh: syntheticP256dh,
+        auth: syntheticAuth,
+        startSubscribed: preSubscribed,
+      },
+    );
+  };
+
+  try {
+    const first = await lines.next();
+    if (first.done) throw Error("Bridge failed to initialize");
+    const init = JSON.parse(first.value) as { code: string; code_b: string };
+
+    const portalRoute = async (route: Route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (url.origin !== "https://club.test") {
+        errors.push(url.origin);
+        await route.abort();
+        return;
+      }
+      if (
+        url.pathname === "/" ||
+        url.pathname === "/sw.js" ||
+        /^\/assets\/[\w.-]+$/.test(url.pathname)
+      ) {
+        await route.fulfill({
+          path: resolve(
+            "portal/dist",
+            url.pathname === "/" ? "index.html" : url.pathname.slice(1),
+          ),
+          ...(url.pathname === "/sw.js"
+            ? { contentType: "text/javascript; charset=utf-8" }
+            : {}),
+        });
+        return;
+      }
+      if (!url.pathname.startsWith("/api/v1/")) {
+        await route.abort();
+        return;
+      }
+      const res = (await callBridge({
+        staff: false,
+        method: req.method(),
+        path: url.pathname + url.search,
+        headers: await req.allHeaders(),
+        body: req.postData(),
+      })) as { status: number; headers: Record<string, string>; body: string };
+      await route.fulfill({
+        status: res.status,
+        headers: res.headers,
+        body: res.body ?? "",
+      });
+    };
+
+    await installMockPush(page, false);
+    await page.route("**/*", portalRoute);
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+
+    // 1. Register Titular A without phone/email and navigate to "How I want to receive notices".
+    await page.goto("https://club.test");
+    await button(en.register).click();
+    await page.getByLabel(en.code).fill(init.code);
+    await page.getByLabel(en.alias, { exact: true }).fill("Push Member A");
+    await page.locator("input[name=password]").fill("Example.club.42");
+    await page.locator("input[name=repeat]").fill("Example.club.42");
+    await page.getByLabel(en.notice).check();
+    await button(en.register).click();
+
+    await page
+      .getByRole("navigation", { name: en.nav.label })
+      .getByRole("button", { name: en.nav.notices })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: en.noticePrefs.pushTitle }),
+    ).toBeVisible();
+    await expect(page.getByText(en.noticePrefs.pushNoDevices)).toBeVisible();
+
+    // 2. Link this browser device; verify explicit consent stays unchecked until toggled.
+    const linkForm = page
+      .locator("form")
+      .filter({ has: button(en.noticePrefs.pushLinkButton) });
+    await linkForm
+      .getByLabel(en.noticePrefs.pushDeviceLabel)
+      .fill("Synthetic Phone A");
+    await linkForm.getByLabel(en.myData.reauthPassword).fill("Example.club.42");
+    await button(en.noticePrefs.pushLinkButton).click();
+    await expect(
+      page.getByText(en.noticePrefs.pushLinkedSuccess),
+    ).toBeVisible();
+    await expect(page.getByText("Synthetic Phone A")).toBeVisible();
+    await expect(
+      page.getByText(en.noticePrefs.pushCurrentSession, { exact: true }),
+    ).toBeVisible();
+
+    const consentForm = page
+      .locator("form")
+      .filter({ has: button(en.noticePrefs.saveConsents) });
+    const pushCheck = consentForm
+      .getByLabel(new RegExp("^" + en.noticePrefs.channels.push))
+      .first();
+    await expect(pushCheck).not.toBeChecked();
+    await pushCheck.check();
+    await consentForm
+      .getByLabel(en.myData.reauthPassword)
+      .fill("Example.club.42");
+    await button(en.noticePrefs.saveConsents).click();
+    await expect(page.getByText(en.noticePrefs.consentsSaved)).toBeVisible();
+    await expect(
+      consentForm
+        .locator("label")
+        .filter({ hasText: en.noticePrefs.channels.push })
+        .first()
+        .getByText(en.noticePrefs.reasons.eligible, { exact: true }),
+    ).toBeVisible();
+
+    // 3. Shared browser check: Titular B opens same browser endpoint (A forgot to sign out).
+    // Portal startup calls push_sync_device -> unsubscribes B's stale browser sub & revokes A!
+    const ctxB = await browser.newContext({
+      viewport: page.viewportSize() ?? undefined,
+      locale: "en-US",
+    });
+    const pageB = await ctxB.newPage();
+    try {
+      await installMockPush(pageB, true);
+      await pageB.route("**/*", portalRoute);
+      await pageB.goto("https://club.test");
+      await pageB
+        .getByRole("button", { name: en.register, exact: true })
+        .click();
+      await pageB.getByLabel(en.code).fill(init.code_b);
+      await pageB.getByLabel(en.alias, { exact: true }).fill("Push Member B");
+      await pageB.locator("input[name=password]").fill("Example.club.42");
+      await pageB.locator("input[name=repeat]").fill("Example.club.42");
+      await pageB.getByLabel(en.notice).check();
+      await pageB
+        .getByRole("button", { name: en.register, exact: true })
+        .click();
+      await expect(pageB.getByText("Push Member B")).toBeVisible();
+      await expect
+        .poll(() =>
+          pageB.evaluate(
+            () =>
+              (window as unknown as { __pushUnsubCount?: number })
+                .__pushUnsubCount ?? 0,
+          ),
+        )
+        .toBeGreaterThanOrEqual(1);
+    } finally {
+      await ctxB.close();
+    }
+
+    // Reload Titular A's view -> A's device was revoked automatically!
+    await button(en.refresh).click();
+    await page
+      .getByRole("navigation", { name: en.nav.label })
+      .getByRole("button", { name: en.nav.notices })
+      .click();
+    await expect(page.getByText(en.noticePrefs.pushNoDevices)).toBeVisible();
+    await expect(
+      page.getByText(en.noticePrefs.reasons.push_not_subscribed).first(),
+    ).toBeVisible();
+
+    // 4. Titular A re-links and explicitly unlinks the device via UI confirmation.
+    const linkForm2 = page
+      .locator("form")
+      .filter({ has: button(en.noticePrefs.pushLinkButton) });
+    await linkForm2
+      .getByLabel(en.noticePrefs.pushDeviceLabel)
+      .fill("Personal Browser");
+    await linkForm2
+      .getByLabel(en.myData.reauthPassword)
+      .fill("Example.club.42");
+    await button(en.noticePrefs.pushLinkButton).click();
+    await expect(page.getByText("Personal Browser")).toBeVisible();
+
+    await page.getByLabel(en.noticePrefs.pushUnlinkConfirm).check();
+    await button(en.noticePrefs.pushUnlinkButton).click();
+    await expect(
+      page.getByText(en.noticePrefs.pushUnlinkedSuccess),
+    ).toBeVisible();
+    await expect(page.getByText(en.noticePrefs.pushNoDevices)).toBeVisible();
+
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBeTruthy();
+    const storageDump = await page.evaluate(
+      () => JSON.stringify(localStorage) + JSON.stringify(sessionStorage),
+    );
+    expect(storageDump).not.toContain(syntheticEndpoint);
+    expect(storageDump).not.toContain(syntheticP256dh);
+    expect(storageDump).not.toContain(syntheticAuth);
     expect(errors).toEqual([]);
   } finally {
     await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);

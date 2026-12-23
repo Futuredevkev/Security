@@ -15,8 +15,9 @@ from pydantic import SecretStr
 
 from commercial.contact_preferences import VerificationDelivery
 from commercial.loyalty import Loyalty
-from commercial.models import PrivateKeyring
+from commercial.models import PrivateKeyring, PushSettings
 from commercial.portal import create_app as create_portal_app
+from commercial.reward_push import write_push_credentials_file
 from commercial.tests.test_api import PASSWORD, ROOT
 from commercial.tests.test_campaigns import command, launch
 from commercial.tests.test_portal import PORTAL, PortalFixture
@@ -171,11 +172,20 @@ def main() -> None:
                 },
             )
             photos_dir = fixture.settings.database.parent / "e2e_portal_photos"
+            vapid_path = fixture.settings.database.parent / "e2e_push_vapid.json"
+            write_push_credentials_file(vapid_path, credential_id="v1")
+            push_settings = PushSettings(
+                enabled=True,
+                maturity="locally_tested",
+                subject="mailto:e2e@example.test",
+                credentials_file=vapid_path,
+            )
             fixture.config = fixture.config.model_copy(
                 update=dict(
                     private_profiles=True,
                     private_keyring=keyring,
                     private_photos_dir=photos_dir,
+                    push=push_settings,
                 )
             )
             fixture.staff = fixture.login(settings=fixture.config)

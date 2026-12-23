@@ -55,6 +55,11 @@ def collect(build: Path) -> dict[str, bytes]:
     files = {"REVISION": commit + b"\n"}
     with zipfile.ZipFile(io.BytesIO(tree)) as source:
         notice = source.read("commercial/web/public/qr-license.txt")
+        portal_sw = (
+            source.read("commercial/web/portal/public/sw.js")
+            if "commercial/web/portal/public/sw.js" in source.namelist()
+            else None
+        )
         files["LICENSE"] = source.read("LICENSE")
         for name in source.namelist():
             path = PurePosixPath(name)
@@ -89,19 +94,28 @@ def collect(build: Path) -> dict[str, bytes]:
             if item.is_dir():
                 continue
             name = item.relative_to(dist).as_posix()
-            if name not in {"index.html", "qr-license.txt"} and not re.fullmatch(
+            allowed_root = (
+                {"index.html", "sw.js"}
+                if folder == "commercial/web/portal/dist" and portal_sw is not None
+                else {"index.html", "qr-license.txt"}
+            )
+            if name not in allowed_root and not re.fullmatch(
                 r"assets/[\w.-]+\.(js|css|woff2)", name
             ):
                 raise ValueError("Unexpected build artifact")
             content = item.read_bytes()
             if name == "qr-license.txt" and content != notice:
                 raise ValueError("Changed QR notice")
+            if name == "sw.js" and content != portal_sw:
+                raise ValueError("Changed portal service worker")
             files[f"{folder}/{name}"] = content
         if f"{folder}/index.html" not in files:
             raise ValueError("Missing staff or portal build")
         _check_assets(files, folder)
     if "commercial/web/dist/qr-license.txt" not in files:
         raise ValueError("Missing QR notice")
+    if portal_sw is not None and "commercial/web/portal/dist/sw.js" not in files:
+        raise ValueError("Missing portal service worker")
     return files
 
 

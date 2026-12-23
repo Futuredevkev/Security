@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import time
 from collections.abc import Sequence
 from typing import Any, Literal
 
@@ -309,3 +310,75 @@ def customer_notices_for_export(
         (org, branch, customer_id),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def revoke_push_subscriptions_in_tx(
+    conn: sqlite3.Connection,
+    org: str,
+    branch: str,
+    customer_id: str,
+    *,
+    action: str,
+    reason: str,
+    actor_kind: Literal["titular", "owner", "staff", "provider", "system"],
+    actor_id: str | None = None,
+    cancel_dispatches: bool = True,
+    ts: int | None = None,
+) -> int:
+    """Revoke all active push subscriptions for one customer without crypto imports."""
+    stamp = int(time.time()) if ts is None else ts
+    rows = conn.execute(
+        """SELECT id FROM customer_push_subscription
+           WHERE organization_id=? AND branch_id=? AND customer_id=? AND state='active'""",
+        (org, branch, customer_id),
+    ).fetchall()
+    revoked = 0
+    for row in rows:
+        sub_id = str(row["id"])
+        cur = conn.execute(
+            """UPDATE customer_push_subscription
+               SET state='revoked', revoked_ts=?, revoked_reason=?, updated_ts=?
+               WHERE id=? AND state='active'""",
+            (stamp, reason, stamp, sub_id),
+        )
+        if cur.rowcount > 0:
+            revoked += 1
+            conn.execute(
+                """INSERT INTO customer_push_event (
+                       organization_id, branch_id, customer_id, subscription_id, ts,
+                       action, actor_kind, actor_id, reason
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    org,
+                    branch,
+                    customer_id,
+                    sub_id,
+                    stamp,
+                    action,
+                    actor_kind,
+                    actor_id if actor_kind in ("owner", "staff") else None,
+                    reason,
+                ),
+            )
+    if revoked > 0 and cancel_dispatches:
+        cancel_actor: Literal["system", "owner", "titular", "provider"] = (
+            "owner"
+            if actor_kind == "owner"
+            else "titular"
+            if actor_kind == "titular"
+            else "provider"
+            if actor_kind == "provider"
+            else "system"
+        )
+        cancel_for_customer_in_tx(
+            conn,
+            org,
+            branch,
+            customer_id,
+            channels=("push",),
+            reason=reason,
+            actor_kind=cancel_actor,
+            actor_id=actor_id if cancel_actor == "owner" else None,
+            ts=stamp,
+        )
+    return revoked

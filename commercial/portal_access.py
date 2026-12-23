@@ -5,7 +5,7 @@ import secrets
 import sqlite3
 import time
 
-from . import Refusal
+from . import Refusal, reward_notice_ops
 from .store import Row
 
 _TTL = {
@@ -158,6 +158,16 @@ def activate(
         conn.execute(
             "DELETE FROM portal_code WHERE customer_id=? AND purpose!='activate'",
             (customer_id,),
+        )
+        reward_notice_ops.revoke_push_subscriptions_in_tx(
+            conn,
+            org,
+            branch,
+            customer_id,
+            action="revoked_session",
+            reason="account_recovery",
+            actor_kind="system",
+            actor_id=None,
         )
     log(conn, customer_id, "physical" if physical else "activate")
     return code

@@ -20,6 +20,11 @@ from .private_crypto import (
     rotate_database_keys,
 )
 from .private_photo import prune_photo_orphans
+from .reward_push import (
+    PushCredentialsError,
+    validate_push_config,
+    write_push_credentials_file,
+)
 from .service import password_hasher
 from .store import Store
 
@@ -97,6 +102,12 @@ def main() -> None:
     prune = commands.add_parser("prune-private-photos")
     prune.add_argument("database", type=Path)
     prune.add_argument("photos_dir", type=Path)
+    push_init = commands.add_parser("init-push-vapid-keys")
+    push_init.add_argument("credentials", type=Path)
+    push_init.add_argument("--credential-id", default="v1")
+    push_init.add_argument("--force", action="store_true")
+    push_check = commands.add_parser("check-push-config")
+    push_check.add_argument("config", type=Path)
     args = parser.parse_args()
     try:
         if args.operation == "init":
@@ -120,7 +131,8 @@ def main() -> None:
                 f"Rotated {counts['rotated']} profiles ({counts['already_current']} already current) "
                 f"and {counts['photos_rotated']} photos ({counts['photos_already_current']} already current) "
                 f"({counts['verifications_rotated']} verifications, "
-                f"{counts['suppressions_rotated']} suppressions)"
+                f"{counts['suppressions_rotated']} suppressions, "
+                f"{counts['push_subscriptions_rotated']} push subscriptions)"
             )
         elif args.operation == "prune-private-photos":
             counts = prune_photo_orphans(
@@ -130,6 +142,20 @@ def main() -> None:
                 f"Active photos: {counts['active']}, removed orphans: {counts['removed_orphans']}, "
                 f"removed temp files: {counts['removed_tmp']}, missing files: {counts['missing_files']}"
             )
+        elif args.operation == "init-push-vapid-keys":
+            cred_id, pub_key = write_push_credentials_file(
+                args.credentials,
+                credential_id=args.credential_id,
+                force=args.force,
+            )
+            print(
+                f"Initialized Web Push VAPID keypair (credential_id {cred_id}, "
+                f"public_key_length {len(pub_key)})"
+            )
+        elif args.operation == "check-push-config":
+            cfg = Settings.model_validate_json(args.config.read_bytes())
+            summary = validate_push_config(cfg)
+            print(json.dumps(summary, indent=2, sort_keys=True))
         else:
             retire_key_from_file(args.keyring, args.database, args.key_id)
             print(f"Retired private key {args.key_id}")
@@ -137,6 +163,7 @@ def main() -> None:
         OSError,
         sqlite3.Error,
         CryptoError,
+        PushCredentialsError,
         DatabaseBusy,
         InvalidDatabase,
         ValidationError,

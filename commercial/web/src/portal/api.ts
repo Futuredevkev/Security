@@ -166,6 +166,24 @@ export type PortalRewardNoticesResponse = {
   next: number | null;
 };
 
+export type PushSubscriptionItem = {
+  id: string;
+  device_label: string;
+  created_ts: number;
+  updated_ts: number;
+  last_used_ts: number | null;
+  current_session: boolean;
+};
+
+export type PortalPushConfigResponse = {
+  enabled: boolean;
+  configured: boolean;
+  maturity: string;
+  vapid_public_key: string | null;
+  max_devices: number;
+  subscriptions: PushSubscriptionItem[];
+};
+
 export type View = {
   campaigns?: import("./Challenges").Challenge[];
   unread_reward_notices?: number;
@@ -183,6 +201,7 @@ export type View = {
     expires: number;
     private_profiles?: boolean;
     private_photos?: boolean;
+    push_enabled?: boolean;
   };
   program: Program | null;
   account: Account | null;

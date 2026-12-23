@@ -11,7 +11,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator, model_validator
 
-from . import contact_preferences, private_photo, reward_notice_ops
+from . import (
+    contact_preferences,
+    private_photo,
+    push_subscriptions,
+    reward_notice_ops,
+)
 from .contact_preferences import (
     StaffContactHistory,
     StaffContactRecordOptOut,
@@ -1157,6 +1162,11 @@ def execute_staff(
                 "contact_consent_events": contact_history["consent_events"],
                 "contact_events": contact_history["contact_events"],
                 "awards": customer_awards(conn, org, branch, customer_id),
+                "push_subscriptions": (
+                    push_subscriptions.push_subscriptions_summary_for_export(
+                        conn, org, branch, customer_id
+                    )
+                ),
                 "reward_notices": reward_notice_ops.customer_notices_for_export(
                     conn, org, branch, customer_id
                 ),
@@ -1446,6 +1456,11 @@ def execute_portal(
             "contact_consent_events": contact_history["consent_events"],
             "contact_events": contact_history["contact_events"],
             "awards": customer_awards(conn, org, branch, customer_id),
+            "push_subscriptions": (
+                push_subscriptions.push_subscriptions_summary_for_export(
+                    conn, org, branch, customer_id
+                )
+            ),
             "reward_notices": reward_notice_ops.customer_notices_for_export(
                 conn, org, branch, customer_id
             ),

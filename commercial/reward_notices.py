@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, model_validator
 
-from . import contact_preferences
+from . import contact_preferences, push_subscriptions
 from .campaign_rules import DeliveryStrategy, NoticeMode, Rules
 from .contact_preferences import (
     ContactPurpose,
@@ -26,6 +26,7 @@ from .contact_preferences import (
     ProviderSuppressionReason,
     ProviderSuppressionSource,
 )
+from .models import ChannelMaturity as ChannelMaturity
 from .models import Identifier, Input, Settings, Version
 from .private_crypto import (
     PURPOSE_PROFILE,
@@ -99,9 +100,6 @@ ManualContactNextStep = Literal[
     "verify_in_person",
     "record_opt_out",
     "closed",
-]
-ChannelMaturity = Literal[
-    "implemented", "locally_tested", "provider_tested", "live_enabled"
 ]
 
 EXTERNAL_PRIORITY: tuple[ExternalChannel, ...] = (
@@ -248,6 +246,8 @@ class TransportResult:
     record_provider_suppression: (
         tuple[ProviderSuppressionSource, ProviderSuppressionReason] | None
     ) = None
+    expired_push_subscription_ids: tuple[str, ...] = ()
+    accepted_push_subscription_ids: tuple[str, ...] = ()
 
 
 class NoticeTransport(Protocol):
@@ -1450,7 +1450,9 @@ def _decrypt_destination_for_dispatch(
 ) -> tuple[str | None, str | None, str | None]:
     """Return (destination, customer_timezone, error_reason) in memory only."""
     if channel == "push":
-        return None, None, "push_not_subscribed"
+        return push_subscriptions.decrypt_active_subscriptions_for_dispatch(
+            conn, settings, org, branch, customer_id
+        )
     row = conn.execute(
         f"""SELECT organization_id, branch_id, customer_id,
                    enc_version, key_id, nonce, ciphertext
@@ -2288,6 +2290,30 @@ def _record_results_in_tx(
             "SELECT expires_ts FROM reward_notice WHERE id=?", (item.notice_id,)
         ).fetchone()
         expires_ts = int(notice_row["expires_ts"]) if notice_row is not None else 0
+
+        if (
+            item.channel == "push"
+            and item.customer_id is not None
+            and not item.message.rehearsal
+        ):
+            if result.expired_push_subscription_ids:
+                push_subscriptions.mark_expired_subscriptions_in_tx(
+                    conn,
+                    item.organization_id,
+                    item.branch_id,
+                    item.customer_id,
+                    result.expired_push_subscription_ids,
+                    ts=finished_ts,
+                )
+            if result.accepted_push_subscription_ids:
+                push_subscriptions.touch_used_subscriptions_in_tx(
+                    conn,
+                    item.organization_id,
+                    item.branch_id,
+                    item.customer_id,
+                    result.accepted_push_subscription_ids,
+                    ts=finished_ts,
+                )
 
         if result.outcome == "provider_accepted":
             conn.execute(

@@ -34,6 +34,7 @@ _MIGRATIONS = tuple(
         "017_contact_preferences.sql",
         "018_reward_notices.sql",
         "019_award_vouchers.sql",
+        "020_push_subscriptions.sql",
     )
 )
 _BUSY_SECONDS = 1.0
@@ -347,6 +348,25 @@ class Database:
                             """UPDATE customer_contact_verification
                             SET revalidation_required=1,updated_ts=unixepoch()
                             WHERE revoked_ts IS NULL AND revalidation_required=0"""
+                        )
+                        # Revoke all active Web Push subscriptions on restore because
+                        # portal accounts are cleared and old devices must never receive
+                        # phantom notifications after a rollback.
+                        snapshot.execute(
+                            """INSERT INTO customer_push_event
+                               (organization_id, branch_id, customer_id, subscription_id, ts,
+                                action, actor_kind, actor_id, reason)
+                               SELECT organization_id, branch_id, customer_id, id, unixepoch(),
+                                      'restore_revoked', 'system', NULL, 'recovery'
+                               FROM customer_push_subscription
+                               WHERE state='active'"""
+                        )
+                        snapshot.execute(
+                            """UPDATE customer_push_subscription
+                               SET state='revoked', revalidation_required=1,
+                                   revoked_ts=unixepoch(), revoked_reason='recovery',
+                                   updated_ts=unixepoch()
+                               WHERE state='active'"""
                         )
                         # Freeze outbound reward notice dispatch on restore and require
                         # explicit reconciliation before resuming (never auto-resend).

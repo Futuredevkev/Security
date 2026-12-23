@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Bell, CheckCircle2, ShieldAlert, ShieldCheck } from "lucide-react";
+import {
+  Bell,
+  CheckCircle2,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+} from "lucide-react";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import {
@@ -10,9 +16,16 @@ import {
   errorDetail,
   PortalError,
   type PortalPrivateProfile,
+  type PortalPushConfigResponse,
   request,
   type View,
 } from "./api";
+import {
+  currentNotificationPermission,
+  isPushSupported,
+  subscribeBrowserPush,
+  unsubscribeBrowserPush,
+} from "./push";
 
 const CONFIGURABLE_PURPOSES: Exclude<ContactPurpose, "promotional">[] = [
   "award_available",
@@ -74,6 +87,17 @@ export function NoticePreferences({
 }) {
   const { t } = useTranslation();
   const [profile, setProfile] = useState<PortalPrivateProfile | null>(null);
+  const [pushConfig, setPushConfig] = useState<PortalPushConfigResponse | null>(
+    null,
+  );
+  const [pushSupported] = useState<boolean>(() => isPushSupported());
+  const [pushPermission, setPushPermission] = useState<
+    NotificationPermission | "unsupported"
+  >(() => currentNotificationPermission());
+  const [pushDeviceLabel, setPushDeviceLabel] = useState("");
+  const [pushPassword, setPushPassword] = useState("");
+  const [unlinkConfirmId, setUnlinkConfirmId] = useState<string | null>(null);
+  const [unlinkAllConfirm, setUnlinkAllConfirm] = useState(false);
   const [loading, setLoading] = useState(
     Boolean(view.profile.private_profiles),
   );
@@ -121,14 +145,24 @@ export function NoticePreferences({
     setLoading(true);
     setErrorCode("");
     try {
-      const data = await request<PortalPrivateProfile>(
-        "account",
-        { action: "private_view" },
-        csrf,
-        controller.signal,
-      );
+      const [data, pushData] = await Promise.all([
+        request<PortalPrivateProfile>(
+          "account",
+          { action: "private_view" },
+          csrf,
+          controller.signal,
+        ),
+        request<PortalPushConfigResponse>(
+          "account",
+          { action: "push_config" },
+          csrf,
+          controller.signal,
+        ),
+      ]);
       if (!controller.signal.aborted) {
         setProfile(data);
+        setPushConfig(pushData);
+        setPushPermission(currentNotificationPermission());
         const init = initialDraft(data);
         setBaseline(init);
         setDraft(init);
@@ -161,6 +195,11 @@ export function NoticePreferences({
     return () => {
       activeAbort.current?.abort();
       setProfile(null);
+      setPushConfig(null);
+      setPushPassword("");
+      setPushDeviceLabel("");
+      setUnlinkConfirmId(null);
+      setUnlinkAllConfirm(false);
       setPhoneReqPassword("");
       setEmailReqPassword("");
       setConsentPassword("");
@@ -337,9 +376,117 @@ export function NoticePreferences({
         },
         csrf,
       );
+      if (optOutChannel === "all" || optOutChannel === "push") {
+        await unsubscribeBrowserPush();
+      }
       setOptOutConfirmed(false);
       setOptOutPassword("");
       setStatus(t("noticePrefs.optOutDone"));
+      await load();
+    } catch (err) {
+      if (err instanceof PortalError && err.message === "expired") {
+        onSessionExpired();
+        return;
+      }
+      setErrorCode(errorDetail(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function linkCurrentPushDevice(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pushConfig?.vapid_public_key || busy) return;
+    setBusy(true);
+    setErrorCode("");
+    setStatus("");
+    try {
+      const subData = await subscribeBrowserPush(pushConfig.vapid_public_key);
+      await request(
+        "account",
+        {
+          action: "push_subscribe",
+          password: pushPassword,
+          endpoint: subData.endpoint,
+          p256dh: subData.p256dh,
+          auth: subData.auth,
+          device_label: pushDeviceLabel.trim() || undefined,
+        },
+        csrf,
+      );
+      setPushPassword("");
+      setPushDeviceLabel("");
+      setPushPermission(currentNotificationPermission());
+      setStatus(t("noticePrefs.pushLinkedSuccess"));
+      await load();
+    } catch (err) {
+      setPushPermission(currentNotificationPermission());
+      if (err instanceof PortalError && err.message === "expired") {
+        onSessionExpired();
+        return;
+      }
+      const code = errorDetail(err);
+      setErrorCode(code && code !== "error" ? code : "push_subscribe_failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unlinkPushDevice(
+    subscriptionId: string,
+    isCurrentSession: boolean,
+  ) {
+    if (busy) return;
+    setBusy(true);
+    setErrorCode("");
+    setStatus("");
+    try {
+      await request(
+        "account",
+        {
+          action: "push_unsubscribe",
+          subscription_id: subscriptionId,
+          confirmed: true,
+        },
+        csrf,
+      );
+      if (isCurrentSession) {
+        await unsubscribeBrowserPush();
+      }
+      setUnlinkConfirmId(null);
+      setStatus(t("noticePrefs.pushUnlinkedSuccess"));
+      await load();
+    } catch (err) {
+      if (err instanceof PortalError && err.message === "expired") {
+        onSessionExpired();
+        return;
+      }
+      setErrorCode(errorDetail(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unlinkAllPushDevices(e: React.FormEvent) {
+    e.preventDefault();
+    if (!unlinkAllConfirm || busy) return;
+    setBusy(true);
+    setErrorCode("");
+    setStatus("");
+    try {
+      await request(
+        "account",
+        {
+          action: "push_unsubscribe",
+          all_devices: true,
+          confirmed: true,
+        },
+        csrf,
+      );
+      await unsubscribeBrowserPush();
+      setUnlinkAllConfirm(false);
+      setUnlinkConfirmId(null);
+      setStatus(t("noticePrefs.pushUnlinkedSuccess"));
       await load();
     } catch (err) {
       if (err instanceof PortalError && err.message === "expired") {
@@ -653,6 +800,167 @@ export function NoticePreferences({
                 </div>
               )}
           </div>
+        </section>
+      )}
+
+      {profile && pushConfig && (
+        <section className="panel grid gap-4">
+          <h3 className="flex items-center gap-2 font-semibold">
+            <Smartphone size={18} />
+            {t("noticePrefs.pushTitle")}
+          </h3>
+          <p className="text-xs text-secondary-foreground">
+            {t("noticePrefs.pushIntro")}
+          </p>
+          <p className="rounded border p-2 text-xs text-secondary-foreground">
+            {t("noticePrefs.pushSharedDeviceHint")}
+          </p>
+
+          {!pushConfig.enabled ||
+          !pushConfig.configured ||
+          !pushConfig.vapid_public_key ? (
+            <p className="text-sm text-secondary-foreground">
+              {t("noticePrefs.pushStoreDisabled")}
+            </p>
+          ) : !pushSupported ? (
+            <p className="text-sm text-secondary-foreground">
+              {t("noticePrefs.pushUnsupported")}
+            </p>
+          ) : pushPermission === "denied" ? (
+            <p className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+              {t("noticePrefs.pushPermissionBlocked")}
+            </p>
+          ) : (
+            <form
+              className="grid gap-3 rounded-lg border p-3"
+              onSubmit={linkCurrentPushDevice}
+            >
+              <p className="text-xs text-secondary-foreground">
+                {t("noticePrefs.pushConsentNote")}
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label>
+                  {t("noticePrefs.pushDeviceLabel")}
+                  <Input
+                    value={pushDeviceLabel}
+                    onChange={(e) => setPushDeviceLabel(e.target.value)}
+                    maxLength={64}
+                    placeholder={t("noticePrefs.pushDevicePlaceholder")}
+                  />
+                </label>
+                <label>
+                  {t("myData.reauthPassword")}
+                  <Input
+                    type="password"
+                    value={pushPassword}
+                    onChange={(e) => setPushPassword(e.target.value)}
+                    required
+                    minLength={12}
+                    maxLength={128}
+                    autoComplete="current-password"
+                  />
+                </label>
+              </div>
+              <div>
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  disabled={pushPassword.length < 12}
+                >
+                  {t("noticePrefs.pushLinkButton")}
+                </Button>
+              </div>
+            </form>
+          )}
+
+          <div className="grid gap-2">
+            {pushConfig.subscriptions.length === 0 ? (
+              <p className="text-sm text-secondary-foreground">
+                {t("noticePrefs.pushNoDevices")}
+              </p>
+            ) : (
+              pushConfig.subscriptions.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="grid gap-2 rounded-lg border p-3 text-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <strong>{sub.device_label}</strong>
+                      <p className="text-xs text-secondary-foreground">
+                        {t("noticePrefs.pushLinkedAt", {
+                          date: date(sub.created_ts),
+                        })}
+                        {sub.last_used_ts
+                          ? " · " +
+                            t("noticePrefs.pushLastUsed", {
+                              date: date(sub.last_used_ts),
+                            })
+                          : ""}
+                      </p>
+                    </div>
+                    {sub.current_session && (
+                      <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium">
+                        {t("noticePrefs.pushCurrentSession")}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        className="size-4 shrink-0 accent-selected"
+                        checked={unlinkConfirmId === sub.id}
+                        onChange={(e) =>
+                          setUnlinkConfirmId(e.target.checked ? sub.id : null)
+                        }
+                      />
+                      {t("noticePrefs.pushUnlinkConfirm")}
+                    </label>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={unlinkConfirmId !== sub.id}
+                      onClick={() =>
+                        void unlinkPushDevice(sub.id, sub.current_session)
+                      }
+                    >
+                      {t("noticePrefs.pushUnlinkButton")}
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {pushConfig.subscriptions.length > 0 && (
+            <details className="rounded-lg border p-3">
+              <summary className="cursor-pointer text-sm font-medium">
+                {t("noticePrefs.pushUnlinkAllSummary")}
+              </summary>
+              <form className="mt-3 grid gap-3" onSubmit={unlinkAllPushDevices}>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 shrink-0 accent-selected"
+                    checked={unlinkAllConfirm}
+                    onChange={(e) => setUnlinkAllConfirm(e.target.checked)}
+                    required
+                  />
+                  {t("noticePrefs.pushUnlinkAllConfirm")}
+                </label>
+                <div>
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    disabled={!unlinkAllConfirm}
+                  >
+                    {t("noticePrefs.pushUnlinkAllButton")}
+                  </Button>
+                </div>
+              </form>
+            </details>
+          )}
         </section>
       )}
 

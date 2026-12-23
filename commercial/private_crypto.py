@@ -27,7 +27,10 @@ NONCE_BYTES = 12
 PURPOSE_PROFILE = b"commercial-private-profile-v1"
 PURPOSE_PHOTO = b"commercial-private-photo-v1"
 PURPOSE_VERIFICATION = b"commercial-private-verify-v1"
-_PURPOSES = frozenset({PURPOSE_PROFILE, PURPOSE_PHOTO, PURPOSE_VERIFICATION})
+PURPOSE_PUSH = b"commercial-private-push-v1"
+_PURPOSES = frozenset(
+    {PURPOSE_PROFILE, PURPOSE_PHOTO, PURPOSE_VERIFICATION, PURPOSE_PUSH}
+)
 _PHOTO_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 logger = logging.getLogger(__name__)
 
@@ -387,6 +390,15 @@ def suppression_mac_input(
     ).encode("ascii")
 
 
+def push_endpoint_mac_input(org_id: str, endpoint: str) -> bytes:
+    """Build canonical HMAC input for an organization-scoped push endpoint index."""
+    return json.dumps(
+        ["push-endpoint-v1", org_id, endpoint],
+        separators=(",", ":"),
+        ensure_ascii=True,
+    ).encode("ascii")
+
+
 def verification_mac_input(
     org_id: str,
     branch_id: str,
@@ -425,6 +437,7 @@ def rotate_database_keys(
     photos_already_current = 0
     verifications_rotated = 0
     suppressions_rotated = 0
+    push_subscriptions_rotated = 0
     created_photo_ids: list[str] = []
     retired_photo_ids: list[str] = []
     profile_destinations: dict[tuple[str, str, str], dict[str, tuple[int, str]]] = {}
@@ -731,6 +744,80 @@ def rotate_database_keys(
                     ),
                 )
                 suppressions_rotated += 1
+
+            # Re-key encrypted Web Push subscriptions and their endpoint HMAC indexes.
+            push_rows = conn.execute(
+                """SELECT id, organization_id, branch_id, customer_id,
+                          enc_version, key_id, endpoint_hmac, nonce, ciphertext
+                   FROM customer_push_subscription"""
+            ).fetchall()
+            for row in push_rows:
+                if row["key_id"] == target:
+                    continue
+                sub_id = str(row["id"])
+                org_id = str(row["organization_id"])
+                branch_id = str(row["branch_id"])
+                customer_id = str(row["customer_id"])
+                envelope = CipherEnvelope(
+                    enc_version=int(row["enc_version"]),
+                    key_id=str(row["key_id"]),
+                    nonce=bytes(row["nonce"]),
+                    ciphertext=bytes(row["ciphertext"]),
+                )
+                decoded = cipher.decrypt_json(
+                    envelope,
+                    org_id=org_id,
+                    branch_id=branch_id,
+                    customer_id=customer_id,
+                    record_type=f"push:{sub_id}",
+                    purpose=PURPOSE_PUSH,
+                )
+                endpoint_val = decoded.get("endpoint")
+                if not isinstance(endpoint_val, str) or not endpoint_val:
+                    raise DecryptionError("Corrupt encrypted push subscription payload")
+                mac_data = push_endpoint_mac_input(org_id, endpoint_val)
+                if not cipher.verify_mac(
+                    mac_data,
+                    str(row["endpoint_hmac"]),
+                    purpose=PURPOSE_PUSH,
+                    key_id=str(row["key_id"]),
+                ):
+                    raise DecryptionError("Stored push endpoint MAC mismatch")
+                _, new_hmac = cipher.mac_hex(
+                    mac_data, purpose=PURPOSE_PUSH, key_id=target
+                )
+                fresh = cipher.encrypt_json(
+                    decoded,
+                    org_id=org_id,
+                    branch_id=branch_id,
+                    customer_id=customer_id,
+                    record_type=f"push:{sub_id}",
+                    purpose=PURPOSE_PUSH,
+                    key_id=target,
+                )
+                conn.execute(
+                    """UPDATE customer_push_subscription
+                       SET enc_version=?, key_id=?, endpoint_hmac=?, nonce=?,
+                           ciphertext=?, updated_ts=?
+                       WHERE id=?""",
+                    (
+                        fresh.enc_version,
+                        fresh.key_id,
+                        new_hmac,
+                        fresh.nonce,
+                        fresh.ciphertext,
+                        now,
+                        sub_id,
+                    ),
+                )
+                conn.execute(
+                    """INSERT INTO customer_push_event
+                       (organization_id, branch_id, customer_id, subscription_id, ts,
+                        action, actor_kind, actor_id, reason)
+                       VALUES (?, ?, ?, ?, ?, 'key_rotate', 'system', NULL, ?)""",
+                    (org_id, branch_id, customer_id, sub_id, now, target),
+                )
+                push_subscriptions_rotated += 1
     except Exception:
         for created_id in created_photo_ids:
             unlink_encrypted_blob(photos_dir, created_id)
@@ -748,6 +835,7 @@ def rotate_database_keys(
         "photos_total": photos_rotated + photos_already_current,
         "verifications_rotated": verifications_rotated,
         "suppressions_rotated": suppressions_rotated,
+        "push_subscriptions_rotated": push_subscriptions_rotated,
     }
 
 
@@ -765,6 +853,7 @@ def retire_key_from_file(keyring_path: Path, database: Path, key_id: str) -> Non
             "customer_contact_verification",
             "customer_contact_challenge",
             "customer_contact_suppression",
+            "customer_push_subscription",
         ):
             if conn.execute(
                 f"SELECT 1 FROM {table} WHERE key_id=? LIMIT 1",

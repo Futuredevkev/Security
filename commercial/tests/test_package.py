@@ -22,11 +22,22 @@ class PackageTest(unittest.TestCase):
         (self.web / "dist/qr-license.txt").write_bytes(b"notice")
         (self.web / "public").mkdir()
         (self.web / "public/qr-license.txt").write_bytes(b"notice")
+        (self.web / "portal/public").mkdir(parents=True)
+        (self.web / "portal/public/sw.js").write_bytes(
+            b"self.addEventListener('push',()=>{});"
+        )
+        (self.web / "portal/dist/sw.js").write_bytes(
+            b"self.addEventListener('push',()=>{});"
+        )
         (self.web / "package-lock.json").write_bytes(b"lock")
         tree = io.BytesIO()
         with zipfile.ZipFile(tree, "w") as source:
             source.writestr("LICENSE", b"license")
             source.writestr("commercial/web/public/qr-license.txt", b"notice")
+            source.writestr(
+                "commercial/web/portal/public/sw.js",
+                b"self.addEventListener('push',()=>{});",
+            )
             source.writestr("commercial/web/package-lock.json", b"lock")
             source.writestr("commercial/api.py", b"runtime")
             source.writestr("commercial/benchmark.py", b"fixture")
@@ -35,7 +46,7 @@ class PackageTest(unittest.TestCase):
         self.enterContext(
             patch(
                 "commercial.deployment.package.subprocess.check_output",
-                side_effect=[b"revision", tree.getvalue()] * 5,
+                side_effect=[b"revision", tree.getvalue()] * 10,
             )
         )
 
@@ -49,9 +60,10 @@ class PackageTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             package(self.root, first)
         with zipfile.ZipFile(first) as archive:
-            self.assertEqual(len(archive.namelist()), 8)
+            self.assertEqual(len(archive.namelist()), 9)
             self.assertEqual(archive.read("LICENSE"), b"license")
             self.assertEqual(archive.read("commercial/api.py"), b"runtime")
+            self.assertIn("commercial/web/portal/dist/sw.js", archive.namelist())
 
     def test_chunks_and_notices(self) -> None:
         """Reject missing lazy assets, orphaned scripts and substituted notices."""
@@ -67,6 +79,20 @@ class PackageTest(unittest.TestCase):
         (self.web / "dist/qr-license.txt").write_bytes(b"other")
         with self.assertRaisesRegex(ValueError, "notice"):
             collect(self.root)
+        (self.web / "dist/qr-license.txt").write_bytes(b"notice")
+        (self.web / "portal/dist/sw.js").write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "service worker"):
+            collect(self.root)
+        (self.web / "portal/dist/sw.js").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing portal service worker"):
+            collect(self.root)
+        (self.web / "portal/dist/sw.js").write_bytes(
+            b"self.addEventListener('push',()=>{});"
+        )
+        (self.web / "dist/sw.js").write_bytes(b"staff-should-not-have-sw")
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            collect(self.root)
+        (self.web / "dist/sw.js").unlink()
 
     def test_reject_incomplete_or_unexpected_files(self) -> None:
         """Fail closed on stale inputs, missing chunks and extra state."""

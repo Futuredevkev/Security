@@ -8,7 +8,13 @@ from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 
-from . import contact_preferences, private_photo, private_profile, reward_notices
+from . import (
+    contact_preferences,
+    private_photo,
+    private_profile,
+    push_subscriptions,
+    reward_notices,
+)
 from . import portal_access as access
 from .campaign_portal import Participation, decide, wallet
 from .contact_preferences import (
@@ -37,6 +43,12 @@ from .private_profile import (
     PortalPrivateExport,
     PortalPrivateUpdate,
     PortalPrivateView,
+)
+from .push_subscriptions import (
+    PortalPushConfig,
+    PortalPushSubscribe,
+    PortalPushSyncDevice,
+    PortalPushUnsubscribe,
 )
 from .reward_notices import PortalRewardNoticeRead, PortalRewardNoticesList
 from .service import Refusal, Session
@@ -134,6 +146,10 @@ Command = Annotated[
     | PortalContactVerifyConfirm
     | PortalContactConsentSet
     | PortalContactOptOut
+    | PortalPushConfig
+    | PortalPushSubscribe
+    | PortalPushUnsubscribe
+    | PortalPushSyncDevice
     | PortalRewardNoticesList
     | PortalRewardNoticeRead,
     Field(discriminator="action"),
@@ -178,6 +194,11 @@ class Portal:
             private_photos=bool(
                 self.settings.private_profiles
                 and self.settings.private_photos_dir is not None
+            ),
+            push_enabled=bool(
+                self.settings.private_profiles
+                and self.settings.push is not None
+                and self.settings.push.enabled
             ),
             number=self.subject.number,
             expires=self.subject.expires,
@@ -387,6 +408,9 @@ class Portal:
                 "DELETE FROM customer_contact_challenge WHERE customer_id=? AND status='pending'",
                 (self.customer,),
             )
+            push_subscriptions.revoke_for_session_in_tx(
+                self.conn, *self.scope, self.customer, self.session_hash
+            )
             self.conn.execute(
                 "UPDATE portal_account SET session=NULL WHERE customer_id=?",
                 (self.customer,),
@@ -523,6 +547,42 @@ class Portal:
                 body,
                 frozen=frozen,
             )
+        if isinstance(body, PortalPushUnsubscribe):
+            return push_subscriptions.unsubscribe_portal_in_tx(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                body,
+            )
+        if isinstance(body, PortalPushSyncDevice):
+            return push_subscriptions.sync_device_portal_in_tx(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                self.session_hash,
+                body,
+            )
+        if isinstance(body, PortalPushConfig):
+            return push_subscriptions.push_config_portal_in_tx(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                self.session_hash,
+                frozen=frozen,
+            )
+        if isinstance(body, PortalPushSubscribe):
+            return push_subscriptions.subscribe_portal_in_tx(
+                self.conn,
+                self.settings,
+                *self.scope,
+                self.customer,
+                self.session_hash,
+                body,
+                frozen=frozen,
+            )
         if frozen:
             raise Refusal(503, "unavailable")
         if isinstance(body, PortalRewardNoticesList):
@@ -588,6 +648,7 @@ def execute(
             PortalContactVerifyRequest,
             PortalContactConsentSet,
             PortalContactOptOut,
+            PortalPushSubscribe,
         ),
     ):
         auth.recheck(session, body.password)

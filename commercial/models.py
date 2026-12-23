@@ -3,12 +3,16 @@
 import base64
 import binascii
 import hmac
+import ipaddress
 import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -25,6 +29,22 @@ from .mqtt import MqttSettings
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 KeyId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")]
+ChannelMaturity = Literal[
+    "implemented", "locally_tested", "provider_tested", "live_enabled"
+]
+PushUrgency = Literal["very-low", "low", "normal", "high"]
+DEFAULT_PUSH_ENDPOINT_HOSTS: tuple[str, ...] = (
+    "fcm.googleapis.com",
+    "push.services.mozilla.com",
+    "web.push.apple.com",
+    "notify.windows.com",
+)
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+_DOMAIN_LABEL_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
+_MAILTO_LOCAL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$")
+_PRIVATE_TLDS = (".local", ".internal", ".lan", ".home", ".arpa")
 Name = Annotated[
     str,
     StringConstraints(
@@ -66,6 +86,199 @@ def decode_private_key(raw: str) -> bytes:
     if len(decoded) != 32:
         raise ValueError("Private encryption key must be 32 bytes")
     return decoded
+
+
+def decode_base64url(raw: str, *, max_len: int = 256) -> bytes:
+    """Decode strict ASCII base64url bytes with optional standard padding."""
+    if not raw or len(raw) > max_len or not raw.isascii():
+        raise ValueError("Invalid base64url encoding")
+    if any(ch in raw for ch in "+/\r\n\t "):
+        raise ValueError("Invalid base64url characters")
+    if len(raw) % 4 == 1:
+        raise ValueError("Invalid base64url length")
+    padded = raw + "=" * ((4 - len(raw) % 4) % 4)
+    try:
+        return base64.urlsafe_b64decode(padded.encode("ascii"))
+    except (ValueError, binascii.Error) as exc:
+        raise ValueError("Invalid base64url encoding") from exc
+
+
+def encode_base64url(data: bytes) -> str:
+    """Encode raw bytes as unpadded ASCII base64url (RFC 7515 / RFC 8292)."""
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def decode_vapid_private_key(raw: str) -> ec.EllipticCurvePrivateKey:
+    """Decode a 32-byte base64url P-256 VAPID private scalar."""
+    secret_bytes = decode_base64url(raw, max_len=64)
+    if len(secret_bytes) != 32:
+        raise ValueError("VAPID private key must be 32 bytes")
+    scalar = int.from_bytes(secret_bytes, "big")
+    if scalar <= 0:
+        raise ValueError("Invalid VAPID private scalar")
+    try:
+        return ec.derive_private_key(scalar, ec.SECP256R1())
+    except ValueError as exc:
+        raise ValueError("Invalid VAPID P-256 private scalar") from exc
+
+
+def decode_vapid_public_key(raw: str) -> bytes:
+    """Decode and validate an uncompressed 65-byte P-256 VAPID public key."""
+    pub_bytes = decode_base64url(raw, max_len=128)
+    if len(pub_bytes) != 65 or pub_bytes[0] != 0x04:
+        raise ValueError("VAPID public key must be a 65-byte uncompressed P-256 point")
+    try:
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), pub_bytes)
+    except ValueError as exc:
+        raise ValueError("Invalid VAPID P-256 public point") from exc
+    return pub_bytes
+
+
+def _is_public_domain(host: str) -> bool:
+    normalized = host.rstrip(".").lower()
+    if not normalized or len(normalized) > 253:
+        return False
+    if normalized in {"localhost", "ip6-localhost", "ip6-loopback"}:
+        return False
+    if normalized.endswith(_PRIVATE_TLDS):
+        return False
+    try:
+        ipaddress.ip_address(normalized)
+    except ValueError:
+        pass
+    else:
+        return False
+    return bool(_DOMAIN_LABEL_RE.fullmatch(normalized))
+
+
+def validate_push_subject(raw: str) -> str:
+    """Validate an RFC 8292 VAPID sub claim (mailto: or public https:// URI)."""
+    value = raw.strip()
+    if (
+        len(value) < 8
+        or len(value) > 255
+        or not value.isascii()
+        or _CONTROL_CHAR_RE.search(value)
+        or any(ch.isspace() for ch in value)
+    ):
+        raise ValueError("Invalid VAPID subject URI")
+    if value.startswith("mailto:"):
+        addr = value[7:]
+        if addr.count("@") != 1:
+            raise ValueError("Invalid mailto VAPID subject")
+        local, domain = addr.split("@", 1)
+        if (
+            not _MAILTO_LOCAL_RE.fullmatch(local)
+            or local.startswith(".")
+            or local.endswith(".")
+            or ".." in local
+            or not _is_public_domain(domain)
+        ):
+            raise ValueError("Invalid mailto VAPID subject")
+        return f"mailto:{local}@{domain.lower()}"
+    if value.startswith("https://"):
+        parsed = urlparse(value)
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or not _is_public_domain(parsed.hostname)
+        ):
+            raise ValueError("Invalid https VAPID subject")
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("Invalid port in VAPID subject") from exc
+        if port is not None and port != 443:
+            raise ValueError("HTTPS VAPID subject must use port 443")
+        return value
+    raise ValueError("VAPID subject must use mailto: or public https:// URI")
+
+
+class PushCredentials(Input):
+    """External VAPID P-256 keypair stored in an isolated 0600 JSON file."""
+
+    credential_id: KeyId = "v1"
+    private_key_d: SecretStr = Field(
+        min_length=40, max_length=64, exclude=True, repr=False
+    )
+    public_key: str = Field(min_length=80, max_length=96)
+
+    @model_validator(mode="after")
+    def validate_keypair(self) -> "PushCredentials":
+        """Ensure private_key_d and public_key form a matching SECP256R1 keypair."""
+        private_key = decode_vapid_private_key(self.private_key_d.get_secret_value())
+        expected_pub = private_key.public_key().public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint,
+        )
+        supplied_pub = decode_vapid_public_key(self.public_key)
+        if not hmac.compare_digest(expected_pub, supplied_pub):
+            raise ValueError("VAPID public key does not match private key")
+        self.public_key = encode_base64url(expected_pub)
+        return self
+
+
+class PushSettings(Input):
+    """Per-installation optional Web Push (RFC 8291/8292/8030) adapter settings."""
+
+    enabled: bool = False
+    maturity: ChannelMaturity = "locally_tested"
+    provider_name: str = Field(default="webpush", pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")
+    subject: str = Field(min_length=8, max_length=255)
+    credentials_file: Path
+    ca_file: Path | None = None
+    timeout_seconds: int = Field(default=10, ge=2, le=30)
+    default_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
+    vapid_ttl_seconds: int = Field(default=43200, ge=300, le=82800)
+    urgency: PushUrgency = "normal"
+    allowed_endpoint_hosts: list[str] = Field(
+        default_factory=lambda: list(DEFAULT_PUSH_ENDPOINT_HOSTS),
+        min_length=1,
+        max_length=16,
+    )
+
+    @field_validator("subject")
+    @classmethod
+    def valid_subject(cls, value: str) -> str:
+        """Require a valid RFC 8292 mailto: or public https:// VAPID subject."""
+        return validate_push_subject(value)
+
+    @field_validator("credentials_file")
+    @classmethod
+    def absolute_credentials(cls, value: Path) -> Path:
+        """Require an absolute path for VAPID credentials."""
+        if not value.is_absolute():
+            raise ValueError("Absolute push credentials path required")
+        return value
+
+    @field_validator("ca_file")
+    @classmethod
+    def absolute_ca(cls, value: Path | None) -> Path | None:
+        """Require an absolute path for any custom CA bundle."""
+        if value is not None and not value.is_absolute():
+            raise ValueError("Absolute push CA file path required")
+        return value
+
+    @field_validator("allowed_endpoint_hosts")
+    @classmethod
+    def valid_hosts(cls, values: list[str]) -> list[str]:
+        """Accept only valid public domain suffixes for external push endpoints."""
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in values:
+            host = raw.strip().rstrip(".").lower()
+            if not _is_public_domain(host):
+                raise ValueError("Allowed push endpoint host must be a public domain")
+            if host not in seen:
+                seen.add(host)
+                cleaned.append(host)
+        if not cleaned:
+            raise ValueError("At least one allowed push endpoint host is required")
+        return cleaned
 
 
 class PrivateKeyring(Input):
@@ -202,6 +415,7 @@ class Settings(Input):
     private_photos_dir: Path | None = None
     private_photo_quota_mb: int = Field(default=64, ge=1, le=4096)
     reward_dispatcher: bool = False
+    push: PushSettings | None = None
     sales: bool = False
     campaign_comparisons: dict[Identifier, CampaignComparison] = Field(
         default_factory=dict, max_length=128
@@ -272,6 +486,52 @@ class Settings(Input):
                     raise ValueError(
                         "Private encryption keys must differ from session secret"
                     )
+        if self.push is not None:
+            db_resolved = self.database.resolve()
+            web_root = (Path(__file__).resolve().parent / "web").resolve()
+            creds_resolved = self.push.credentials_file.resolve()
+            if creds_resolved == db_resolved:
+                raise ValueError("Push credentials must be separate from database")
+            if creds_resolved.is_relative_to(web_root):
+                raise ValueError("Push credentials must stay outside public web roots")
+            if self.private_keyring_file is not None and (
+                creds_resolved == self.private_keyring_file.resolve()
+            ):
+                raise ValueError(
+                    "Push credentials must be separate from private keyring"
+                )
+            if self.private_photos_dir is not None:
+                photos_resolved = self.private_photos_dir.resolve()
+                if creds_resolved == photos_resolved or creds_resolved.is_relative_to(
+                    photos_resolved
+                ):
+                    raise ValueError(
+                        "Push credentials must stay outside private photos directory"
+                    )
+            if self.push.ca_file is not None:
+                ca_resolved = self.push.ca_file.resolve()
+                if ca_resolved in (db_resolved, creds_resolved):
+                    raise ValueError(
+                        "Push CA bundle must be separate from database and credentials"
+                    )
+                if ca_resolved.is_relative_to(web_root):
+                    raise ValueError(
+                        "Push CA bundle must stay outside public web roots"
+                    )
+                if self.private_keyring_file is not None and (
+                    ca_resolved == self.private_keyring_file.resolve()
+                ):
+                    raise ValueError(
+                        "Push CA bundle must be separate from private keyring"
+                    )
+                if self.private_photos_dir is not None:
+                    photos_resolved = self.private_photos_dir.resolve()
+                    if ca_resolved == photos_resolved or ca_resolved.is_relative_to(
+                        photos_resolved
+                    ):
+                        raise ValueError(
+                            "Push CA bundle must stay outside private photos directory"
+                        )
         return self
 
     insights: Limits | None = None

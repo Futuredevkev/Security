@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
-from . import reward_notice_ops
+from . import push_subscriptions, reward_notice_ops
 from .models import Identifier, Input, Password, Settings, Version
 from .private_crypto import (
     PURPOSE_PROFILE,
@@ -830,6 +830,18 @@ def purge_on_clear(
         actor_id=actor_id,
         ts=stamp,
     )
+    push_subscriptions.revoke_all_for_customer_in_tx(
+        conn,
+        org,
+        branch,
+        customer_id,
+        action="purge_clear",
+        reason="profile_cleared",
+        actor_kind=actor_kind,
+        actor_id=actor_id,
+        cancel_dispatches=False,
+        ts=stamp,
+    )
 
 
 def purge_on_close(
@@ -885,6 +897,18 @@ def purge_on_close(
         actor_id=actor_id if actor_kind == "owner" else None,
         ts=stamp,
         cancel_portal_notices=True,
+    )
+    push_subscriptions.revoke_all_for_customer_in_tx(
+        conn,
+        org,
+        branch,
+        customer_id,
+        action="purge_close",
+        reason="closure",
+        actor_kind=actor_kind,
+        actor_id=actor_id,
+        cancel_dispatches=False,
+        ts=stamp,
     )
 
 
@@ -1006,6 +1030,9 @@ def _decide_channel(
     suppressions: dict[DestinationType, list[Row]],
     key_unavailable: bool,
     has_push_subscription: bool = False,
+    push_version: int = 0,
+    push_revalidation_required: bool = False,
+    push_key_unavailable: bool = False,
 ) -> ChannelDecision:
     external = channel != "portal"
     if purpose == "promotional":
@@ -1047,14 +1074,20 @@ def _decide_channel(
         return ChannelDecision(purpose, channel, False, False, "consent_missing")
 
     if channel == "push":
+        if not has_portal_account:
+            return ChannelDecision(purpose, channel, True, False, "no_portal_account")
         if consent_row is None:
             return ChannelDecision(purpose, channel, True, False, "consent_missing")
-        if consent_row["revalidation_required"]:
+        if consent_row["revalidation_required"] or push_revalidation_required:
             return ChannelDecision(
                 purpose, channel, True, False, "revalidation_required"
             )
         if not consent_row["granted"]:
             return ChannelDecision(purpose, channel, True, False, "consent_revoked")
+        if push_key_unavailable:
+            return ChannelDecision(
+                purpose, channel, True, False, "encryption_key_unavailable"
+            )
         if not has_push_subscription:
             return ChannelDecision(purpose, channel, True, False, "push_not_subscribed")
         return ChannelDecision(
@@ -1063,6 +1096,7 @@ def _decide_channel(
             True,
             True,
             "eligible",
+            destination_version=push_version,
             consent_version=int(consent_row["version"]),
         )
 
@@ -1227,6 +1261,10 @@ def _load_context(
     dict[tuple[str, str], sqlite3.Row],
     dict[DestinationType, list[Row]],
     bool,
+    bool,
+    int,
+    bool,
+    bool,
 ]:
     if customer_active is None:
         cust = conn.execute(
@@ -1304,6 +1342,11 @@ def _load_context(
             suppressions["email"] = _active_suppressions_for_dest(
                 conn, cipher, org, branch, "email", email_val
             )
+    push_active, push_ver, push_reval, push_key_err = (
+        push_subscriptions.push_readiness_for_customer(
+            conn, cipher, org, branch, customer_id
+        )
+    )
     return (
         customer_active,
         org_frozen,
@@ -1313,6 +1356,10 @@ def _load_context(
         consents,
         suppressions,
         key_unavailable,
+        push_active,
+        push_ver,
+        push_reval,
+        push_key_err,
     )
 
 
@@ -1330,7 +1377,7 @@ def channel_eligibility(
     customer_active: bool | None = None,
     org_frozen: bool | None = None,
     has_portal_account: bool | None = None,
-    has_push_subscription: bool = False,
+    has_push_subscription: bool | None = None,
 ) -> ChannelDecision:
     """Evaluate single authoritative channel eligibility for a notice dispatch or UI view."""
     (
@@ -1342,6 +1389,10 @@ def channel_eligibility(
         consents,
         suppressions,
         key_unavailable,
+        db_push_active,
+        push_ver,
+        push_reval,
+        push_key_err,
     ) = _load_context(
         conn,
         settings,
@@ -1353,6 +1404,9 @@ def channel_eligibility(
         customer_active=customer_active,
         org_frozen=org_frozen,
         has_portal_account=has_portal_account,
+    )
+    resolved_push = (
+        db_push_active if has_push_subscription is None else has_push_subscription
     )
     return _decide_channel(
         purpose,
@@ -1366,7 +1420,12 @@ def channel_eligibility(
         consents=consents,
         suppressions=suppressions,
         key_unavailable=key_unavailable,
-        has_push_subscription=has_push_subscription,
+        has_push_subscription=resolved_push,
+        push_version=push_ver,
+        push_revalidation_required=push_reval
+        if has_push_subscription is None
+        else False,
+        push_key_unavailable=push_key_err if has_push_subscription is None else False,
     )
 
 
@@ -1382,7 +1441,7 @@ def contact_summary(
     customer_active: bool | None = None,
     org_frozen: bool | None = None,
     include_pending_challenge: bool = False,
-    has_push_subscription: bool = False,
+    has_push_subscription: bool | None = None,
 ) -> Row:
     """Build complete sanitized verification, consent, suppression, and eligibility view."""
     (
@@ -1394,6 +1453,10 @@ def contact_summary(
         consents,
         suppressions,
         key_unavailable,
+        db_push_active,
+        push_ver,
+        push_reval,
+        push_key_err,
     ) = _load_context(
         conn,
         settings,
@@ -1405,6 +1468,9 @@ def contact_summary(
         customer_active=customer_active,
         org_frozen=org_frozen,
         include_pending_challenge=include_pending_challenge,
+    )
+    resolved_push = (
+        db_push_active if has_push_subscription is None else has_push_subscription
     )
     consent_matrix: dict[str, dict[str, Row]] = {}
     eligibility_matrix: dict[str, dict[str, Row]] = {}
@@ -1438,7 +1504,14 @@ def contact_summary(
                 consents=consents,
                 suppressions=suppressions,
                 key_unavailable=key_unavailable,
-                has_push_subscription=has_push_subscription,
+                has_push_subscription=resolved_push,
+                push_version=push_ver,
+                push_revalidation_required=(
+                    push_reval if has_push_subscription is None else False
+                ),
+                push_key_unavailable=(
+                    push_key_err if has_push_subscription is None else False
+                ),
             )
             eligibility_matrix[purpose][channel] = decision.as_dict()
     return {
@@ -2251,6 +2324,19 @@ def opt_out_portal_in_tx(
         actor_id=None,
         reason="user_unsubscribe",
     )
+    if body.channel in ("all", "push"):
+        push_subscriptions.revoke_all_for_customer_in_tx(
+            conn,
+            org,
+            branch,
+            customer_id,
+            action="revoked_opt_out",
+            reason="opt_out",
+            actor_kind="titular",
+            actor_id=None,
+            cancel_dispatches=False,
+            ts=stamp,
+        )
     if body.channel != "portal":
         cancel_channels: tuple[ExternalChannel, ...] | None = (
             None if body.channel == "all" else (body.channel,)
@@ -2361,6 +2447,19 @@ def record_opt_out_staff_in_tx(
         reason="customer_request",
         evidence_ref=body.request_evidence,
     )
+    if body.channel in ("all", "push"):
+        push_subscriptions.revoke_all_for_customer_in_tx(
+            conn,
+            org,
+            branch,
+            customer_id,
+            action="revoked_opt_out",
+            reason="opt_out",
+            actor_kind="owner",
+            actor_id=actor_id,
+            cancel_dispatches=False,
+            ts=stamp,
+        )
     if body.channel != "portal":
         staff_cancel_channels: tuple[ExternalChannel, ...] | None = (
             None if body.channel == "all" else (body.channel,)

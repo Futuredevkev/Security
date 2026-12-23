@@ -9,6 +9,7 @@ import "../index.css";
 import { SignIn } from "./Auth";
 import { Wallet, type Pages } from "./Wallet";
 import { request, type Payload, type View } from "./api";
+import { syncBrowserPushOnSession, unsubscribeBrowserPush } from "./push";
 import en from "./en.json";
 import es from "./es-UY.json";
 
@@ -66,6 +67,9 @@ function App() {
         if (active) {
           setView(data);
           void i18next.changeLanguage(data.profile.language);
+          if (data.profile.private_profiles) {
+            void syncBrowserPushOnSession(result.csrf);
+          }
         }
       })
       .catch((err) => {
@@ -125,6 +129,7 @@ function App() {
       } else if (body.action !== "view") {
         const result = await request<{ code?: string }>(route, body, token);
         if (body.action === "logout" || body.action === "close") {
+          await unsubscribeBrowserPush();
           setView(undefined);
           setProof(undefined);
           setIdentity(undefined);
@@ -149,6 +154,9 @@ function App() {
       );
       setView(data);
       setPages(target);
+      if (!identity && token && data.profile.private_profiles) {
+        void syncBrowserPushOnSession(token);
+      }
       if (!identity || body.action === "preferences")
         void i18n.changeLanguage(data.profile.language);
       if (body.action === "preferences" || body.action === "claim") {
