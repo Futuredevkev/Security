@@ -12,6 +12,9 @@ export type Order = {
   available: boolean;
   sale?: string;
   lease_policy: string;
+  return_reason?: string;
+  returned_at?: number;
+  creator_active?: boolean;
   draft: {
     currency: string;
     credit: Credit;

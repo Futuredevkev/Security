@@ -71,6 +71,9 @@ export default function Orders({
   }>();
   const [saved, setSaved] = useState(false);
   const [expired, setExpired] = useState(false);
+  const [returnReasons, setReturnReasons] = useState<Record<string, string>>(
+    {},
+  );
   const heading = useRef<HTMLHeadingElement>(null);
   const newOrder = useRef<HTMLButtonElement>(null);
   const seller = session.role === "seller";
@@ -172,6 +175,10 @@ export default function Orders({
   if (!q.data) return <Loading {...q} />;
   const { policy, items, currency, operate, mine, reviews, unanswered } =
     q.data;
+  const returnedCount = seller
+    ? items.filter((item) => item.state === "returned").length
+    : 0;
+  const activeError = error || transport;
   return (
     <fieldset
       className="grid min-w-0 gap-4 break-words"
@@ -194,7 +201,31 @@ export default function Orders({
           {t("refresh")}
         </Button>
       </div>
-      <ErrorNotice error={error || transport} />
+      <ErrorNotice error={activeError} />
+      {activeError === "unavailable" && (
+        <div role="alert" className="panel grid gap-2">
+          <p>{t("orders.uncertainRecovery")}</p>
+          <div>
+            <Button
+              type="button"
+              disabled={edit !== undefined}
+              onClick={() => {
+                fail("");
+                setToken("");
+                setReview(undefined);
+                q.refresh();
+              }}
+            >
+              {t("refresh")}
+            </Button>
+          </div>
+        </div>
+      )}
+      {returnedCount > 0 && (
+        <p role="alert" className="panel font-medium">
+          {t("orders.returnedBanner", { count: returnedCount })}
+        </p>
+      )}
       {saved && <p role="status">{t("saved")}</p>}
       {expired && <p role="status">{t("orders.draftExpired")}</p>}
       {seller && (
@@ -330,6 +361,22 @@ export default function Orders({
             )}
             {draft.note && <p>{t("orders." + draft.note)}</p>}
             {draft.identify && <p>{t("orders.identify")}</p>}
+            {state === "returned" && (
+              <p role="alert" className="text-sm font-medium">
+                {t("orders.returnedAlert")}
+                {row.return_reason
+                  ? " · " +
+                    t("orders.returnReasonLabel") +
+                    ": " +
+                    t("orders.returnReason." + row.return_reason)
+                  : ""}
+              </p>
+            )}
+            {row.mine && row.creator_active === false && (
+              <p role="alert" className="text-sm font-medium">
+                {t("errors.creator_inactive")}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {seller && active && edit === undefined && (
                 <>
@@ -367,18 +414,61 @@ export default function Orders({
                 active &&
                 ["owner", "manager"].includes(session.role) &&
                 button("cancel")}
-              {row.mine && (
+              {row.mine && row.creator_active === false && button("cancel")}
+              {row.mine && row.creator_active !== false && (
                 <>
-                  {button("return")}
+                  <label className="flex items-center gap-2 text-sm">
+                    <span>{t("orders.returnReasonLabel")}</span>
+                    <select
+                      aria-label={t("orders.returnReasonLabel")}
+                      value={returnReasons[id] ?? ""}
+                      onChange={(e) =>
+                        setReturnReasons((prev) => ({
+                          ...prev,
+                          [id]: e.target.value,
+                        }))
+                      }
+                    >
+                      <option value="">{t("choose")}</option>
+                      {[
+                        "price",
+                        "stock",
+                        "customer_id",
+                        "changed_mind",
+                        "other",
+                      ].map((reasonKey) => (
+                        <option key={reasonKey} value={reasonKey}>
+                          {t("orders.returnReason." + reasonKey)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Button
+                    onClick={() =>
+                      run({
+                        id,
+                        version,
+                        action: "return",
+                        ...(returnReasons[id]
+                          ? { return_reason: returnReasons[id] }
+                          : {}),
+                      })
+                    }
+                  >
+                    {t("orders.return")}
+                  </Button>
                   {button("release")}
                 </>
               )}
             </div>
-            {row.mine && op && policy.orders && (
-              <Purchase
-                {...{ session, branch_id, register_id, op, order: row }}
-              />
-            )}
+            {row.mine &&
+              row.creator_active !== false &&
+              op &&
+              policy.orders && (
+                <Purchase
+                  {...{ session, branch_id, register_id, op, order: row }}
+                />
+              )}
           </article>
         );
       })}

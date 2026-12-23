@@ -38,6 +38,7 @@ class Draft(Input):
 
 _CORRECT_REASONS = ("mapping", "split", "self_purchase", "duplicate", "other")
 _SETTLE_REASONS = ("inactive_staff", "transferred_staff", "period_ended")
+_RETURN_REASONS = ("price", "stock", "customer_id", "changed_mind", "other")
 
 
 class Command(Input):
@@ -82,6 +83,9 @@ class Command(Input):
             "other",
         ]
         | None
+    ) = None
+    return_reason: (
+        Literal["price", "stock", "customer_id", "changed_mind", "other"] | None
     ) = None
 
 
@@ -411,6 +415,17 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
         else:
             rows = []
         items = []
+        creator_ids = {str(r["creator"]) for r in rows}
+        active_creators: set[str] = set()
+        if creator_ids:
+            marks = ",".join("?" for _ in creator_ids)
+            active_creators = {
+                str(r[0])
+                for r in sql(
+                    f"SELECT id FROM users WHERE organization_id=? AND branch_id=? AND active=1 AND presale=1 AND id IN ({marks})",
+                    (org, branch, *creator_ids),
+                )
+            }
         for row in rows:
             item = {
                 k: row[k]
@@ -427,6 +442,7 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
                     and row["lease"] > now
                 ),
                 available=row["lease"] <= now,
+                creator_active=str(row["creator"]) in active_creators,
             )
             items.append(item)
         if role != "owner":
@@ -498,6 +514,16 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
             "SELECT * FROM mobile_order WHERE org=? AND branch=? AND id=?",
             (*scope, cmd.id),
         ).fetchone()
+        if (
+            row
+            and action in ("claim", "release", "return")
+            and row["state"] == "cancelled"
+            and not sql(
+                "SELECT 1 FROM users WHERE id=? AND branch_id=? AND active=1 AND presale=1",
+                (row["creator"], branch),
+            ).fetchone()
+        ):
+            raise Refusal(409, "creator_inactive")
         require(
             (row and row["version"] == cmd.version)
             or (not cmd.id and action == "save" and not cmd.version)
@@ -522,13 +548,27 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
         draft = cmd.draft
         details = {}
     if action in ("save", "send", "cancel"):
+        creator_active = bool(
+            sql(
+                "SELECT 1 FROM users WHERE id=? AND branch_id=? AND active=1 AND presale=1",
+                (creator, branch),
+            ).fetchone()
+        )
+        shift_cancel_inactive = (
+            action == "cancel"
+            and bool(shift)
+            and bool(row)
+            and state == "taken"
+            and row["shift"] == (shift[0] if shift else None)
+            and not creator_active
+        )
         require(
             (seller and creator == user)
             or action == "cancel"
-            and role in ("manager", "owner"),
+            and (role in ("manager", "owner") or shift_cancel_inactive),
             403,
         )
-        require(state != "taken" or row["lease"] <= now)
+        require(state != "taken" or row["lease"] <= now or shift_cancel_inactive)
         if action == "cancel":
             state = "cancelled"
         else:
@@ -558,6 +598,13 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
                 state == "taken" and row["shift"] == shift[0] and row["lease"] > now
             )
             state = "sent" if action == "release" else "returned"
+            if action == "return":
+                if cmd.return_reason is not None:
+                    require(cmd.return_reason in _RETURN_REASONS)
+                    details["return_reason"] = cmd.return_reason
+                else:
+                    details.pop("return_reason", None)
+                details["returned_at"] = now
     digest = hashlib.sha256(token.encode()).hexdigest() if token else None
     sql(
         """INSERT INTO mobile_order VALUES(?,?,?,?,?,?,?,?,?,?,?,NULL)
@@ -614,14 +661,26 @@ def convert(
             AND shift=? AND lease>? AND expires>?""",
             (org, branch, link.id, link.version, shift, now, now),
         ).fetchone()
+        if not row:
+            existing = sql(
+                "SELECT creator, state FROM mobile_order WHERE org=? AND branch=? AND id=?",
+                (org, branch, link.id),
+            ).fetchone()
+            if (
+                existing
+                and existing["state"] == "cancelled"
+                and not sql(
+                    "SELECT 1 FROM users WHERE id=? AND branch_id=? AND active=1 AND presale=1",
+                    (existing["creator"], branch),
+                ).fetchone()
+            ):
+                raise Refusal(409, "creator_inactive")
         require(row and not credit)
-        require(
-            sql(
-                "SELECT 1 FROM users WHERE id=? AND branch_id=? AND active=1 AND presale=1",
-                (row["creator"], branch),
-            ).fetchone(),
-            403,
-        )
+        if not sql(
+            "SELECT 1 FROM users WHERE id=? AND branch_id=? AND active=1 AND presale=1",
+            (row["creator"], branch),
+        ).fetchone():
+            raise Refusal(409, "creator_inactive")
         details = json.loads(row["details"])
         draft = Draft.model_validate(details["draft"])
         require(
