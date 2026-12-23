@@ -1,7 +1,8 @@
 # Transversal Operational Flow Audit
 
-- **Audit branch**: `codex/operational-flow-audit`
+- **Audit branch**: `codex/operational-flow-audit` (`6230d59a3bc1a283a0ccedaf9a2404b88c9b8bff`)
 - **Audited commit (parent)**: `8fb2aa9deb87a4a478f5195678952a00d65702f0` (`codex/reward-recovery-validation`, schema version `20`)
+- **Remediation status**: **All 11 findings (`AUDIT-01` through `AUDIT-11`) implemented and verified in stacked single-purpose branches through schema version `21`** (see Section 6 below).
 - **Baseline reference**: `codex/product-quality` (`bb2031cf8d9fe9dfe16775750bd7bf560f6842d9`, untouched)
 - **Scope**: End-to-end code review of operational flows outside the core rewards and private-contact delivery path, checking in every module: who initiates the event, who must learn about it, what they see, what they can do, what happens if nobody responds, what durable evidence remains, and how operators recover after an error.
 
@@ -284,3 +285,29 @@ The following behaviors were audited and confirmed as **deliberate, healthy desi
 5. **No Bulk Marketing Send from Intelligence Briefs**: `Intelligence.tsx` (`brief.draft`) intentionally provides a copyable local text draft without any automated broadcast capability.
 6. **Staff Session Revocation on Account Edits**: `commercial/store.py:Store.update` (lines 216-225) immediately deletes all `sessions` and `commands` rows whenever a `users` record is modified or deactivated, and `Store.session` re-checks `u.active=1` on every request.
 7. **Portal Logout and Re-Login Hygiene**: `portal_service.py` and `portal_auth.py` revoke `present`/`authorize` codes, titular photo grants, pending contact challenges, and session-bound Web Push subscriptions on logout/recovery, while `main.tsx` clears `staff.read.*` from `sessionStorage` on staff logout.
+
+## 6. Owner-Approved Remediation Ledger and Final Serial Validation
+
+Following explicit owner authorization to resolve all P1 defects and additional P2/P3 findings on stacked single-purpose branches without modifying `codex/product-quality` (`bb2031cf8d9fe9dfe16775750bd7bf560f6842d9`), every item `AUDIT-01` through `AUDIT-11` was implemented, tested, and verified in order:
+
+| ID | Priority | Status | Branch | Verified Commit SHA | Summary of Verification |
+| --- | --- | --- | --- | --- | --- |
+| `AUDIT-01` | P1 | **Resolved** | `codex/sales-outbox-recovery` | `ef63247caeade13d79d825089966feceb5547894` | `inspect-sales-outbox` / `reverify-sales-outbox` fail-closed CLI + `failed_checks` UI; 27/27 tests |
+| `AUDIT-02` | P1 | **Resolved** | `codex/sales-shift-request-lifecycle` | `767b611ea1dee9a67349e13fe1067f47e314652c` | `open_shift_requests` warning, `shift_open` flag, `409 shift_closed`, disabled Approve in `Decisions`; 25/25 tests |
+| `AUDIT-03` | P1 | **Resolved** | `codex/incentive-pending-recovery` | `65e7dfcfff94e646f78464f8154c44a92cb4380c` | Audited `orders.settle` (`inactive_staff`/`transferred_staff`/`period_ended`), `pending_details` + direct link to `Orders`, `Resources.tsx` warning; 54/54 tests |
+| `AUDIT-04` | P1 | **Resolved** | `codex/customer-portal-recovery-ui` | `a9621ead37c20383b474881d637f3781f3668e5e` | Direct `activate`/`physical` actions in `Customers.tsx:Detail` + `closure_requested` flag; 14/14 BE + 3/3 E2E |
+| `AUDIT-05` | P2 | **Resolved** | `codex/loyalty-link-safeguards` | `d885890fdeeda1052cb0d284b173b1887ba3a9f6` | `link_preview` host alias preview + owner `unlink` when zero branch loyalty activity exists + `can_unlink`; 25/25 tests |
+| `AUDIT-06` | P2 | **Resolved** | `codex/portal-closure-review-workflow` | `f6fefb84f94e2e2e6f22d0c258abdce5631ad802` | `portal_access.requests` benefit counts (`available_points`/`active_coupons`/`available_awards`), direct finalize, owner `reopen_closure`; 31/31 BE + 3/3 E2E |
+| `AUDIT-07` | P2 | **Resolved** | `codex/sales-requests-and-import-recovery` | `2117963b4939608fe134551dab14d25e1d5cb182` | `pending_requests`/`pending_refund_amount` in `history`, `target_pending_count` + `import_alerts` in `requests`, `conflict_reference`/`excluded_references` in `imports.py`, auto-status `Imports.tsx`; 25/25 tests |
+| `AUDIT-08` | P2 | **Resolved** | `codex/mobile-orders-handoff-ux` | `8927ce290d7045dc459bb6d9cdac528f72039ea8` | Closed `return_reason` + seller returned banner, `creator_active` + `409 creator_inactive` + safe `cancel`, uncertain-outcome recovery hint in `Orders.tsx`; 47/47 tests |
+| `AUDIT-09` | P2 | **Resolved** | `codex/team-incentives-operability` | `1d7f5ea9af287b458a81ff9a6c3d70417c708c14` | Actor-scoped `status` + pending counters in `incentives.list`, confirmations + selectable reversal reason in `Incentives.tsx`, migration `021_team_revoke_guard.sql` (schema `21`), unclaimed shift-sale picker in `Team.tsx`; 26/26 new + 90/90 regression tests |
+| `AUDIT-10` + `AUDIT-11` | P3 | **Resolved** | `codex/loyalty-inbox-and-ui-clarity` | `3c2593951b8a28def61d19d503b5b400e0668256` (code) + `2b1db2b9309f574f1c5456dea18f0e1813fbc51c` (E2E) | Local `<7d` portal expiry banner via server `as_of`, reward low/zero stock alerts in `Program.tsx` and `Campaigns.tsx`, pending vs responded separation in `Orders.tsx`, readable `StaffChat` `choice_labels`, org-scoped `staff_names` across staff review views, `Review`/`Orders` tab badges in `Sales.tsx`, safe `cents()` handling across all forms; 28/28 new tests |
+
+### Final Serial Validation Results (Tip of `codex/loyalty-inbox-and-ui-clarity`, Schema `21`)
+
+- **Backend unit and integration suite**: `python -u -m unittest discover -s commercial/tests` -> **380 / 380 OK** (`369.68s`, zero failures, zero errors).
+- **Static checks**: `ruff check commercial/` (0 errors), `ruff format --check commercial/` (122 files formatted), `mypy --strict commercial` (0 issues across 122 source files), `git diff --check` (0 errors), zero em dashes.
+- **Frontend build and lint** (`commercial/web`): `npm run i18n:check` (0), `npm run lint` (ESLint + Prettier 0), `npm run build` (`tsc --noEmit` + Vite staff and portal bundles 0).
+- **Playwright E2E suite** (`commercial/web`): `npm run e2e` -> **90 / 90 passed** across `desktop`, `tablet`, and `mobile` (`2.2m`, zero failures).
+- **Reproducible packaging and isolated rehearsal**: `commercial/deployment/package.py` produced identical SHA-256 across two consecutive builds (`d5db56903af9510b15f18ba483e278492100c94fe213ca57e4b4fc5609335164`); isolated extraction rehearsal (`commercial/deployment/rehearse.py` with `COMMERCIAL_PREVIOUS` at schema `20` commit `8fb2aa9de`) passed **2 / 2 OK** (`test_previous_reader` schema `20 -> 21` upgrade, older-binary rejection, and pre-upgrade rollback; `test_recovery` dual-origin assets, `/sw.js` headers, backup `0.047s`, restore `0.031s`, `PRAGMA user_version = 21`, integrity and foreign-key checks).
+- **Integration posture**: `codex/product-quality` (`bb2031cf8d9fe9dfe16775750bd7bf560f6842d9`) remains untouched; no push, remote merge, or external send was performed.
