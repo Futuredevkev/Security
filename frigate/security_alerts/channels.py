@@ -237,8 +237,15 @@ class EmailSmtpChannel(DryRunProvider):
         cfg = self.config.email
         if not cfg:
             raise ValueError("SMTP disabled")
+        name = job["id"].split(":")[-1]
+        recipient = next(
+            (p.email for p in self.config.responders if p.name == name and p.email),
+            None if name else cfg.recipient,
+        )
+        if not recipient:
+            raise ValueError("Unknown recipient")
         mail = EmailMessage()
-        mail["From"], mail["To"] = cfg.sender, cfg.recipient
+        mail["From"], mail["To"] = cfg.sender, recipient
         mail["Subject"] = f"Frigate [{item['severity']}] {item['category']}"
         body = message(item, self.config)
         mail.set_content(body)

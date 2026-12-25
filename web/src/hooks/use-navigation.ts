@@ -55,7 +55,7 @@ export default function useNavigation(
           icon: LuSiren,
           title: "menu.incidents",
           url: "/incidents",
-          enabled: isAdmin && config?.security_incidents === true,
+          enabled: config?.security_incidents === true,
         },
         {
           id: ID_EXPLORE,

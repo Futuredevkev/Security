@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { cn } from "@/lib/utils";
 import { FrigateConfig } from "@/types/frigateConfig";
 import axios from "axios";
@@ -25,7 +26,9 @@ type ModeStatus = {
   override: { mode: Mode; until: number } | null;
   dry_run: boolean;
   now: number;
+  duty: Duty;
 };
+type Duty = { primary: string[]; backup: string[] };
 type Health = {
   failed: string[];
   open: number;
@@ -51,6 +54,7 @@ type Detail = Incident & {
   export: string | null;
   vlm_status?: string;
   verdict?: { summary: string };
+  duty?: Duty;
   history: { seq: number; ts: number; action: string; actor: string }[];
   deliveries: {
     id: string;
@@ -226,8 +230,21 @@ export default function Incidents() {
   );
 }
 
+function DutyLine({ duty }: { duty: Duty }) {
+  const { t } = useTranslation(["views/incidents"]);
+  if (!duty.primary.length) return null;
+  return (
+    <p className="text-sm">
+      {t("duty.primary", { names: duty.primary.join(", ") })}
+      {duty.backup.length > 0 &&
+        ` · ${t("duty.backup", { names: duty.backup.join(", ") })}`}
+    </p>
+  );
+}
+
 function ModePanel() {
   const { t } = useTranslation(["views/incidents"]);
+  const isAdmin = useIsAdmin();
   const label = useLabel();
   const stamp = useStamp();
   const { data, mutate } = useSWR<ModeStatus>("security-alerts/mode", LIVE);
@@ -263,61 +280,65 @@ function ModePanel() {
             ? t("mode.until", { time: stamp(data.override.until) })
             : t("mode.schedule")}
         </p>
+        <DutyLine duty={data.duty} />
         {data.dry_run && (
           <p className="mt-2 text-sm font-semibold">{t("dryRun")}</p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label={t("mode.select")}
-          className={field}
-          value={mode}
-          disabled={busy}
-          onChange={(e) => setMode(e.target.value as Mode)}
-        >
-          {MODES.map((key) => (
-            <option key={key} value={key}>
-              {label(key)}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={t("mode.duration")}
-          className={field}
-          value={hours}
-          disabled={busy}
-          onChange={(e) => setHours(Number(e.target.value))}
-        >
-          {HOURS.map((count) => (
-            <option key={count} value={count}>
-              {t("mode.hours", { count })}
-            </option>
-          ))}
-        </select>
-        <Button
-          size="sm"
-          disabled={busy}
-          onClick={() =>
-            change(() =>
-              axios.post("security-alerts/mode", {
-                mode,
-                ttl_seconds: hours * 3600,
-              }),
-            )
-          }
-        >
-          {t("mode.apply")}
-        </Button>
-        {data.override && (
+      {isAdmin && (
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label={t("mode.select")}
+            className={field}
+            value={mode}
+            disabled={busy}
+            onChange={(e) => setMode(e.target.value as Mode)}
+          >
+            {MODES.map((key) => (
+              <option key={key} value={key}>
+                {label(key)}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("mode.duration")}
+            className={field}
+            value={hours}
+            disabled={busy}
+            onChange={(e) => setHours(Number(e.target.value))}
+          >
+            {HOURS.map((count) => (
+              <option key={count} value={count}>
+                {t("mode.hours", { count })}
+              </option>
+            ))}
+          </select>
           <Button
             size="sm"
+            variant="select"
             disabled={busy}
-            onClick={() => change(() => axios.delete("security-alerts/mode"))}
+            onClick={() =>
+              change(() =>
+                axios.post("security-alerts/mode", {
+                  mode,
+                  ttl_seconds: hours * 3600,
+                }),
+              )
+            }
           >
-            {t("mode.clear")}
+            {t("mode.apply")}
           </Button>
-        )}
-      </div>
+          {data.override && (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => change(() => axios.delete("security-alerts/mode"))}
+            >
+              {t("mode.clear")}
+            </Button>
+          )}
+        </div>
+      )}
       {failed && <p role="alert">{t("failed")}</p>}
     </section>
   );
@@ -473,6 +494,7 @@ function Case({
         · {label(data.state)}
       </p>
       <p className="text-sm">{t("delivery." + data.delivery)}</p>
+      {data.duty && <DutyLine duty={data.duty} />}
       {call && (
         <p className="text-sm font-semibold">
           {t("nextCall", {

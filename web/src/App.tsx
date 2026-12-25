@@ -162,6 +162,7 @@ function DefaultAppView() {
               <Route path="/explore" element={<Explore />} />
               <Route path="/export" element={<Exports />} />
               <Route path="/sensors" element={<Sensors />} />
+              <Route path="/incidents" element={<Incidents />} />
               <Route path="/settings" element={<Settings />} />
             </Route>
             <Route element={<ProtectedRoute requiredRoles={["admin"]} />}>
@@ -171,7 +172,6 @@ function DefaultAppView() {
               <Route path="/faces" element={<FaceLibrary />} />
               <Route path="/classification" element={<Classification />} />
               <Route path="/chat" element={<Chat />} />
-              <Route path="/incidents" element={<Incidents />} />
               <Route path="/playground" element={<UIPlayground />} />{" "}
               <Route path="/replay" element={<Replay />} />{" "}
             </Route>

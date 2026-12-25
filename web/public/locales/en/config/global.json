@@ -340,6 +340,48 @@
       "interval_seconds": {
         "label": "Interval Seconds"
       }
+    },
+    "responders": {
+      "label": "Responders",
+      "name": {
+        "label": "Name"
+      },
+      "user": {
+        "label": "User"
+      },
+      "email": {
+        "label": "Email"
+      },
+      "telegram_chat_id": {
+        "label": "Telegram Chat Id"
+      },
+      "voice_contact": {
+        "label": "Voice Contact"
+      }
+    },
+    "shifts": {
+      "label": "Shifts",
+      "days": {
+        "label": "Days"
+      },
+      "start": {
+        "label": "Start"
+      },
+      "end": {
+        "label": "End"
+      },
+      "cameras": {
+        "label": "Cameras"
+      },
+      "primary": {
+        "label": "Primary"
+      },
+      "backup": {
+        "label": "Backup"
+      }
+    },
+    "backup_after_seconds": {
+      "label": "Backup After Seconds"
     }
   },
   "notifications": {

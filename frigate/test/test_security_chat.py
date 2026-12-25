@@ -34,6 +34,7 @@ class SecurityChat(unittest.TestCase):
         app.include_router(chat.router)
         self.config = config = app.frigate_config
         config.ui = Box(timezone="America/Montevideo")
+        config.proxy = Box(separator=",")
         config.auth.cookie_name = "session"
         config.auth.roles["admin"] = []
         config.semantic_search = Box(enabled=False)

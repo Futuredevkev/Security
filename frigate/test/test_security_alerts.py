@@ -40,6 +40,12 @@ TELEGRAM = {
     "allowed_chat_ids": [-3],
     "allowed_user_ids": [7],
 }
+EMAIL = dict(
+    sender="sender@example.org",
+    recipient="owner@example.org",
+    password="{FRIGATE_TEST_KEY}",
+    host="smtp.example.org",
+)
 ADMIN = {"remote-user": "owner", "remote-role": "admin"}
 CHANNELS = "frigate.security_alerts.channels."
 NOTICE = "frigate.security_alerts.service.raise_notice"
@@ -64,6 +70,44 @@ class TestSecurityAlerts(TestCase):
         service = SecurityService(config, {}, {}, path=path, clock=lambda: self.now)
         self.addCleanup(service.repo.db.close)
         return service
+
+    def app(self, svc: SecurityService) -> FastAPI:
+        app = FastAPI()
+        app.include_router(router)
+        app.frigate_config = SimpleNamespace(
+            auth=SimpleNamespace(
+                enabled=True, roles={"admin": [], "viewer": [], "yard": ["cam"]}
+            ),
+            cameras={"cam": None, "garage": None},
+            security_alerts=svc.config,
+            proxy=SimpleNamespace(separator=","),
+        )
+        app.dispatcher = SimpleNamespace(comms=[svc])
+        return app
+
+    def on_shift(self, **settings: object) -> SecurityService:
+        """Ana attends at any hour and Luis follows her."""
+        return self.create(
+            dry_run=False,
+            telegram={**TELEGRAM, "allowed_chat_ids": [-3, 5]},
+            email=EMAIL,
+            voice=VOICE,
+            responders=[
+                dict(name="ana", user="ana", email="ana@example.org"),
+                dict(name="luis", telegram_chat_id=5, voice_contact="operator_lee"),
+            ],
+            shifts=[
+                dict(
+                    days=list(range(7)),
+                    start="00:00",
+                    end="00:00",
+                    cameras=["cam"],
+                    primary=["ana"],
+                    backup=["luis"],
+                )
+            ],
+            **settings,
+        )
 
     def alarm(self, svc: SecurityService) -> str:
         i = svc.repo.detect("cam", "wall", "intrusion", "high", "123.1-test")
@@ -405,10 +449,7 @@ class TestSecurityAlerts(TestCase):
         self.assertNotIn("private-value", str(log.output))
 
     def test_api_admin_mode_actions_and_redaction(self) -> None:
-        app = FastAPI()
-        app.include_router(router)
-        app.frigate_config = SimpleNamespace(auth=SimpleNamespace(enabled=True))
-        app.dispatcher = SimpleNamespace(comms=[self.create(telegram=TELEGRAM)])
+        app = self.app(self.create(telegram=TELEGRAM))
         with TestClient(app, base_url="https://testserver/security-alerts/") as client:
             for headers in (
                 {},
@@ -439,10 +480,7 @@ class TestSecurityAlerts(TestCase):
         closed = self.alarm(svc)
         svc.repo.action(closed, "resolve", "admin/owner")
         opened = svc.repo.detect("cam", "door", "intrusion", "high")
-        app = FastAPI()
-        app.include_router(router)
-        app.frigate_config = SimpleNamespace(auth=SimpleNamespace(enabled=True))
-        app.dispatcher = SimpleNamespace(comms=[svc])
+        app = self.app(svc)
         client = TestClient(app, headers=ADMIN)
         base = "/security-alerts"
         listed = {
@@ -472,10 +510,9 @@ class TestSecurityAlerts(TestCase):
         )
 
     def test_api_rejects_disabled_auth_and_missing_service(self) -> None:
-        app = FastAPI()
-        app.include_router(router)
-        app.frigate_config = SimpleNamespace(auth=SimpleNamespace(enabled=False))
-        app.dispatcher = SimpleNamespace(comms=[])
+        app = self.app(self.svc)
+        app.frigate_config.auth.enabled = False
+        app.dispatcher.comms.clear()
         with TestClient(app, headers=ADMIN) as client:
             self.assertEqual(client.get("/security-alerts/health").status_code, 403)
             app.frigate_config.auth.enabled = True
@@ -517,17 +554,11 @@ class TestSecurityAlerts(TestCase):
             self.assertIn("/api/events/123.1-test/clip.mp4", str(send.call_args))
 
     def test_smtp_tls_html_escaping_and_attachment(self) -> None:
-        email = dict(
-            sender="sender@example.org",
-            recipient="owner@example.org",
-            password="{FRIGATE_TEST_KEY}",
-            host="smtp.example.org",
-        )
-        svc = self.create(email=email, dry_run=False)
+        svc = self.create(email=EMAIL, dry_run=False)
         item = svc.repo.get(self.alarm(svc))
         item.update(vlm_status="verified", verdict={"summary": "<b>unsafe</b>"})
         with patch(CHANNELS + "smtplib.SMTP") as smtp:
-            svc.channels["email"].send({}, item, b"photo")
+            svc.channels["email"].send({"id": "x:email:"}, item, b"photo")
             server = smtp.return_value.__enter__.return_value
             server.starttls.assert_called_once()
             mail = server.send_message.call_args.args[0]
@@ -590,6 +621,162 @@ class TestSecurityAlerts(TestCase):
             self.assertFalse(svc.work("voice"))
             self.assertEqual(send.call_count, 2)
         self.assertEqual(svc.repo.get(i)["state"], "acknowledged")
+
+    def jobs(self, svc: SecurityService, i: str) -> dict[str, tuple[str, float]]:
+        """List the messages and calls of an incident with their waits."""
+        return {
+            row["id"].partition(":")[2]: (row["status"], row["due"] - self.now)
+            for row in svc.repo.rows(
+                "SELECT * FROM jobs WHERE incident=? AND channel IN ('telegram','email','voice')",
+                i,
+            )
+        }
+
+    def test_shift_decides_who_is_told_and_who_follows(self) -> None:
+        svc = self.on_shift()
+        i = self.alarm(svc)
+        self.assertEqual(
+            self.jobs(svc, i),
+            {
+                "email:ana": ("pending", 0),
+                "telegram:backup:5": ("pending", 60),
+                "voice:1": ("pending", 60),
+            },
+        )
+        self.assertEqual(
+            svc.repo.get(i)["duty"], {"primary": ["ana"], "backup": ["luis"]}
+        )
+        with patch(CHANNELS + "smtplib.SMTP") as smtp:
+            self.assertTrue(svc.work("email"))
+            server = smtp.return_value.__enter__.return_value
+            self.assertEqual(
+                server.send_message.call_args.args[0]["To"], "ana@example.org"
+            )
+        self.assertEqual(svc.repo.delivery(i), "sent")
+        self.assertFalse(svc.work("telegram"))
+        svc.repo.action(i, "ack", "responder/ana")
+        self.now += 60
+        self.assertFalse(svc.work("telegram"))
+        self.assertEqual(self.jobs(svc, i)["telegram:backup:5"][0], "cancelled")
+
+        # Nobody is on duty for this camera, so the usual recipients are told
+        other = svc.repo.detect("garage", "", "intrusion", "high")
+        assert other
+        svc.work("verify")
+        self.assertEqual(
+            set(self.jobs(svc, other)),
+            {"telegram:-3", "telegram:5", "email:", "voice:0"},
+        )
+
+    def test_failed_messages_bring_the_backup_forward(self) -> None:
+        svc = self.on_shift(backup_after_seconds=3600)
+        i = self.alarm(svc)
+        with (
+            patch.object(svc.channels["email"], "send", side_effect=OSError()),
+            patch.object(svc.channels["telegram"], "send") as told,
+            self.assertLogs("frigate.security_alerts", level="WARNING"),
+        ):
+            for _ in range(3):
+                self.assertTrue(svc.work("email"))
+                self.assertFalse(told.called)
+                self.now += 70
+            self.assertTrue(svc.work("telegram"))
+        self.assertEqual(told.call_args.args[0]["id"], f"{i}:telegram:backup:5")
+        self.assertEqual(svc.repo.delivery(i), "partial")
+
+    def test_calls_follow_the_shift_and_then_everyone_else(self) -> None:
+        svc = self.on_shift()
+        i = self.alarm(svc)
+        self.now += 60
+        with (
+            patch.object(svc.channels["voice"], "send", side_effect=OSError()) as call,
+            patch(NOTICE),
+            self.assertLogs("frigate.security_alerts", level="WARNING"),
+        ):
+            while svc.work("voice"):
+                self.now += 60
+        self.assertEqual(
+            [args.args[0]["id"] for args in call.call_args_list],
+            [f"{i}:voice:1", f"{i}:voice:0"],
+        )
+
+    def test_responder_settings_must_reach_someone(self) -> None:
+        shift = dict(days=[0], start="08:00", end="09:00", primary=["ana"])
+        for bad in (
+            dict(responders=[dict(name="ana")]),
+            dict(responders=[dict(name="ana", user="a"), dict(name="b", user="a")]),
+            dict(responders=[dict(name="ana", telegram_chat_id=9)], telegram=TELEGRAM),
+            dict(responders=[dict(name="ana", voice_contact="operator_x")]),
+            dict(responders=[dict(name="ana", email="a@example.org")]),
+            dict(shifts=[shift]),
+        ):
+            with self.subTest(bad), self.assertRaises(ValidationError):
+                self.create(**bad)
+
+    def test_responder_attends_only_visible_cameras(self) -> None:
+        svc = self.on_shift()
+        svc.watch.failed.update({"camera_offline/garage", "camera_offline/cam"})
+        own = self.alarm(svc)
+        other = svc.repo.detect("garage", "", "intrusion", "high")
+        equipment = svc.repo.detect("system", "", "disk_low", "high")
+        base = "/security-alerts/"
+        app = self.app(svc)
+        person = TestClient(app, headers={"remote-user": "ana", "remote-role": "yard"})
+        listed = person.get(base + "incidents").json()
+        self.assertEqual([item["id"] for item in listed], [own])
+        health = person.get(base + "health").json()
+        self.assertEqual(
+            (health["failed"], health["open"]), (["camera_offline/cam"], 1)
+        )
+        self.assertEqual(
+            person.get(base + "mode").json()["duty"],
+            {"primary": ["ana"], "backup": ["luis"]},
+        )
+        for hidden in (other, equipment, "0" * 32):
+            self.assertEqual(person.get(f"{base}incidents/{hidden}").status_code, 404)
+            self.assertEqual(
+                person.post(f"{base}incidents/{hidden}/ack").status_code, 404
+            )
+        self.assertEqual(
+            person.post(f"{base}incidents/{own}/deterrence").status_code, 403
+        )
+        self.assertEqual(
+            person.post(f"{base}incidents/{own}/confirm_threat").json()["state"],
+            "confirmed_threat",
+        )
+        self.assertTrue(
+            svc.repo.rows("SELECT 1 FROM journal WHERE actor='responder/ana'")
+        )
+
+        whole = TestClient(app, headers={"remote-user": "ana", "remote-role": "viewer"})
+        self.assertEqual(len(whole.get(base + "incidents").json()), 3)
+        # Unattended incidents come first
+        self.assertEqual(
+            whole.get(base + "incidents?status=open").json()[-1]["id"], own
+        )
+
+        stranger = TestClient(
+            app, headers={"remote-user": "other", "remote-role": "viewer"}
+        )
+        for method, path in (
+            (
+                method,
+                route.path.replace("{incident_id}", own).replace("{action}", "ack"),
+            )
+            for route in router.routes
+            for method in route.methods
+        ):
+            with self.subTest(method + path):
+                self.assertEqual(stranger.request(method, path).status_code, 403)
+        for method, path in (
+            ("POST", "mode"),
+            ("DELETE", "mode"),
+            ("GET", "audit"),
+            ("POST", "learning"),
+            ("POST", "test-notification"),
+        ):
+            with self.subTest(method + path):
+                self.assertEqual(whole.request(method, base + path).status_code, 403)
 
     def test_silence_expires_and_false_alarm_cancels_escalation(self) -> None:
         svc = self.create(voice=VOICE)

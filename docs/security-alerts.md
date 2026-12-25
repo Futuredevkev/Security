@@ -186,12 +186,54 @@ is available. The retry window is finite. Long events may outlast it.
 
 ## Incident inbox
 
-Named administrators open Incidents from the main navigation when security
-alerts and authentication are enabled. The page refreshes every five seconds
+Named administrators and responders open Incidents from the main navigation
+when security alerts and authentication are enabled. Incidents that nobody has
+taken come first. The page refreshes every five seconds
 and says so when the connection is lost. It shows the current mode, open
 incidents, delivery results, the next scheduled call and the history. It
-records decisions and changes the mode for a limited time. It never activates
-a relay. Everything is served by the recorder, so it works without internet.
+records decisions and changes the mode for a limited time. Only
+administrators change the mode. It never activates a relay. Everything is served by the recorder, so it works without internet.
+
+## Responders and shifts
+
+A responder attends incidents without being an administrator. Create a normal
+Frigate account and write its name in user. Shifts decide who is told first
+and who follows.
+
+~~~yaml
+  responders:
+    - name: ana
+      user: ana
+      email: ana@example.org
+    - name: luis
+      telegram_chat_id: 987654321
+      voice_contact: operator_backup
+  shifts:
+    - days: [0, 1, 2, 3, 4]
+      start: "20:00"
+      end: "08:00"
+      cameras: [tienda]
+      primary: [ana]
+      backup: [luis]
+  backup_after_seconds: 60
+~~~
+
+- telegram_chat_id must also be in telegram.allowed_chat_ids, and voice_contact
+  in voice.contacts. Email needs the email section. A mistake stops the start.
+- The people in primary get the message at once. The ones in backup get it after
+  backup_after_seconds if nobody took the incident, or sooner if the first
+  messages fail.
+- Calls go to primary, then backup, then the remaining voice contacts.
+- When no shift applies, or its primary people have no email or chat, the usual
+  recipients are told. The webhook always is.
+- Overlapping shifts add up. An empty camera list means every camera. Equipment
+  problems go to whoever is on any shift.
+
+A responder can open Incidents at any time, on duty or not, and take, confirm,
+dismiss, resolve or silence an incident. They see only the cameras their role
+allows, and equipment problems only when it allows all of them. They cannot
+change the mode, run a deterrent or read the audit log. Remove the entry and
+restart to withdraw access.
 
 ## Signal to an outside monitor
 
@@ -224,17 +266,19 @@ marked as a false alarm before its recording is saved keeps no video.
 
 ## API and transport contracts
 
-Use the authenticated admin session on 8971 with the normal Frigate CSRF
-headers. Internal anonymous admins are rejected. All paths below use
+Use an authenticated session on 8971 with the normal Frigate CSRF headers.
+Internal anonymous admins are rejected. Responders can use GET /mode, GET
+/health, the incidents and every action except deterrence. The rest needs a
+named administrator. All paths below use
 /api/security-alerts. A disabled service returns 404 to a named admin.
 
 | Method and suffix | Contract |
 | --- | --- |
-| GET /mode | Effective mode, active override and dry_run |
+| GET /mode | Effective mode, active override, dry_run and who is on duty |
 | DELETE /mode | End the override and follow the schedule |
 | POST /mode | JSON {"mode":"armed_home","ttl_seconds":900}, TTL 1 to 86400 |
 | GET /health | Latest signals, sustained failures, queue depth, dropped updates and open incidents that are undelivered or unattended |
-| GET /incidents and GET /audit | limit 1 to 100 and offset, newest first. Incidents also accept status all, open or closed |
+| GET /incidents and GET /audit | limit 1 to 100 and offset, newest first. Incidents also accept status all, open or closed. Open ones start with those that nobody has taken |
 | GET /incidents/{id} | Evidence, delivery summary, journal entries and outbox |
 | POST /incidents/{id}/{action} | ack, false_alarm, confirm_threat, resolve, silence or deterrence |
 | POST /test-notification | Rate-limited test with no automatic call |

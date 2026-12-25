@@ -981,7 +981,7 @@ def _alerts(
             current["change"] = round(current["percent"] - previous["percent"], 2)
         return
     result["status"] = "ok"
-    items = security_alerts.incidents(svc, 21)
+    items = security_alerts.incidents(security_alerts.Attendant(svc, "", None), 21)
     result["limited"] |= len(items) > 20
     for item in items[:20]:
         check()

@@ -3662,9 +3662,11 @@ paths:
         - Notifications
       summary: Security Mode
       description: |-
-        **Access:** Admin role required.
+        **Access:** Any authenticated user.
 
         Return the effective schedule and any active temporary override.
+
+        Administrators and incident responders only.
       operationId: security_mode_security_alerts_mode_get
       responses:
         '200':
@@ -3676,8 +3678,8 @@ paths:
                 additionalProperties: true
                 title: Response Security Mode Security Alerts Mode Get
       security:
-        - frigateAdminAuth: []
-      x-required-role: admin
+        - frigateUserAuth: []
+      x-required-role: any
     post:
       tags:
         - Notifications
@@ -3738,9 +3740,11 @@ paths:
         - Notifications
       summary: Security Health
       description: |-
-        **Access:** Admin role required.
+        **Access:** Any authenticated user.
 
         Return latest health readings and debounced failures.
+
+        Administrators and incident responders only.
       operationId: security_health_security_alerts_health_get
       responses:
         '200':
@@ -3752,17 +3756,19 @@ paths:
                 additionalProperties: true
                 title: Response Security Health Security Alerts Health Get
       security:
-        - frigateAdminAuth: []
-      x-required-role: admin
+        - frigateUserAuth: []
+      x-required-role: any
   /security-alerts/incidents:
     get:
       tags:
         - Notifications
       summary: Incidents
       description: |-
-        **Access:** Admin role required.
+        **Access:** Any authenticated user.
 
-        List incidents in reverse chronological order.
+        List recent incidents. Among the open ones, the unattended come first.
+
+        Administrators and incident responders only.
       operationId: incidents_security_alerts_incidents_get
       parameters:
         - name: limit
@@ -3812,8 +3818,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
-        - frigateAdminAuth: []
-      x-required-role: admin
+        - frigateUserAuth: []
+      x-required-role: any
   /security-alerts/audit:
     get:
       tags:
@@ -3869,9 +3875,11 @@ paths:
         - Notifications
       summary: Incident Detail
       description: |-
-        **Access:** Admin role required.
+        **Access:** Any authenticated user.
 
         Return transitions, evidence references and delivery state.
+
+        Administrators and incident responders only.
       operationId: securityIncidentDetail
       parameters:
         - name: incident_id
@@ -3897,17 +3905,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
-        - frigateAdminAuth: []
-      x-required-role: admin
+        - frigateUserAuth: []
+      x-required-role: any
   /security-alerts/incidents/{incident_id}/{action}:
     post:
       tags:
         - Notifications
       summary: Incident Action
       description: |-
-        **Access:** Admin role required.
+        **Access:** Any authenticated user.
 
         Record a human decision. Confirmation never dispatches emergency services.
+
+        Administrators and incident responders only.
       operationId: securityIncidentAction
       parameters:
         - name: incident_id
@@ -3946,8 +3956,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
-        - frigateAdminAuth: []
-      x-required-role: admin
+        - frigateUserAuth: []
+      x-required-role: any
   /security-alerts/test-notification:
     post:
       tags:

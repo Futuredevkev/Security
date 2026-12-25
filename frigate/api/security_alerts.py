@@ -1,12 +1,16 @@
 """Named administrator operations for the optional security service."""
 
+from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 
+from frigate.api.auth import get_allowed_cameras_for_filter, require_role
 from frigate.api.defs.tags import Tags
 from frigate.api.learning import ReviewCommand, operate
+from frigate.config import FrigateConfig
 from frigate.security_alerts.config import Mode, Seconds, Settings
+from frigate.security_alerts.policy import on_duty
 from frigate.security_alerts.service import HEARTBEAT_FAILURES, SecurityService
 from frigate.security_alerts.store import Record
 
@@ -30,9 +34,7 @@ def operator(request: Request) -> str:
     return f"admin/{name}"
 
 
-def service(
-    request: Request, actor: Annotated[str, Depends(operator)]
-) -> SecurityService:
+def running(request: Request) -> SecurityService:
     """Resolve the running dispatcher instance without creating new workers."""
     for comm in getattr(request.app.dispatcher, "comms", []):
         if isinstance(comm, SecurityService):
@@ -40,14 +42,66 @@ def service(
     raise HTTPException(404, "Security alerts disabled")
 
 
+def service(
+    request: Request, actor: Annotated[str, Depends(operator)]
+) -> SecurityService:
+    """Give a named administrator full access."""
+    return running(request)
+
+
+@dataclass(frozen=True)
+class Attendant:
+    """A person allowed to work on incidents, and the cameras they may see."""
+
+    svc: SecurityService
+    actor: str
+    cameras: frozenset[str] | None
+
+    def sees(self, camera: str) -> bool:
+        """Hide other cameras, and the equipment unless every camera is visible."""
+        return self.cameras is None or camera in self.cameras
+
+
+def is_responder(config: FrigateConfig, name: str) -> bool:
+    """Tell whether an app account belongs to a configured responder."""
+    return (
+        config.security_alerts.enabled
+        and config.auth.enabled
+        and name.lower() not in ("", "anonymous", "viewer")
+        and any(person.user == name for person in config.security_alerts.responders)
+    )
+
+
+async def attendant(
+    request: Request,
+    allowed: Annotated[list[str], Depends(get_allowed_cameras_for_filter)],
+) -> Attendant:
+    """Accept administrators and the accounts listed as responders."""
+    config = request.app.frigate_config
+    name = request.headers.get("remote-user", "").strip()
+    if request.headers.get("remote-role") == "admin":
+        actor = operator(request)
+        return Attendant(running(request), actor, None)
+    if not is_responder(config, name):
+        raise HTTPException(403, "Incident responder required")
+    complete = set(config.cameras) <= set(allowed)
+    return Attendant(
+        running(request),
+        f"responder/{name}",
+        None if complete else frozenset(allowed),
+    )
+
+
 Service = Annotated[SecurityService, Depends(service)]
 Actor = Annotated[str, Depends(operator)]
+ADMIN = [Depends(require_role(["admin"]))]
+Person = Annotated[Attendant, Depends(attendant)]
 IncidentId = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0, le=1000000)]
 
 
-@router.post("/learning")
+@router.post("/learning", dependencies=ADMIN)
 def review_learning(
     request: Request,
     response: Response,
@@ -60,13 +114,17 @@ def review_learning(
     return operate(request, svc, actor, body)
 
 
-@router.get("/mode")
-def security_mode(svc: Service) -> Record:
-    """Return the effective schedule and any active temporary override."""
+def current_mode(svc: SecurityService) -> Record:
+    """Describe the effective mode and who is on duty."""
     override = svc.repo.load("override")
     if override and override["until"] <= svc.clock():
         override = None
+    primary, backup = on_duty(svc.config, svc.clock())
     return {
+        "duty": {
+            "primary": [person.name for person in primary],
+            "backup": [person.name for person in backup],
+        },
         "mode": svc.policy.mode(override),
         "override": override,
         "dry_run": svc.config.dry_run,
@@ -74,34 +132,64 @@ def security_mode(svc: Service) -> Record:
     }
 
 
-@router.post("/mode")
+@router.get("/mode")
+def security_mode(person: Person) -> Record:
+    """Return the effective schedule and any active temporary override.
+
+    Administrators and incident responders only.
+    """
+    return current_mode(person.svc)
+
+
+@router.post("/mode", dependencies=ADMIN)
 def override_mode(body: Override, svc: Service, actor: Actor) -> Record:
     """Temporarily replace the schedule for up to one day."""
     value = {"mode": body.mode, "until": svc.clock() + body.ttl_seconds}
     with svc.repo.transaction():
         svc.repo.save("override", value)
         svc.repo.audit("", "override", actor, **value)
-    return security_mode(svc)
+    return current_mode(svc)
 
 
-@router.delete("/mode")
+@router.delete("/mode", dependencies=ADMIN)
 def clear_mode(svc: Service, actor: Actor) -> Record:
     """End a temporary override and follow the schedule again."""
     with svc.repo.transaction():
         if svc.repo.load("override"):
             svc.repo.save("override", None)
             svc.repo.audit("", "override_cleared", actor)
-    return security_mode(svc)
+    return current_mode(svc)
+
+
+def scoped(person: Attendant) -> tuple[str, list[str]]:
+    """Limit a query to the cameras this person may see."""
+    if person.cameras is None:
+        return "", []
+    cameras = sorted(person.cameras)
+    marks = ",".join("?" for _ in cameras)
+    return f" AND json_extract(data,'$.camera') IN ({marks})", cameras
 
 
 @router.get("/health")
-def security_health(svc: Service) -> Record:
-    """Return latest health readings and debounced failures."""
+def security_health(person: Person) -> Record:
+    """Return latest health readings and debounced failures.
+
+    Administrators and incident responders only.
+    """
+    svc = person.svc
+
+    def visible(key: str) -> bool:
+        kind, _, source = key.partition("/")
+        return person.sees(source if kind == "camera_offline" else "system")
+
+    where, args = scoped(person)
     return {
-        "signals": svc.watch.status.copy(),
-        "failed": sorted(svc.watch.failed.copy()),
+        "signals": {k: v for k, v in svc.watch.status.copy().items() if visible(k)},
+        "failed": sorted(filter(visible, svc.watch.failed.copy())),
         "open": svc.repo.rows(
             "SELECT count(*) AS n FROM incidents WHERE state NOT IN ('resolved','false_alarm')"
+            + where,
+            *args,
         )[0]["n"],
         "queued": svc.inbox.qsize(),
         "dropped": svc.dropped,
@@ -118,24 +206,33 @@ def security_health(svc: Service) -> Record:
 
 @router.get("/incidents")
 def incidents(
-    svc: Service,
+    person: Person,
     limit: Limit = 25,
     offset: Offset = 0,
     status: Literal["all", "open", "closed"] = "all",
 ) -> list[Record]:
-    """List incidents in reverse chronological order."""
+    """List recent incidents. Among the open ones, the unattended come first.
+
+    Administrators and incident responders only.
+    """
+    svc = person.svc
     where = {
-        "all": "",
-        "open": "WHERE state NOT IN ('resolved','false_alarm')",
-        "closed": "WHERE state IN ('resolved','false_alarm')",
+        "all": "TRUE",
+        "open": "state NOT IN ('resolved','false_alarm')",
+        "closed": "state IN ('resolved','false_alarm')",
     }[status]
+    urgent = "state IN ('notified','escalated') DESC," if status == "open" else ""
+    scope, args = scoped(person)
     items = svc.repo.rows(
         "SELECT id,scope,state,created,"
         "json_extract(data,'$.camera') AS camera,"
         "json_extract(data,'$.zone') AS zone,"
         "json_extract(data,'$.category') AS category,"
         "json_extract(data,'$.severity') AS severity "
-        f"FROM incidents {where} ORDER BY created DESC,rowid DESC LIMIT ? OFFSET ?",
+        f"FROM incidents WHERE {where}{scope} "
+        f"ORDER BY {urgent}created DESC,rowid DESC "
+        "LIMIT ? OFFSET ?",
+        *args,
         limit,
         offset,
     )
@@ -144,7 +241,7 @@ def incidents(
     return items
 
 
-@router.get("/audit")
+@router.get("/audit", dependencies=ADMIN)
 def security_audit(svc: Service, limit: Limit = 25, offset: Offset = 0) -> list[Record]:
     """Include mode changes and suppressions without an incident."""
     return svc.repo.rows(
@@ -152,14 +249,26 @@ def security_audit(svc: Service, limit: Limit = 25, offset: Offset = 0) -> list[
     )
 
 
+def visible_incident(person: Attendant, incident_id: str) -> Record:
+    """Answer the same for a missing incident and one on another camera."""
+    try:
+        item = person.svc.repo.get(incident_id)
+    except KeyError as exc:
+        raise HTTPException(404, "Incident not found") from exc
+    if not person.sees(item["camera"]):
+        raise HTTPException(404, "Incident not found")
+    return item
+
+
 @router.get("/incidents/{incident_id}", operation_id="securityIncidentDetail")
-def incident_detail(incident_id: IncidentId, svc: Service) -> Record:
-    """Return transitions, evidence references and delivery state."""
+def incident_detail(incident_id: IncidentId, person: Person) -> Record:
+    """Return transitions, evidence references and delivery state.
+
+    Administrators and incident responders only.
+    """
+    svc = person.svc
     with svc.repo.lock:
-        try:
-            item = svc.repo.get(incident_id)
-        except KeyError as exc:
-            raise HTTPException(404, "Incident not found") from exc
+        item = visible_incident(person, incident_id)
         item["delivery"] = svc.repo.delivery(incident_id)
         item["now"] = svc.clock()
         item["recording"] = svc.repo.recording(incident_id)
@@ -183,20 +292,27 @@ def incident_action(
     action: Literal[
         "ack", "false_alarm", "confirm_threat", "resolve", "silence", "deterrence"
     ],
-    svc: Service,
-    actor: Actor,
+    person: Person,
 ) -> Record:
-    """Record a human decision. Confirmation never dispatches emergency services."""
+    """Record a human decision. Confirmation never dispatches emergency services.
+
+    Administrators and incident responders only.
+    """
+    visible_incident(person, incident_id)
+    if action == "deterrence" and not person.actor.startswith("admin/"):
+        raise HTTPException(403, "Administrator required")
     try:
-        svc.repo.action(incident_id, action, actor)
-    except KeyError as exc:
-        raise HTTPException(404, "Incident not found") from exc
+        person.svc.repo.action(incident_id, action, person.actor)
     except ValueError as exc:
         raise HTTPException(409, "Action unavailable") from exc
-    return svc.repo.get(incident_id)
+    return person.svc.repo.get(incident_id)
 
 
-@router.post("/test-notification", operation_id="securityTestNotification")
+@router.post(
+    "/test-notification",
+    operation_id="securityTestNotification",
+    dependencies=ADMIN,
+)
 def test_notification(svc: Service, actor: Actor) -> Record:
     """Queue a rate-limited test without voice escalation."""
     return {

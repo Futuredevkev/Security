@@ -299,6 +299,8 @@ def config(request: Request):
 
     # Keep operator contacts, private endpoints and face allowlists out of the UI.
     config.pop("security_alerts", None)
+    from frigate.api.security_alerts import is_responder
+
     if (
         SENSORS_INSTALLED
         and config_obj.security_alerts.enabled
@@ -309,7 +311,9 @@ def config(request: Request):
         if visible_sites(request):
             config["sensor_console"] = True
 
-    if is_admin and config_obj.security_alerts.enabled and config_obj.auth.enabled:
+    if (
+        is_admin and config_obj.security_alerts.enabled and config_obj.auth.enabled
+    ) or is_responder(config_obj, request.headers.get("remote-user", "").strip()):
         config["security_incidents"] = True
 
     # hide environment_vars, the notification email and ffmpeg args (which

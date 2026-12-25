@@ -106,6 +106,32 @@ class Voice(Endpoint):
         return self
 
 
+class Responder(Settings):
+    """A person who attends incidents without administering the recorder."""
+
+    name: Name
+    user: str | None = Field(default=None, min_length=1, max_length=30)
+    email: str | None = Field(default=None, pattern=r"^[^\s<>@,]+@[^\s<>@,]+$")
+    telegram_chat_id: int | None = None
+    voice_contact: str | None = None
+
+    @model_validator(mode="after")
+    def validate_responder(self) -> Self:
+        """Require at least one way to reach or identify the person."""
+        if not (self.user or self.email or self.telegram_chat_id or self.voice_contact):
+            raise ValueError("Give each responder an account or a contact")
+        return self
+
+
+class Shift(Settings):
+    days: list[Annotated[int, Field(ge=0, le=6)]] = Field(min_length=1)
+    start: Hour
+    end: Hour
+    cameras: list[Name] = []
+    primary: list[Name] = Field(min_length=1)
+    backup: list[Name] = []
+
+
 class Relay(Endpoint):
     max_duration_seconds: int = Field(default=15, ge=1, le=120)
 
@@ -145,6 +171,28 @@ class SecurityAlertsConfig(Settings):
     relay: Relay | None = None
     vlm: Vision | None = None
     heartbeat: Heartbeat | None = None
+    responders: list[Responder] = []
+    shifts: list[Shift] = []
+    backup_after_seconds: Seconds = 60
+
+    def validate_responders(self) -> None:
+        """Reject shifts and contacts that would silently reach nobody."""
+        names = [person.name for person in self.responders]
+        users = [person.user for person in self.responders if person.user]
+        if len(set(names)) != len(names) or len(set(users)) != len(users):
+            raise ValueError("Use distinct responder names and accounts")
+        for shift in self.shifts:
+            if not set(shift.primary + shift.backup) <= set(names):
+                raise ValueError("Unknown responder in a shift")
+        chats = self.telegram.allowed_chat_ids if self.telegram else []
+        contacts = self.voice.contacts if self.voice else []
+        for person in self.responders:
+            if person.telegram_chat_id and person.telegram_chat_id not in chats:
+                raise ValueError("Add the responder chat to allowed_chat_ids")
+            if person.voice_contact and person.voice_contact not in contacts:
+                raise ValueError("Add the responder to the voice contacts")
+            if person.email and not self.email:
+                raise ValueError("Responder email needs the email channel")
 
     @model_validator(mode="after")
     def validate_settings(self) -> Self:
@@ -153,6 +201,7 @@ class SecurityAlertsConfig(Settings):
             ZoneInfo(self.timezone)
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("Invalid time zone") from exc
+        self.validate_responders()
         urls = [self.public_url, self.wan_url]
         refs = []
         for target in (

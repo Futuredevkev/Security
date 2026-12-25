@@ -10,8 +10,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from .config import SecurityAlertsConfig
-from .policy import Clock
+from .config import Responder, SecurityAlertsConfig
+from .policy import Clock, on_duty
 
 Record = dict[str, Any]
 
@@ -25,6 +25,8 @@ DEGRADED_ATTEMPTS = 3
 RECORDED = ("intrusion", "glass_shatter", "audio_critical")
 # Jobs that are safe to run again after an interruption
 REPLAYABLE = "('verify','off','evidence')"
+# Messages for the people who follow if the ones on duty do not answer
+BACKUP = "id LIKE '%:backup:%'"
 
 
 class EscalationStateMachine:
@@ -50,7 +52,7 @@ class EscalationStateMachine:
         """Reject state jumps and machine confirmations."""
         if target not in cls.transitions.get(source, set()) or (
             target == "confirmed_threat"
-            and not actor.startswith(("admin/", "telegram/", "sip/"))
+            and not actor.startswith(("admin/", "responder/", "telegram/", "sip/"))
         ):
             raise ValueError("Invalid transition")
 
@@ -195,6 +197,10 @@ class IncidentRepository:
                 "UPDATE jobs SET status='cancelled' WHERE incident=? AND channel='voice' AND status='pending'",
                 (i,),
             )
+            self.db.execute(
+                f"UPDATE jobs SET status='cancelled' WHERE incident=? AND {BACKUP} AND status='pending'",
+                (i,),
+            )
 
     def detect(
         self,
@@ -263,32 +269,70 @@ class IncidentRepository:
         data = json.loads(
             self.rows("SELECT data FROM incidents WHERE id=?", i)[0]["data"]
         )
-        data.update(verdict)
+        primary, backup = on_duty(self.config, self.clock(), item["camera"])
+        data.update(
+            verdict,
+            duty={
+                "primary": [person.name for person in primary],
+                "backup": [person.name for person in backup],
+            },
+        )
+        voice = self.config.voice
+        if voice:
+            # Other contacts still get a call when nobody on duty answers
+            calls = [
+                voice.contacts.index(person.voice_contact)
+                for person in (*primary, *backup)
+                if person.voice_contact
+            ]
+            rest = [n for n in range(len(voice.contacts)) if n not in calls]
+            data["calls"] = calls + rest
         self.db.execute("UPDATE incidents SET data=? WHERE id=?", (json.dumps(data), i))
         self.transition(i, "notified")
-        channels = [
-            name
-            for name in ("telegram", "email", "webhook")
-            if getattr(self.config, name)
-        ]
-        for channel in channels or ["preview"]:
-            if channel == "telegram" and self.config.telegram:
-                for chat in self.config.telegram.allowed_chat_ids:
-                    self.enqueue(i, channel, index=str(chat))
-            else:
-                self.enqueue(i, channel)
+        targets = self._targets(primary)
+        if not targets:
+            if self.config.telegram:
+                targets = [
+                    ("telegram", str(chat))
+                    for chat in self.config.telegram.allowed_chat_ids
+                ]
+            if self.config.email:
+                targets.append(("email", ""))
+        for channel, index in targets:
+            self.enqueue(i, channel, index=index)
+        for channel, index in self._targets(backup):
+            if (channel, index) not in targets:
+                self.enqueue(
+                    i, channel, self.config.backup_after_seconds, f"backup:{index}"
+                )
+        if self.config.webhook:
+            self.enqueue(i, "webhook")
+        elif not targets:
+            self.enqueue(i, "preview")
         if (
             self.config.preserve_video
             and not self.config.dry_run
             and item["category"] in RECORDED
         ):
             self.enqueue(i, "evidence", self.evidence_delay)
-        voice = self.config.voice
         if voice and item["category"] in RECORDED:
             immediate = voice.immediate_critical and item["severity"] == "critical"
             self.enqueue(
-                i, "voice", 0 if immediate else self.config.ack_timeout_seconds, "0"
+                i,
+                "voice",
+                0 if immediate else self.config.ack_timeout_seconds,
+                str(data["calls"][0]),
             )
+
+    def _targets(self, people: list[Responder]) -> list[tuple[str, str]]:
+        """List the messages that reach these people, without repeating a chat."""
+        found = []
+        for person in people:
+            if self.config.telegram and person.telegram_chat_id:
+                found.append(("telegram", str(person.telegram_chat_id)))
+            if self.config.email and person.email:
+                found.append(("email", person.name))
+        return list(dict.fromkeys(found))
 
     def action(self, i: str, action: str, actor: str, key: str = "") -> None:
         """Serialize human actions with timer claims."""
@@ -384,9 +428,15 @@ class IncidentRepository:
     def fallback(self, job: Record) -> None:
         """Schedule the next operator before a potentially interrupted call."""
         voice = self.config.voice
-        index = int(job["id"].split(":")[-1]) + 1
-        if voice and index < len(voice.contacts):
-            self.enqueue(job["incident"], "voice", voice.fallback_seconds, str(index))
+        if not voice:
+            return
+        current = int(job["id"].split(":")[-1])
+        calls = self.get(job["incident"]).get("calls") or range(len(voice.contacts))
+        following = list(calls)[list(calls).index(current) + 1 :]
+        if following:
+            self.enqueue(
+                job["incident"], "voice", voice.fallback_seconds, str(following[0])
+            )
 
     def postpone(self, job: Record, seconds: float) -> None:
         """Look again later without using up an attempt."""
@@ -439,6 +489,13 @@ class IncidentRepository:
     def _unreached(self, i: str, attempt: int) -> str | None:
         """Move on to a call once every message is failing, then give up aloud."""
         state = self.delivery(i)
+        if state == "failed" or attempt >= DEGRADED_ATTEMPTS:
+            hurried = self.db.execute(
+                f"UPDATE jobs SET due=min(due,?) WHERE incident=? AND {BACKUP} AND status='pending'",
+                (self.clock(), i),
+            ).rowcount
+            if state == "failed" and hurried:
+                return None
         if state == "failed":
             self.audit(i, "undelivered")
             return "undelivered"
@@ -470,7 +527,7 @@ class IncidentRepository:
         The incident state "notified" only means that messages were scheduled.
         """
         jobs = self.rows(
-            "SELECT channel,status,attempts,dry FROM jobs WHERE incident=? AND channel IN ('preview','telegram','email','webhook')",
+            f"SELECT channel,status,attempts,dry FROM jobs WHERE incident=? AND channel IN ('preview','telegram','email','webhook') AND NOT ({BACKUP} AND status IN ('pending','cancelled') AND attempts=0)",
             i,
         )
         if not jobs:

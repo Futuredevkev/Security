@@ -8,10 +8,42 @@ from zoneinfo import ZoneInfo
 
 from pydantic import TypeAdapter
 
-from .config import Mode, Rule, SecurityAlertsConfig
+from .config import Mode, Responder, Rule, Schedule, SecurityAlertsConfig, Shift
 
 Clock = Callable[[], float]
 _MODE: TypeAdapter[Mode] = TypeAdapter(Mode)
+
+
+def covers(entry: Schedule | Shift, local: datetime) -> bool:
+    """Match a weekly period, including the tail of an overnight one."""
+    hour = local.strftime("%H:%M")
+    day = local.weekday()
+    if entry.start < entry.end:
+        match = entry.start <= hour < entry.end
+    else:
+        match = hour >= entry.start or hour < entry.end
+        if hour < entry.end:
+            day = (day - 1) % 7
+    return match and day in entry.days
+
+
+def on_duty(
+    config: SecurityAlertsConfig, now: float, camera: str = "system"
+) -> tuple[list[Responder], list[Responder]]:
+    """List who attends a camera now, and who follows if nobody answers."""
+    local = datetime.fromtimestamp(now, ZoneInfo(config.timezone))
+    current = [
+        shift
+        for shift in config.shifts
+        if covers(shift, local)
+        and (not shift.cameras or camera == "system" or camera in shift.cameras)
+    ]
+    primary = {name for shift in current for name in shift.primary}
+    backup = {name for shift in current for name in shift.backup} - primary
+    return (
+        [person for person in config.responders if person.name in primary],
+        [person for person in config.responders if person.name in backup],
+    )
 
 
 class SecurityPolicyEngine:
@@ -31,16 +63,8 @@ class SecurityPolicyEngine:
         local = datetime.fromtimestamp(now, self.zone)
         if local.date() in self.config.holidays:
             return self.config.holidays[local.date()]
-        hour = local.strftime("%H:%M")
         for entry in self.config.schedules:
-            day = local.weekday()
-            if entry.start < entry.end:
-                match = entry.start <= hour < entry.end
-            else:
-                match = hour >= entry.start or hour < entry.end
-                if hour < entry.end:
-                    day = (day - 1) % 7
-            if match and day in entry.days:
+            if covers(entry, local):
                 return entry.mode
         return self.config.base_mode
 

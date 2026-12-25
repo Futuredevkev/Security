@@ -54,6 +54,10 @@
   "image": "Snapshot of the detection",
   "noImage": "No snapshot available",
   "video": "Open the detection and its video",
+  "duty": {
+    "primary": "On duty: {{names}}",
+    "backup": "Backup: {{names}}"
+  },
   "actions": {
     "ack": "Take incident",
     "confirm_threat": "Confirm threat",

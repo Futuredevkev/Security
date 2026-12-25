@@ -59,6 +59,10 @@
   "image": "Captura de la detección",
   "noImage": "No hay captura disponible",
   "video": "Abrir la detección y su video",
+  "duty": {
+    "primary": "De turno: {{names}}",
+    "backup": "Suplentes: {{names}}"
+  },
   "actions": {
     "ack": "Tomar incidente",
     "confirm_threat": "Confirmar amenaza",

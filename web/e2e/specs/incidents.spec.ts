@@ -1,4 +1,5 @@
 import { test, expect } from "../fixtures/frigate-test";
+import { viewerProfile } from "../fixtures/mock-data/profile";
 import type { Page } from "@playwright/test";
 
 const ID = "0123456789abcdef0123456789abcdef";
@@ -36,6 +37,7 @@ async function mockIncidents(page: Page) {
           override,
           dry_run: false,
           now: 1700000010,
+          duty: { primary: ["ana"], backup: ["luis"] },
         },
       });
     }
@@ -167,6 +169,24 @@ test.describe("Incidents @critical @mobile", () => {
       'POST mode {"mode":"armed_home","ttl_seconds":28800}',
       "DELETE mode ",
     ]);
+  });
+
+  test("let a responder attend without administering", async ({
+    frigateApp,
+  }) => {
+    const { page } = frigateApp;
+    await frigateApp.installDefaults({
+      config: { security_incidents: true },
+      profile: viewerProfile(),
+    });
+    await mockIncidents(page);
+    await frigateApp.goto("/");
+    await page.locator('a[href="/incidents"]').first().click();
+    await expect(page.getByText("On duty: ana · Backup: luis")).toBeVisible();
+    await expect(page.getByLabel("New mode")).toHaveCount(0);
+    await page.getByRole("button", { name: /Intrusion · front_door/ }).click();
+    await page.getByRole("button", { name: "Take incident" }).click();
+    await expect(page.getByText("You took this incident")).toBeVisible();
   });
 
   test("say when the connection is lost", async ({ frigateApp }) => {
