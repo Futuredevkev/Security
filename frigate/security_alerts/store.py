@@ -71,6 +71,7 @@ class IncidentRepository:
         CREATE TRIGGER IF NOT EXISTS immutable BEFORE UPDATE ON journal BEGIN SELECT RAISE(ABORT,'append only'); END;
         CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, incident TEXT, channel TEXT, due REAL, status TEXT, attempts INTEGER, started REAL, dry INTEGER);
         CREATE INDEX IF NOT EXISTS pending ON jobs(channel,status,due);
+        CREATE INDEX IF NOT EXISTS deliveries ON jobs(incident);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);
         CREATE TABLE IF NOT EXISTS seen(key TEXT PRIMARY KEY,ts REAL);
         """)
@@ -464,6 +465,15 @@ class IncidentRepository:
             tried = min(job["attempts"] for job in waiting)
             return "retrying" if tried or "failed" in found else "scheduled"
         return "failed" if "failed" in found else "cancelled"
+
+    def unresolved(self, problem: str) -> int:
+        """Count incidents with a delivery problem that nobody has taken yet."""
+        return int(
+            self.rows(
+                "SELECT count(*) AS n FROM incidents WHERE state IN ('notified','escalated') AND id IN (SELECT incident FROM journal WHERE action=?)",
+                problem,
+            )[0]["n"]
+        )
 
     def purge(self) -> int:
         """Delete closed incidents and journal rows past the retention period."""

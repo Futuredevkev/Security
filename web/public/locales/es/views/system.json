@@ -260,5 +260,12 @@
     "cameraIsOffline": "{{camera}} está desconectada",
     "detectIsVerySlow": "{{detect}} es muy lento ({{speed}} ms)",
     "debugReplayActive": "Sesión de depuración activa"
+  },
+  "notices": {
+    "kinds": {
+      "security_alert_undelivered": "No hay constancia de que se haya entregado un aviso sobre un incidente de {{category}} en {{camera}}. Revisalo ahora",
+      "security_alert_unattended": "Se llamó a todos los operadores por un incidente de {{category}} en {{camera}} y nadie lo tomó",
+      "security_events_dropped": "Las alertas de seguridad no dieron abasto y omitieron actualizaciones de las cámaras"
+    }
   }
 }

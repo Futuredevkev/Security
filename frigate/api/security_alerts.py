@@ -90,17 +90,23 @@ def security_health(svc: Service) -> Record:
         "signals": svc.watch.status.copy(),
         "failed": sorted(svc.watch.failed.copy()),
         "queued": svc.inbox.qsize(),
+        "dropped": svc.dropped,
+        "undelivered": svc.repo.unresolved("undelivered"),
+        "unattended": svc.repo.unresolved("unattended"),
     }
 
 
 @router.get("/incidents")
 def incidents(svc: Service, limit: Limit = 25, offset: Offset = 0) -> list[Record]:
     """List incidents in reverse chronological order."""
-    return svc.repo.rows(
+    items = svc.repo.rows(
         "SELECT id,scope,state,created FROM incidents ORDER BY created DESC,rowid DESC LIMIT ? OFFSET ?",
         limit,
         offset,
     )
+    for item in items:
+        item["delivery"] = svc.repo.delivery(item["id"])
+    return items
 
 
 @router.get("/audit")
@@ -119,6 +125,7 @@ def incident_detail(incident_id: IncidentId, svc: Service) -> Record:
             item = svc.repo.get(incident_id)
         except KeyError as exc:
             raise HTTPException(404, "Incident not found") from exc
+        item["delivery"] = svc.repo.delivery(incident_id)
         item["history"] = svc.repo.rows(
             "SELECT * FROM journal WHERE incident=? ORDER BY seq", incident_id
         )

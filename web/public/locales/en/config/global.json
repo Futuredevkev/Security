@@ -225,6 +225,9 @@
     "per_minute": {
       "label": "Per Minute"
     },
+    "retention_days": {
+      "label": "Retention Days"
+    },
     "timeout_seconds": {
       "label": "Timeout Seconds"
     },

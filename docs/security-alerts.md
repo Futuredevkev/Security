@@ -125,6 +125,7 @@ security_alerts:
   ack_timeout_seconds: 60
   cooldown_seconds: 90
   per_minute: 30
+  # retention_days: 180
 ~~~
 
 Monday is 0. First matching schedule wins. An overnight tail belongs to the
@@ -191,9 +192,9 @@ headers. Internal anonymous admins are rejected. All paths below use
 | --- | --- |
 | GET /mode | Effective mode, active override and dry_run |
 | POST /mode | JSON {"mode":"armed_home","ttl_seconds":900}, TTL 1 to 86400 |
-| GET /health | Latest signals, sustained failures and queue depth |
+| GET /health | Latest signals, sustained failures, queue depth, dropped updates and open incidents that are undelivered or unattended |
 | GET /incidents and GET /audit | limit 1 to 100 and offset, newest first |
-| GET /incidents/{id} | Evidence, journal entries and outbox |
+| GET /incidents/{id} | Evidence, delivery summary, journal entries and outbox |
 | POST /incidents/{id}/{action} | ack, false_alarm, confirm_threat, resolve, silence or deterrence |
 | POST /test-notification | Rate-limited test with no automatic call |
 
@@ -217,12 +218,22 @@ connecting a load. Software alone cannot de-energize disconnected equipment.
 
 One Frigate process owns /config/security-alerts.db. Back up SQLite including
 WAL state, restrict file access and monitor growth. There is no automatic
-audit retention policy. SQL triggers reject updates and deletes but cannot
+audit retention by default. Set retention_days (7 to 3650) to delete resolved
+and false alarm incidents, and journal rows without an incident, once they are
+older than that. Open incidents are always kept. SQL triggers reject updates and deletes but cannot
 protect against a privileged file replacement. A crash during dispatch leaves
 uncertain work for manual review. Verification and off jobs are replayable.
 An ACK before the final dispatch check cancels pending calls. An already
 submitted external call cannot be recalled. A lost response may result in a
 retry for ordinary notifications. Gateways must deduplicate by job ID.
-The bounded in-memory event queue may drop publications under overload.
+The bounded in-memory event queue may drop publications under overload. Motion
+gives way first. Drops are counted in health, the journal and a notice.
+The incident state notified means that messages were scheduled. The delivery
+field tells what happened: scheduled, retrying, sent, partial, uncertain,
+failed, cancelled or simulated. Messages get eight attempts over about three
+minutes. After the third failure with nothing delivered, a pending voice call
+is brought forward. If every message fails, or every operator is called without
+an answer, an error appears under System health, which needs no channel.
+Voice calls do not count against per_minute.
 Health uses frame progress, not visual comparison of identical pixels.
 Never expose the internal HTTP port or a header-spoofable reverse proxy.

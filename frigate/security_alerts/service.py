@@ -6,6 +6,7 @@ import logging
 import os
 import queue
 import shutil
+import sqlite3
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -17,6 +18,7 @@ import requests
 
 from frigate.comms.base_communicator import Communicator
 from frigate.const import CLIPS_DIR, CONFIG_DIR, RECORD_DIR
+from frigate.notices import raise_notice
 
 from .channels import (
     AlertChannel,
@@ -38,6 +40,10 @@ if TYPE_CHECKING:
     from sensors.bridge import Bridge
 
 logger = logging.getLogger(__name__)
+
+QUEUE_SIZE = 4096
+# Motion only helps to correlate audio, so it gives way to detections first
+MOTION_LIMIT = QUEUE_SIZE * 3 // 4
 
 
 class SecurityService(Communicator):
@@ -71,7 +77,11 @@ class SecurityService(Communicator):
         self.watch.failed.update(self.repo.load("outages", []))
         self.verifier = VlmVerifier(config)
         self.verification: threading.Thread | None = None
-        self.inbox: queue.Queue[tuple[str, Any]] = queue.Queue(4096)
+        self.inbox: queue.Queue[tuple[str, Any]] = queue.Queue(QUEUE_SIZE)
+        self.dropped = 0
+        self.dropped_reported = 0
+        self.unsaved: list[tuple[Rule, Record]] = []
+        self.next_purge = 0.0
         self.stop_event = threading.Event()
         self.threads: list[threading.Thread] = []
         self.telegram = TelegramChannel(config)
@@ -97,13 +107,19 @@ class SecurityService(Communicator):
         if topic in ("events", "tracked_object_update") or topic.endswith(
             ("/motion", "/audio/yell", "/audio/shatter", "/audio/glass")
         ):
+            if topic.endswith("/motion") and self.inbox.qsize() >= MOTION_LIMIT:
+                self.dropped += 1
+                return
             try:
                 self.inbox.put_nowait((topic, payload))
             except queue.Full:
-                logger.warning("Security event queue full")
+                self.dropped += 1
 
     def start(self) -> None:
         """Recover pending jobs and start independently scheduled workers."""
+        for incident in sorted(self.repo.interrupted):
+            if self.repo.delivery(incident) == "uncertain":
+                self.report(incident, "undelivered")
         if self.repo.load("running"):
             self.repo.detect("system", "", "unexpected_restart", "high", verify=False)
         with self.repo.transaction():
@@ -171,16 +187,37 @@ class SecurityService(Communicator):
                 payload, (str, bytes)
             ):
                 payload = json.loads(payload)
-            for rule in self.policy.ingest(topic, payload):
-                self.evaluate(rule, {})
+            self.unsaved.extend((r, {}) for r in self.policy.ingest(topic, payload))
         override = self.repo.load("override")
         if override and self.clock() >= override["until"]:
             with self.repo.transaction():
                 if self.repo.load("override") == override:
                     self.repo.save("override", None)
                     self.repo.audit("", "override_expired", mode=self.policy.mode())
-        for rule, event in self.policy.ready():
-            self.evaluate(rule, event)
+        self.unsaved.extend(self.policy.ready())
+        # A detection leaves this list only after storage accepts it
+        while self.unsaved:
+            try:
+                self.evaluate(*self.unsaved[0])
+            except sqlite3.Error:
+                if len(self.unsaved) > QUEUE_SIZE:
+                    self.dropped += len(self.unsaved) - QUEUE_SIZE
+                    del self.unsaved[QUEUE_SIZE:]
+                raise
+            except Exception:
+                self.unsaved.pop(0)
+                raise
+            self.unsaved.pop(0)
+
+    def report(self, incident: str, problem: str) -> None:
+        """Show a delivery problem in the web app, which needs no channel."""
+        item = self.repo.get(incident)
+        logger.error("Security incident %s is %s", incident, problem)
+        raise_notice(
+            f"security_alert_{problem}",
+            scope=incident,
+            params={"camera": item["camera"], "category": item["category"]},
+        )
 
     def evaluate(self, rule: Rule, event: Record) -> None:
         """Record a suppression or create an incident at the current mode."""
@@ -287,7 +324,7 @@ class SecurityService(Communicator):
                 "Security delivery %s failed (%s)", channel, type(exc).__name__
             )
             with self.repo.transaction():
-                self.repo.finish(job, False)
+                problem = self.repo.finish(job, False)
         else:
             with self.repo.transaction():
                 if channel == "telegram" and "clip_index" in job:
@@ -299,7 +336,9 @@ class SecurityService(Communicator):
                         channel=channel,
                         preview=message(item, self.config),
                     )
-                self.repo.finish(job, True)
+                problem = self.repo.finish(job, True)
+        if problem and not self.config.dry_run:
+            self.report(i, problem)
         return True
 
     def poll(self) -> None:
@@ -346,6 +385,16 @@ class SecurityService(Communicator):
 
     def health(self) -> None:
         """Read the same capture and frame metrics used by Frigate."""
+        dropped = self.dropped - self.dropped_reported
+        if dropped:
+            self.dropped_reported += dropped
+            logger.warning("Security event queue dropped %d updates", dropped)
+            with self.repo.transaction():
+                self.repo.audit("", "events_dropped", count=dropped)
+            raise_notice("security_events_dropped")
+        if self.clock() >= self.next_purge:
+            self.next_purge = self.clock() + 3600
+            self.repo.purge()
         for name, camera in list(self.cameras.items()):
             if camera.enabled:
                 metric = self.metrics.get(name)
