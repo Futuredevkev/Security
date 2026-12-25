@@ -251,6 +251,30 @@ incidents, delivery results, the next scheduled call and the history. It
 records decisions and changes the mode for a limited time. Only
 administrators change the mode. It never activates a relay. Everything is served by the recorder, so it works without internet.
 
+## Learning from false alarms
+
+Once an incident is closed, its page asks what it was in the end: real or a
+false alarm, and what caused it. Responders and administrators can answer, and
+correct the answer later. The history keeps every answer. It never reopens an
+incident.
+
+Settings, Security alerts, shows for each running rule how many incidents were
+real, false or left without an answer during the last 30 days. Changing a rule
+starts its count again, so the page also shows whether the change helped. With
+at least five answers it can suggest:
+
+- Requiring some seconds of presence. The recorder measures how long the first
+  person stayed in the zone. The suggestion has to drop three false alarms and
+  30 percent of them, and stay under half of the shortest real visit. Without
+  a real incident to compare with, it never goes over 10 seconds and says so.
+- Reviewing the schedule, when allowed people come at the same hours.
+- Choosing a zone, checking where the camera points or asking for a recent
+  movement, depending on the causes.
+
+The numbers come from counting, not from a model. A button copies the seconds
+into the rule. Nothing changes until an administrator saves it, and Try it
+shows its effect first.
+
 ## Responders and shifts
 
 A responder attends incidents without being an administrator. Create a normal

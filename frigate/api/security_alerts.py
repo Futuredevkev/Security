@@ -18,6 +18,7 @@ from frigate.security_alerts.config import (
     SecurityAlertsConfig,
     Settings,
 )
+from frigate.security_alerts.feedback import Cause, Label, summarize
 from frigate.security_alerts.policy import on_duty
 from frigate.security_alerts.service import HEARTBEAT_FAILURES, SecurityService
 from frigate.security_alerts.simulation import Situation, simulate
@@ -322,6 +323,38 @@ def incident_action(
     except ValueError as exc:
         raise HTTPException(409, "Action unavailable") from exc
     return person.svc.repo.get(incident_id)
+
+
+class Answer(Settings):
+    """What an incident turned out to be."""
+
+    label: Label
+    cause: Cause | None = None
+
+
+@router.put("/incidents/{incident_id}/label", operation_id="securityIncidentLabel")
+def label_incident(incident_id: IncidentId, body: Answer, person: Person) -> Record:
+    """Say or correct whether a closed incident was real. It is not reopened.
+
+    Administrators and incident responders only.
+    """
+    visible_incident(person, incident_id)
+    try:
+        person.svc.repo.label(
+            incident_id,
+            body.label,
+            body.cause if body.label == "false_alarm" else None,
+            person.actor,
+        )
+    except ValueError as exc:
+        raise HTTPException(409, "Close the incident first") from exc
+    return person.svc.repo.get(incident_id)
+
+
+@router.get("/feedback", dependencies=ADMIN)
+def feedback(svc: Service) -> Record:
+    """Count false alarms for each rule and suggest changes. Nothing is applied."""
+    return summarize(svc.repo, svc.config)
 
 
 @router.post(

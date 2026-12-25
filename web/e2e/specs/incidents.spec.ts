@@ -7,6 +7,7 @@ const ID = "0123456789abcdef0123456789abcdef";
 async function mockIncidents(page: Page) {
   const calls: string[] = [];
   let state = "notified";
+  let answer = {};
   let override: { mode: string; until: number } | null = null;
   const summary = () => ({
     id: ID,
@@ -63,6 +64,7 @@ async function mockIncidents(page: Page) {
             ? [summary()]
             : [],
       });
+    if (request.method() === "PUT") answer = request.postDataJSON();
     if (request.method() === "POST") {
       const action = path.split("/")[2];
       state =
@@ -71,6 +73,7 @@ async function mockIncidents(page: Page) {
     return route.fulfill({
       json: {
         ...summary(),
+        ...answer,
         event: "1700000000.1-abc",
         now: 1700000010,
         recording: "sent",
@@ -145,6 +148,16 @@ test.describe("Incidents @critical @mobile", () => {
       `POST incidents/${ID}/ack `,
       `POST incidents/${ID}/resolve `,
     ]);
+
+    await page
+      .getByRole("button", { name: "False alarm", exact: true })
+      .click();
+    await expect(page.getByText("Answer saved")).toBeVisible();
+    await page.getByLabel("What caused it").selectOption("An animal");
+    await expect(page.getByLabel("What caused it")).toHaveValue("animal");
+    expect(calls.at(-1)).toBe(
+      `PUT incidents/${ID}/label {"label":"false_alarm","cause":"animal"}`,
+    );
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByText("No open incidents")).toBeVisible();
     await page.getByRole("button", { name: "Closed", exact: true }).click();

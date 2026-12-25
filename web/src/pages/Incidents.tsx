@@ -55,6 +55,8 @@ type Detail = Incident & {
   export: string | null;
   vlm_status?: string;
   verdict?: { summary: string };
+  label?: Answer;
+  cause?: string | null;
   duty?: Duty;
   history: { seq: number; ts: number; action: string; actor: string }[];
   deliveries: {
@@ -65,6 +67,7 @@ type Detail = Incident & {
     due: number;
   }[];
 };
+type Answer = "real" | "false_alarm";
 type Action = "ack" | "confirm_threat" | "false_alarm" | "resolve" | "silence";
 
 const MODES: Mode[] = ["disarmed", "armed_home", "armed_away"];
@@ -74,6 +77,8 @@ const HOURS = [1, 8, 24];
 const PAGE = 25;
 const WAITING = ["notified", "escalated"];
 const PROBLEMS = ["failed", "uncertain", "retrying"];
+const CLOSED = ["resolved", "false_alarm"];
+const CAUSES = ["authorized", "animal", "light", "object", "noise", "other"];
 // Decisions that end or change an incident ask first
 const CONFIRMED: Action[] = ["confirm_threat", "false_alarm", "resolve"];
 const LIVE = {
@@ -443,12 +448,15 @@ function Case({
     if (ready) heading.current?.focus();
   }, [ready]);
 
-  async function act(action: Action) {
+  const act = (action: Action) =>
+    run(action, () => axios.post(`security-alerts/incidents/${id}/${action}`));
+
+  async function run(done: string, request: () => Promise<unknown>) {
     setBusy(true);
     setMessage("");
     try {
-      await axios.post(`security-alerts/incidents/${id}/${action}`);
-      setMessage(t("done." + action));
+      await request();
+      setMessage(t("done." + done));
     } catch (reason) {
       const conflict =
         axios.isAxiosError(reason) && reason.response?.status === 409;
@@ -543,6 +551,20 @@ function Case({
       <p role="status" className="text-sm">
         {message}
       </p>
+      {CLOSED.includes(data.state) && data.category !== "test" && (
+        <Outcome
+          item={data}
+          busy={busy}
+          onAnswer={(label, cause) =>
+            run("answered", () =>
+              axios.put(`security-alerts/incidents/${id}/label`, {
+                label,
+                cause,
+              }),
+            )
+          }
+        />
+      )}
       {data.deliveries.some((job) => !INTERNAL.includes(job.channel)) && (
         <section>
           <h3 className="font-semibold">{t("messages")}</h3>
@@ -591,6 +613,67 @@ function Case({
         </AlertDialogContent>
       </AlertDialog>
     </article>
+  );
+}
+
+function Outcome({
+  item,
+  busy,
+  onAnswer,
+}: {
+  item: Detail;
+  busy: boolean;
+  onAnswer: (label: Answer, cause: string | null) => void;
+}) {
+  const { t } = useTranslation(["views/incidents"]);
+  const said = (action: string) =>
+    item.history.some((entry) => entry.action === action);
+  const answer =
+    item.label ??
+    (said("false_alarm")
+      ? "false_alarm"
+      : said("confirmed_threat")
+        ? "real"
+        : undefined);
+  return (
+    <section className="space-y-2 rounded-lg border p-3">
+      <h3 className="font-semibold">{t("outcome.title")}</h3>
+      <div className="flex flex-wrap gap-2">
+        {(["real", "false_alarm"] as const).map((label) => (
+          <Button
+            key={label}
+            size="sm"
+            disabled={busy}
+            aria-pressed={answer === label}
+            variant={answer === label ? "select" : "default"}
+            onClick={() => onAnswer(label, null)}
+          >
+            {t("outcome." + label)}
+          </Button>
+        ))}
+      </div>
+      {answer === "false_alarm" && (
+        <label className="block text-sm">
+          {t("outcome.cause")}
+          <select
+            className={cn(field, "mt-1 block w-full")}
+            disabled={busy}
+            value={item.cause ?? ""}
+            onChange={(event) =>
+              onAnswer("false_alarm", event.target.value || null)
+            }
+          >
+            <option value="">{t("outcome.unknown")}</option>
+            {CAUSES.map((cause) => (
+              <option key={cause} value={cause}>
+                {t("outcome.causes." + cause)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p className="text-xs text-secondary-foreground">{t("outcome.hint")}</p>
+    </section>
   );
 }
 

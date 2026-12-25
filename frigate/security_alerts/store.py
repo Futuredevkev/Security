@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from .config import MESSAGES, Responder, SecurityAlertsConfig
+from .config import MESSAGES, Responder, Rule, SecurityAlertsConfig
 from .policy import Clock, on_duty
 
 Record = dict[str, Any]
@@ -374,6 +374,35 @@ class IncidentRepository:
                     raise ValueError("Unsupported action")
                 if state != item["state"]:
                     self.transition(i, state, actor)
+
+    def label(self, i: str, label: str, cause: str | None, actor: str) -> None:
+        """Record what an incident turned out to be, without reopening it."""
+        with self.transaction():
+            item = self.get(i)
+            if item["category"] == "test" or item["state"] not in (
+                "resolved",
+                "false_alarm",
+            ):
+                raise ValueError("Close the incident first")
+            self.db.execute(
+                "UPDATE incidents SET data=json_set(data,'$.label',?,'$.cause',?) WHERE id=?",
+                (label, cause, i),
+            )
+            self.audit(i, "labelled", actor, label=label, cause=cause)
+
+    def stayed(self, rule: Rule, event: str, seconds: float) -> None:
+        """Keep how long the first detection of an incident remained."""
+        with self.transaction():
+            self.db.execute(
+                """UPDATE incidents SET data=json_set(data,'$.stay',?)
+                WHERE scope=? AND created>? AND json_extract(data,'$.event')=?""",
+                (
+                    round(seconds, 1),
+                    f"{rule.camera}/{rule.zone or ''}/{rule.kind}",
+                    self.clock() - 2 * 86400,
+                    event,
+                ),
+            )
 
     def claim(self, channel: str) -> Record | None:
         """Reserve one job and persist the dispatch boundary before I/O."""

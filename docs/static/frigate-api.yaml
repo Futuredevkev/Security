@@ -3958,6 +3958,72 @@ paths:
       security:
         - frigateUserAuth: []
       x-required-role: any
+  /security-alerts/incidents/{incident_id}/label:
+    put:
+      tags:
+        - Notifications
+      summary: Label Incident
+      description: |-
+        **Access:** Any authenticated user.
+
+        Say or correct whether a closed incident was real. It is not reopened.
+
+        Administrators and incident responders only.
+      operationId: securityIncidentLabel
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-f0-9]{32}$
+            title: Incident Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Answer'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Securityincidentlabel
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /security-alerts/feedback:
+    get:
+      tags:
+        - Notifications
+      summary: Feedback
+      description: |-
+        **Access:** Admin role required.
+
+        Count false alarms for each rule and suggest changes. Nothing is applied.
+      operationId: feedback_security_alerts_feedback_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Feedback Security Alerts Feedback Get
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /security-alerts/test-notification:
     post:
       tags:
@@ -8551,6 +8617,32 @@ paths:
       x-required-role: admin
 components:
   schemas:
+    Answer:
+      properties:
+        label:
+          type: string
+          enum:
+            - real
+            - false_alarm
+          title: Label
+        cause:
+          anyOf:
+            - type: string
+              enum:
+                - authorized
+                - animal
+                - light
+                - object
+                - noise
+                - other
+            - type: 'null'
+          title: Cause
+      additionalProperties: false
+      type: object
+      required:
+        - label
+      title: Answer
+      description: What an incident turned out to be.
     AppConfigSetBody:
       properties:
         requires_restart:

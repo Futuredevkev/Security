@@ -46,7 +46,8 @@
     "sms": "Mensaje de texto",
     "email": "Correo",
     "webhook": "Webhook",
-    "voice": "Llamada"
+    "voice": "Llamada",
+    "quality": "Cómo viene cada regla"
   },
   "sectionHints": {
     "tamper": "Compara cada cámara fija con su vista habitual y pide una revisión si queda tapada, borrosa o apuntando a otro lado. No distingue un sabotaje de un accidente.",
@@ -203,5 +204,26 @@
     "unknown_security_alert_camera_or_zone": "una regla nombra una cámara o zona que no existe",
     "security_rule_requires_matching_camera_audio_labels": "la cámara de una regla de sonido tiene que escuchar ese sonido",
     "security_alerts_by_push_require_notifications_to_be_enabled_with_an_email": "la notificación de la app necesita Notificaciones activas y con un correo"
+  },
+  "quality": {
+    "counts": "{{total}} incidentes · {{real}} reales · {{false}} falsas alarmas · {{unanswered}} sin respuesta",
+    "few": "Las sugerencias empiezan con {{needed}} respuestas. Dalas en Incidentes, en cada incidente cerrado.",
+    "duration": "Exigir {{seconds}} segundos de presencia. {{avoided}} de {{false_alarm}} falsas alarmas fueron más cortas.",
+    "compared": "Los {{real}} reales duraron por lo menos el doble.",
+    "unproven": "No hay incidentes reales registrados para comparar, así que tené cuidado.",
+    "schedule": "{{count}} falsas alarmas fueron personas autorizadas entre las {{start}} y las {{end}}. Revisá el horario de esas horas.",
+    "zone": "Esta regla mira toda la cámara. Elegí una zona para que ignore la calle o la vereda.",
+    "camera": "Animales, luces u objetos que se mueven causan varias. Revisá hacia dónde apunta la cámara y limpiá el lente.",
+    "sound": "Ruidos comunes causan varias. Exigí un movimiento reciente.",
+    "use": "Usar {{seconds}} segundos",
+    "about": "Cuenta los últimos {{days}} días, desde el último cambio de cada regla. Una sugerencia no cambia nada hasta que la guardes."
+  },
+  "causes": {
+    "authorized": "Alguien autorizado",
+    "animal": "Un animal",
+    "light": "Luz, sombra o reflejo",
+    "object": "Un objeto que se movió",
+    "noise": "Un ruido común",
+    "other": "Otra cosa"
   }
 }

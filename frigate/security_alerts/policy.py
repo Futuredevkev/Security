@@ -54,6 +54,9 @@ class SecurityPolicyEngine:
         self.motion: dict[str, float] = {}
         self.faces: dict[tuple[str, str], tuple[str, float, float]] = {}
         self.active: dict[tuple[str, int], tuple[float, dict[str, Any]]] = {}
+        # Stays that already raised an alarm, and how long each one lasted
+        self.staying: dict[tuple[str, int], float] = {}
+        self.left: list[tuple[Rule, str, float]] = []
 
     def mode(self, override: dict[str, Any] | None = None) -> Mode:
         """Use local wall time, including the previous day's overnight tail."""
@@ -114,6 +117,9 @@ class SecurityPolicyEngine:
                     rule.zone and rule.zone not in event["current_zones"]
                 ):
                     self.active.pop(key, None)
+                    if key in self.staying:
+                        started = self.staying.pop(key)
+                        self.left.append((rule, event["id"], now - started))
                 else:
                     self.active[key] = (self.active.get(key, (now,))[0], event)
         elif payload == "ON":
@@ -142,11 +148,14 @@ class SecurityPolicyEngine:
         """Emit once per continuous stay, even if no new frame event arrives."""
         now = self.clock()
         self.faces = {k: v for k, v in self.faces.items() if now - v[2] < 60}
+        # An end that never arrived would otherwise stay in memory
+        self.staying = {k: v for k, v in self.staying.items() if now - v < 86400}
         result = []
         for key, (start, event) in list(self.active.items()):
             rule = self.config.rules[key[1]]
             if now - start >= rule.min_duration_seconds:
                 result.append((rule, event))
+                self.staying.setdefault(key, start)
                 del self.active[key]
         return result
 

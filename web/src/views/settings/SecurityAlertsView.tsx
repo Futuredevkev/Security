@@ -379,6 +379,115 @@ function Fields({
   );
 }
 
+type Advice = { code: string; seconds?: number; [key: string]: unknown };
+type RuleQuality = {
+  camera: string;
+  zone: string | null;
+  kind: string;
+  min_duration_seconds: number;
+  total: number;
+  real: number;
+  false_alarm: number;
+  causes: Record<string, number>;
+  advice: Advice[];
+};
+
+/** What people answered about each running rule, and what could change. */
+function Quality({
+  rules,
+  onUse,
+}: {
+  rules: Item[];
+  onUse: (index: number, seconds: number) => void;
+}) {
+  const { t, code } = useText();
+  const { data } = useSWR<{
+    days: number;
+    needed: number;
+    rules: RuleQuality[];
+  }>("security-alerts/feedback", { revalidateOnFocus: false });
+  if (!data?.rules.length) return null;
+  return (
+    <Section name="quality">
+      <ul className="space-y-3">
+        {data.rules.map((rule, position) => {
+          const index = rules.findIndex(
+            (item) =>
+              item.camera === rule.camera &&
+              (item.zone ?? null) === rule.zone &&
+              item.kind === rule.kind &&
+              item.min_duration_seconds === rule.min_duration_seconds,
+          );
+          const answers = rule.real + rule.false_alarm;
+          return (
+            <li
+              key={position}
+              className="space-y-1 rounded-md border border-secondary p-3 text-sm"
+            >
+              <p className="font-medium">
+                {code(rule.kind)} · {rule.camera}
+                {rule.zone && ` / ${rule.zone}`}
+              </p>
+              <p>
+                {t("quality.counts", {
+                  total: rule.total,
+                  real: rule.real,
+                  false: rule.false_alarm,
+                  unanswered: rule.total - answers,
+                })}
+              </p>
+              {Object.keys(rule.causes).length > 0 && (
+                <p className="text-muted-foreground">
+                  {Object.entries(rule.causes)
+                    .map(
+                      ([cause, count]) => `${t("causes." + cause)}: ${count}`,
+                    )
+                    .join(" · ")}
+                </p>
+              )}
+              {answers < data.needed && (
+                <p className="text-muted-foreground">
+                  {t("quality.few", { needed: data.needed })}
+                </p>
+              )}
+              {rule.advice.map((advice) => (
+                <div
+                  key={advice.code}
+                  className="flex flex-wrap items-center gap-2 border-t border-secondary pt-2"
+                >
+                  <p className="min-w-0 flex-1">
+                    {t("quality." + advice.code, advice)}
+                    {advice.code === "duration" &&
+                      " " +
+                        t(
+                          advice.real ? "quality.compared" : "quality.unproven",
+                          {
+                            real: advice.real,
+                          },
+                        )}
+                  </p>
+                  {advice.seconds !== undefined && index >= 0 && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onUse(index, advice.seconds as number)}
+                    >
+                      {t("quality.use", { seconds: advice.seconds })}
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        {t("quality.about", { days: data.days })}
+      </p>
+    </Section>
+  );
+}
+
 /** A part that is off until someone switches it on. */
 function Optional({
   name,
@@ -846,6 +955,20 @@ function Editor({
           }}
         />
       </Section>
+      {saved.running && (
+        <Quality
+          rules={items(draft.rules)}
+          onUse={(index, seconds) =>
+            set("rules")(
+              items(draft.rules).map((rule, position) =>
+                position === index
+                  ? { ...rule, min_duration_seconds: seconds }
+                  : rule,
+              ),
+            )
+          }
+        />
+      )}
       <Section name="equipment">
         <Optional
           name="tamper"

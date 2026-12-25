@@ -54,6 +54,36 @@ async function open(page: Page, reply: object) {
       },
     }),
   );
+  await page.route("**/api/security-alerts/feedback", (route) =>
+    route.fulfill({
+      json: {
+        days: 30,
+        needed: 5,
+        rules: [
+          {
+            camera: "front_door",
+            zone: null,
+            kind: "intrusion",
+            min_duration_seconds: 0,
+            total: 9,
+            real: 1,
+            false_alarm: 6,
+            causes: { animal: 4 },
+            advice: [
+              {
+                code: "duration",
+                seconds: 5,
+                avoided: 5,
+                false_alarm: 6,
+                real: 1,
+              },
+              { code: "zone" },
+            ],
+          },
+        ],
+      },
+    }),
+  );
   await page.route("**/api/security-alerts/simulate", (route) => {
     calls.push({ path: "simulate", body: route.request().postDataJSON() });
     return route.fulfill({ json: reply });
@@ -67,6 +97,36 @@ async function open(page: Page, reply: object) {
 }
 
 test.describe("Security alert settings @critical @mobile", () => {
+  test("a suggestion fills the rule and waits for the person", async ({
+    frigateApp,
+  }) => {
+    const { page } = frigateApp;
+    const calls = await open(page, { problems: [], outcome: null });
+    await frigateApp.goto("/settings?page=securityAlerts");
+    await expect(
+      page.getByText("9 incidents · 1 real · 6 false alarms · 2 without"),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/5 of 6 false alarms were shorter/),
+    ).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("quality.png"),
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Use 5 seconds" }).click();
+    expect(calls).toHaveLength(0);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText(/waiting for a restart/)).toBeVisible();
+    expect(calls.at(-1)?.body).toMatchObject({
+      config_data: {
+        security_alerts: {
+          rules: [{ camera: "front_door", min_duration_seconds: 5 }],
+        },
+      },
+      replace_paths: ["security_alerts.rules"],
+    });
+  });
+
   test("choose the cameras whose view is checked", async ({ frigateApp }) => {
     const { page } = frigateApp;
     const calls = await open(page, { problems: [], outcome: null });

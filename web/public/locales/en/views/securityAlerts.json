@@ -46,7 +46,8 @@
     "sms": "Text message",
     "email": "Email",
     "webhook": "Webhook",
-    "voice": "Phone call"
+    "voice": "Phone call",
+    "quality": "How each rule is doing"
   },
   "sectionHints": {
     "tamper": "Compares each fixed camera with its usual view and asks for a review when it stays covered, blurred or pointing elsewhere. It cannot tell sabotage from an accident.",
@@ -203,5 +204,26 @@
     "unknown_security_alert_camera_or_zone": "a rule names a camera or zone that does not exist",
     "security_rule_requires_matching_camera_audio_labels": "the camera of a sound rule must listen for that sound",
     "security_alerts_by_push_require_notifications_to_be_enabled_with_an_email": "app notifications need Notifications to be on, with an email"
+  },
+  "quality": {
+    "counts": "{{total}} incidents · {{real}} real · {{false}} false alarms · {{unanswered}} without an answer",
+    "few": "Suggestions start with {{needed}} answers. Give them in Incidents, on each closed incident.",
+    "duration": "Require {{seconds}} seconds of presence. {{avoided}} of {{false_alarm}} false alarms were shorter.",
+    "compared": "The {{real}} real ones lasted at least twice as long.",
+    "unproven": "No real incident was recorded to compare with, so be careful.",
+    "schedule": "{{count}} false alarms were allowed people between {{start}} and {{end}}. Review the schedule for those hours.",
+    "zone": "This rule watches the whole camera. Choose a zone so it ignores the street or the sidewalk.",
+    "camera": "Animals, light or moving objects cause several of them. Check where the camera points and clean its lens.",
+    "sound": "Ordinary sounds cause several of them. Require a recent movement.",
+    "use": "Use {{seconds}} seconds",
+    "about": "Counts the last {{days}} days, since each rule last changed. A suggestion changes nothing until you save it."
+  },
+  "causes": {
+    "authorized": "Someone allowed",
+    "animal": "An animal",
+    "light": "Light, shadow or reflection",
+    "object": "An object that moved",
+    "noise": "An ordinary sound",
+    "other": "Something else"
   }
 }

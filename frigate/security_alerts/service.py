@@ -1,6 +1,5 @@
 """Lifecycle adapter for the Frigate dispatcher and persistent workers."""
 
-import hashlib
 import json
 import logging
 import os
@@ -222,6 +221,10 @@ class SecurityService(Communicator):
             ):
                 payload = json.loads(payload)
             self.unsaved.extend((r, {}) for r in self.policy.ingest(topic, payload))
+        while self.policy.left:
+            # Saved before it leaves the list, like the detections below
+            self.repo.stayed(*self.policy.left[0])
+            self.policy.left.pop(0)
         override = self.repo.load("override")
         if override and self.clock() >= override["until"]:
             with self.repo.transaction():
@@ -284,9 +287,7 @@ class SecurityService(Communicator):
             rule.severity,
             event.get("id", ""),
             rule.verify,
-            rule_revision=hashlib.sha256(rule.model_dump_json().encode()).hexdigest()[
-                :16
-            ],
+            rule_revision=rule.revision,
             correlation=rule.correlation_seconds,
             dwell=rule.min_duration_seconds,
         )

@@ -76,7 +76,8 @@
     "confirm_threat": "Threat confirmed",
     "false_alarm": "Marked as a false alarm",
     "resolve": "Incident resolved",
-    "silence": "New alarms from this area are muted for 15 minutes"
+    "silence": "New alarms from this area are muted for 15 minutes",
+    "answered": "Answer saved"
   },
   "continue": "Continue",
   "cancel": "Cancel",
@@ -146,7 +147,8 @@
     "delivery_degraded": "Messages are failing",
     "unattended": "No operator answered",
     "call_cancelled": "Call cancelled",
-    "unsaved": "Recording not saved"
+    "unsaved": "Recording not saved",
+    "labelled": "Outcome recorded"
   },
   "recording": {
     "open": "Open the saved recording",
@@ -155,5 +157,21 @@
     "sent": "The saved recording is no longer in Exports",
     "failed": "The recording could not be saved. Export it before it expires",
     "cancelled": "The recording was not saved"
+  },
+  "outcome": {
+    "title": "What was it in the end?",
+    "real": "It was real",
+    "false_alarm": "False alarm",
+    "cause": "What caused it",
+    "unknown": "Not known",
+    "causes": {
+      "authorized": "Someone allowed",
+      "animal": "An animal",
+      "light": "Light, shadow or reflection",
+      "object": "An object that moved",
+      "noise": "An ordinary sound",
+      "other": "Something else"
+    },
+    "hint": "You can correct the answer at any time. The history keeps every answer. It helps adjust the rules and does not reopen the incident."
   }
 }

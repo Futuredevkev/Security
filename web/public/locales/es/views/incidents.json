@@ -81,7 +81,8 @@
     "confirm_threat": "Amenaza confirmada",
     "false_alarm": "Marcado como falsa alarma",
     "resolve": "Incidente resuelto",
-    "silence": "Las alarmas nuevas de esta zona quedan silenciadas por 15 minutos"
+    "silence": "Las alarmas nuevas de esta zona quedan silenciadas por 15 minutos",
+    "answered": "Respuesta guardada"
   },
   "continue": "Continuar",
   "cancel": "Cancelar",
@@ -152,7 +153,8 @@
     "delivery_degraded": "Los avisos están fallando",
     "unattended": "Ningún operador respondió",
     "call_cancelled": "Llamada cancelada",
-    "unsaved": "Grabación sin guardar"
+    "unsaved": "Grabación sin guardar",
+    "labelled": "Resultado registrado"
   },
   "recording": {
     "open": "Abrir la grabación guardada",
@@ -161,5 +163,21 @@
     "sent": "La grabación guardada ya no está en Exportaciones",
     "failed": "No se pudo guardar la grabación. Exportala antes de que venza",
     "cancelled": "No se guardó la grabación"
+  },
+  "outcome": {
+    "title": "¿Qué fue al final?",
+    "real": "Era real",
+    "false_alarm": "Falsa alarma",
+    "cause": "Qué la causó",
+    "unknown": "No se sabe",
+    "causes": {
+      "authorized": "Alguien autorizado",
+      "animal": "Un animal",
+      "light": "Luz, sombra o reflejo",
+      "object": "Un objeto que se movió",
+      "noise": "Un ruido común",
+      "other": "Otra cosa"
+    },
+    "hint": "Podés corregir la respuesta cuando quieras. El historial guarda todas. Sirve para ajustar las reglas y no reabre el incidente."
   }
 }

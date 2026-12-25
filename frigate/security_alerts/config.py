@@ -1,5 +1,6 @@
 """Validated security policy and delivery configuration."""
 
+import hashlib
 import re
 from datetime import date
 from typing import Annotated, Literal, Self
@@ -43,6 +44,11 @@ class Rule(Settings):
     min_duration_seconds: int = Field(default=0, ge=0, le=3600)
     correlation_seconds: int = Field(default=0, ge=0, le=300)
     verify: bool = True
+
+    @property
+    def revision(self) -> str:
+        """Identify these exact values, so answers about older ones stay apart."""
+        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()[:16]
 
     @model_validator(mode="after")
     def validate_rule(self) -> Self:
