@@ -86,7 +86,8 @@ function useStamp() {
   const { data: config } = useSWR<FrigateConfig>("config", {
     revalidateOnFocus: false,
   });
-  const timeZone = config?.ui.timezone;
+  // The recorder sends null when no time zone is configured
+  const timeZone = config?.ui.timezone ?? undefined;
   return useMemo(() => {
     const format = new Intl.DateTimeFormat(i18n.language, {
       dateStyle: "medium",
