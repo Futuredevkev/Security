@@ -18,12 +18,18 @@ from .db import DatabaseBusy, InvalidDatabase
 from .reward_notices import (
     MAX_BATCH_SIZE,
     NoticeTransport,
+    PollCursor,
     dispatch_batch,
+    poll_accepted_dispatches,
     reconcile_unknown_dispatches,
 )
 from .runtime import Runtime
 
 logger = logging.getLogger(__name__)
+
+# About four minutes. An SMS normally arrives in seconds, and each poll is one
+# request to the provider for every message still on its way
+ACCEPTED_POLL_TICKS = 240
 
 
 class RewardDispatcher:
@@ -65,6 +71,7 @@ class RewardDispatcher:
     def _run(self) -> None:
         delay = 1.0
         ticks = 0
+        unknown, accepted = PollCursor(), PollCursor()
         while not self.stop_signal.wait(delay):
             try:
                 if not self.runtime.space_available():
@@ -82,7 +89,13 @@ class RewardDispatcher:
                     reconcile_unknown_dispatches(
                         self.runtime.service,
                         transports=self.transports,
-                        max_batch=MAX_BATCH_SIZE,
+                        cursor=unknown,
+                    )
+                if ticks % ACCEPTED_POLL_TICKS == 0:
+                    poll_accepted_dispatches(
+                        self.runtime.service,
+                        transports=self.transports,
+                        cursor=accepted,
                     )
             except (DatabaseBusy, InvalidDatabase, sqlite3.Error, OSError) as exc:
                 delay = min(30.0, max(1.0, delay * 2.0))

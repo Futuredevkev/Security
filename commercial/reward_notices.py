@@ -114,6 +114,8 @@ MAX_BATCH_SIZE = 25
 MAX_RESENDS = 2
 RESEND_COOLDOWN_SECONDS = 300
 CALLBACK_REPLAY_WINDOW_SECONDS = 86400
+# Carriers stop trying to deliver an SMS within three days
+ACCEPTED_POLL_SECONDS = 3 * 86400
 _SCOPE = "organization_id=? AND branch_id=?"
 _PROVIDER_REF_RE = re.compile(r"^[A-Za-z0-9_.:/+=-]{1,128}$")
 _NON_TERMINAL_DISPATCH_STATES = ("pending_review", "queued", "transient_failed")
@@ -1681,6 +1683,27 @@ def _claim_dispatches_in_tx(
             continue
 
         if not _policy_channel_enabled(policy, channel):
+            if _enqueue_authorized_fallback_in_tx(
+                conn,
+                settings,
+                notice_id=nid,
+                org=org,
+                branch=branch,
+                now_ts=now_ts,
+                cause="channel_disabled",
+            ):
+                _transition_dispatch_terminal_in_tx(
+                    conn,
+                    did,
+                    nid,
+                    org,
+                    branch,
+                    channel,
+                    "cancelled",
+                    "channel_disabled",
+                    now_ts,
+                )
+                continue
             conn.execute(
                 """UPDATE reward_notice_dispatch
                    SET next_attempt_ts=?, last_reason='provider_not_configured', updated_ts=?
@@ -1891,6 +1914,16 @@ def _claim_dispatches_in_tx(
                 "retry_budget_exhausted",
                 now_ts,
             )
+            _enqueue_authorized_fallback_in_tx(
+                conn,
+                settings,
+                notice_id=nid,
+                org=org,
+                branch=branch,
+                now_ts=now_ts,
+                cause="retry_budget_exhausted",
+            )
+            recompute_notice_state_in_tx(conn, nid, now_ts)
             continue
 
         cur = conn.execute(
@@ -2124,8 +2157,15 @@ def _enqueue_authorized_fallback_in_tx(
     org: str,
     branch: str,
     now_ts: int,
+    cause: Literal[
+        "permanent_rejected", "retry_budget_exhausted", "channel_disabled"
+    ] = "permanent_rejected",
 ) -> str | None:
-    """Queue the next authorized fallback channel under the same logical notice."""
+    """Queue the next authorized fallback channel under the same logical notice.
+
+    Every cause means that the previous channel certainly delivered nothing. An
+    unknown outcome never gets here, because the customer may have the message.
+    """
     notice = conn.execute(
         """SELECT installation_id, subject_key, award_id, customer_id,
                   purpose, occurrence, delivery_strategy, expires_ts
@@ -2210,7 +2250,11 @@ def _enqueue_authorized_fallback_in_tx(
             destination_version=decision.destination_version,
             consent_version=decision.consent_version,
             rehearsal=bool(policy["rehearsal"]),
-            last_reason="fallback_after_permanent_rejection",
+            last_reason=(
+                "fallback_after_permanent_rejection"
+                if cause == "permanent_rejected"
+                else f"fallback_after_{cause}"
+            ),
             ts=now_ts,
         )
         if created is not None:
@@ -2224,7 +2268,7 @@ def _enqueue_authorized_fallback_in_tx(
                 actor_id=None,
                 action="fallback_queued",
                 channel=ch,
-                reason="previous_permanent_rejected",
+                reason=f"previous_{cause}",
             )
             return created
     return None
@@ -2412,6 +2456,16 @@ def _record_results_in_tx(
                     channel=item.channel,
                     reason=final_reason,
                 )
+                if final_reason == "retry_budget_exhausted":
+                    _enqueue_authorized_fallback_in_tx(
+                        conn,
+                        settings,
+                        notice_id=item.notice_id,
+                        org=item.organization_id,
+                        branch=item.branch_id,
+                        now_ts=finished_ts,
+                        cause="retry_budget_exhausted",
+                    )
             else:
                 conn.execute(
                     """UPDATE reward_notice_dispatch
@@ -2771,29 +2825,41 @@ def apply_provider_status_in_tx(
     return {"applied": True, "state": outcome}
 
 
-def reconcile_unknown_dispatches(
+@dataclass(slots=True)
+class PollCursor:
+    """Remember where the last poll ended, so every dispatch gets its turn."""
+
+    after: str = ""
+
+
+def _poll_dispatches(
     service: Service,
     *,
+    condition: str,
+    params: tuple[object, ...],
+    outcomes: frozenset[str],
     transports: Mapping[ExternalChannel, NoticeTransport] | None,
-    now_fn: Callable[[], int] = now,
-    max_batch: int = MAX_BATCH_SIZE,
+    cursor: PollCursor | None,
+    now_fn: Callable[[], int],
+    max_batch: int,
 ) -> int:
-    """Poll outbound provider status for unknown_outcome dispatches without holding DB locks."""
+    """Ask providers about earlier dispatches without holding DB locks."""
     if not transports:
         return 0
+    position = cursor or PollCursor()
+    limit = max(1, min(max_batch, MAX_BATCH_SIZE))
     with service.store() as store:
         rows = store.conn.execute(
-            """SELECT d.id, d.organization_id, d.channel, d.idempotency_key,
+            f"""SELECT d.id, d.organization_id, d.channel, d.idempotency_key,
                       d.provider_name, d.provider_ref, n.installation_id
                FROM reward_notice_dispatch d
                JOIN reward_notice n ON n.id=d.notice_id
-               WHERE d.state='unknown_outcome' AND d.rehearsal=0
-                 AND d.provider_ref IS NOT NULL
-               ORDER BY d.updated_ts ASC LIMIT ?""",
-            (max(1, min(max_batch, MAX_BATCH_SIZE)),),
+               WHERE {condition} AND d.rehearsal=0
+                 AND d.provider_ref IS NOT NULL AND d.id>?
+               ORDER BY d.id LIMIT ?""",
+            (*params, position.after, limit),
         ).fetchall()
-    if not rows:
-        return 0
+    position.after = str(rows[-1]["id"]) if len(rows) == limit else ""
     updates: list[tuple[sqlite3.Row, TransportResult]] = []
     for row in rows:
         channel: ExternalChannel = str(row["channel"])  # type: ignore[assignment]
@@ -2809,11 +2875,7 @@ def reconcile_unknown_dispatches(
             )
         except (OSError, TimeoutError, ValueError):
             continue
-        if polled is not None and polled.outcome in (
-            "provider_accepted",
-            "delivery_confirmed",
-            "permanent_rejected",
-        ):
+        if polled is not None and polled.outcome in outcomes:
             updates.append((row, polled))
     if not updates:
         return 0
@@ -2845,6 +2907,54 @@ def reconcile_unknown_dispatches(
             if res.get("applied"):
                 applied += 1
     return applied
+
+
+def reconcile_unknown_dispatches(
+    service: Service,
+    *,
+    transports: Mapping[ExternalChannel, NoticeTransport] | None,
+    now_fn: Callable[[], int] = now,
+    max_batch: int = MAX_BATCH_SIZE,
+    cursor: PollCursor | None = None,
+) -> int:
+    """Poll the status of dispatches whose outcome is unknown.
+
+    A dispatch without a provider reference cannot be asked about. It waits for
+    the owner to resolve it.
+    """
+    return _poll_dispatches(
+        service,
+        condition="d.state='unknown_outcome'",
+        params=(),
+        outcomes=frozenset(
+            {"provider_accepted", "delivery_confirmed", "permanent_rejected"}
+        ),
+        transports=transports,
+        cursor=cursor,
+        now_fn=now_fn,
+        max_batch=max_batch,
+    )
+
+
+def poll_accepted_dispatches(
+    service: Service,
+    *,
+    transports: Mapping[ExternalChannel, NoticeTransport] | None,
+    now_fn: Callable[[], int] = now,
+    max_batch: int = MAX_BATCH_SIZE,
+    cursor: PollCursor | None = None,
+) -> int:
+    """Poll the final result of accepted SMS, the only channel that offers it."""
+    return _poll_dispatches(
+        service,
+        condition="d.channel='sms' AND d.state='provider_accepted' AND d.accepted_ts>?",
+        params=(now_fn() - ACCEPTED_POLL_SECONDS,),
+        outcomes=frozenset({"delivery_confirmed", "permanent_rejected"}),
+        transports=transports,
+        cursor=cursor,
+        now_fn=now_fn,
+        max_batch=max_batch,
+    )
 
 
 def prune_old_attempts_in_tx(

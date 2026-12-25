@@ -34,6 +34,7 @@ from pydantic import SecretStr, ValidationError
 
 from commercial import (
     admin,
+    callbacks,
     contact_preferences,
     portal,
     reward_notices,
@@ -47,7 +48,7 @@ from commercial.models import (
     SmsCredentials,
     SmsSettings,
 )
-from commercial.reward_notices import DispatchMessage, NoticeTransport
+from commercial.reward_notices import DispatchMessage, NoticeTransport, TransportResult
 from commercial.reward_sms import (
     SmsNoticeTransport,
     SmsSegmentLimitError,
@@ -70,6 +71,7 @@ from commercial.tests.test_campaigns import command, edition
 from commercial.tests.test_portal import PORTAL, PortalFixture
 from commercial.tests.test_reward_notices import FakeTransport
 
+HOOKS = "https://hooks.example.test"
 SENTINEL_PHONE = "+59899445566"
 SENTINEL_EMAIL = "winner.sms.fallback@example.test"
 SENTINEL_AUTH_SECRET = "TwilioAuthToken-SuperSecret-998877!"
@@ -1986,6 +1988,164 @@ class TestSmsEndToEndAndCallbacks(PortalFixture):
             ).fetchone()
             self.assertEqual(str(disp_after["state"]), "cancelled")
             self.assertEqual(str(disp_after["last_reason"]), "award_redeemed")
+
+    def _callback_client(self) -> TestClient:
+        settings = self.config.model_copy(update={"callback_origin": HOOKS})
+        return self.enterContext(TestClient(callbacks.create_app(settings)))
+
+    def _suppressed(self) -> int:
+        with self.db.transaction() as conn:
+            return int(
+                conn.execute(
+                    "SELECT count(*) FROM customer_contact_suppression WHERE channel='sms'"
+                ).fetchone()[0]
+            )
+
+    def test_callback_server_applies_only_signed_events(self) -> None:
+        _, _, notice_id, _ = self._seed_available_sms_notice()
+        version = self._notice_read("detail", notice_id=notice_id)["version"]
+        self._notice_write("dispatch_now", notice_id=notice_id, version=version)
+        sid = self._notice_read("detail", notice_id=notice_id)["dispatches"][0][
+            "provider_ref"
+        ]
+        client = self._callback_client()
+
+        def send(path: str, key: str = SENTINEL_WEBHOOK_SECRET, **form: str) -> int:
+            fields = {"AccountSid": TWILIO_ACCOUNT_SID, **form}
+            signature = _sign_twilio(HOOKS + path, fields, key)
+            return client.post(
+                path, data=fields, headers={"X-Twilio-Signature": signature}
+            ).status_code
+
+        def state() -> str:
+            return str(self._notice_read("detail", notice_id=notice_id)["state"])
+
+        delivered = {"MessageSid": sid, "MessageStatus": "delivered"}
+        self.assertEqual(send(callbacks.SMS_STATUS, "forged", **delivered), 403)
+        self.assertEqual(state(), "provider_accepted")
+        # The result of a verification code belongs to no notice
+        other = {**delivered, "MessageSid": "SM" + "0" * 32}
+        self.assertEqual(send(callbacks.SMS_STATUS, **other), 204)
+        self.assertEqual(state(), "provider_accepted")
+        for _ in range(2):
+            self.assertEqual(send(callbacks.SMS_STATUS, **delivered), 204)
+        self.assertEqual(state(), "delivery_confirmed")
+
+        before = self._suppressed()
+        reply = {"MessageSid": "SM" + "1" * 32, "From": SENTINEL_PHONE}
+        self.assertEqual(
+            send(callbacks.SMS_MESSAGES, Body="gracias ñandú", **reply), 204
+        )
+        self.assertEqual(
+            send(callbacks.SMS_MESSAGES, "forged", Body="STOP", **reply), 403
+        )
+        self.assertEqual(self._suppressed(), before)
+        self.assertEqual(send(callbacks.SMS_MESSAGES, Body="STOP", **reply), 204)
+        self.assertEqual(self._suppressed(), before + 1)
+
+        self.assertEqual(
+            client.post(callbacks.SMS_STATUS, content=b"x" * 70_000).status_code, 413
+        )
+        self.assertEqual(client.post(callbacks.WHATSAPP).status_code, 404)
+        self.assertEqual(client.get("/api/v1/session").status_code, 404)
+
+    def test_callback_server_needs_matching_configuration(self) -> None:
+        hooks = {"callback_origin": HOOKS}
+        elsewhere = self._twilio_settings(
+            status_callback_url="https://other.example.org/callbacks/sms/status"
+        )
+        for changes in ({}, {**hooks, "sms": None}, {**hooks, "sms": elsewhere}):
+            with self.assertRaises(ValueError):
+                callbacks.create_app(self.config.model_copy(update=changes))
+
+    def _fallback(self, transport: FakeTransport) -> list[Row]:
+        """Run the last allowed SMS attempt and return every dispatch."""
+        _, _, notice_id, _ = self._seed_available_sms_notice(
+            include_verified_email=True
+        )
+        with self.db.transaction(write=True) as conn:
+            conn.execute(
+                "UPDATE reward_notice_dispatch SET attempt_count=max_attempts-1"
+            )
+        reward_notices.dispatch_batch(
+            Service(self.config),
+            transports={"sms": transport, "email": FakeTransport("mail")},
+            now_fn=lambda: self._closed_ts + 60,
+        )
+        detail = self._notice_read("detail", notice_id=notice_id)
+        return list(detail["dispatches"])
+
+    def test_exhausted_retries_use_the_next_authorized_channel(self) -> None:
+        busy = TransportResult(
+            outcome="transient_failed", provider_name="sms", reason="busy"
+        )
+        found = self._fallback(FakeTransport("sms", [busy]))
+        self.assertEqual(
+            [(d["channel"], d["state"], d["last_reason"]) for d in found],
+            [
+                ("sms", "expired", "retry_budget_exhausted"),
+                ("email", "queued", "fallback_after_retry_budget_exhausted"),
+            ],
+        )
+
+    def test_uncertain_result_never_uses_another_channel(self) -> None:
+        lost = TransportResult(
+            outcome="unknown_outcome", provider_name="sms", reason="lost"
+        )
+        found = self._fallback(FakeTransport("sms", [lost]))
+        self.assertEqual([d["state"] for d in found], ["unknown_outcome"])
+
+    def test_disabled_channel_uses_the_next_authorized_one(self) -> None:
+        _, _, notice_id, _ = self._seed_available_sms_notice(
+            include_verified_email=True
+        )
+        policy = self._notice_read("policy")["policy"]
+        self._notice_write(
+            "configure_policy",
+            version=policy["version"],
+            dispatcher_enabled=True,
+            paused=False,
+            rehearsal=False,
+            sms_enabled=False,
+            email_enabled=True,
+            quiet_start_hour=0,
+            quiet_end_hour=0,
+        )
+        sms = FakeTransport("sms")
+        reward_notices.dispatch_batch(
+            Service(self.config),
+            transports={"sms": sms, "email": FakeTransport("mail")},
+            now_fn=lambda: self._closed_ts + 60,
+        )
+        found = self._notice_read("detail", notice_id=notice_id)["dispatches"]
+        self.assertEqual(
+            [(d["channel"], d["state"]) for d in found],
+            [("sms", "cancelled"), ("email", "queued")],
+        )
+        self.assertEqual(sms.sent, [])
+
+    def test_polling_gives_every_dispatch_a_turn(self) -> None:
+        busy = TransportResult(
+            outcome="permanent_rejected", provider_name="sms", reason="busy"
+        )
+        self._fallback(FakeTransport("sms", [busy]))
+        with self.db.transaction(write=True) as conn:
+            conn.execute(
+                "UPDATE reward_notice_dispatch"
+                " SET state='unknown_outcome', provider_ref=channel"
+            )
+        silent = FakeTransport("any")
+        cursor = reward_notices.PollCursor()
+        for _ in range(5):
+            reward_notices.reconcile_unknown_dispatches(
+                Service(self.config),
+                transports={"sms": silent, "email": silent},
+                max_batch=1,
+                cursor=cursor,
+            )
+        asked = [call[1] for call in silent.reconcile_calls]
+        self.assertEqual({"sms", "email"}, set(asked[:2]))
+        self.assertGreaterEqual(len(asked), 4)
 
 
 if __name__ == "__main__":

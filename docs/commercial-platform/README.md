@@ -7,7 +7,7 @@ Phases 0 through 3 are integrated locally on `codex/commercial-platform`. For ph
 Phase 3 Customers is optional and off by default. See the [staff guide and API](customers.md) and [validation record](phase-03.md).
 
 Phase 4 is on a separate local branch. See [checkout and recovery](sales.md),
-[loyalty accounting](loyalty.md), [customer portal](portal.md) and
+[loyalty accounting](loyalty.md), [customer portal](portal.md), [provider callbacks](callbacks.md) and
 [synthetic evidence](phase-04.md). Read the latest [handoff](handoff.md)
 before starting the next phase.
 

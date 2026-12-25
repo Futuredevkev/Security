@@ -1278,58 +1278,12 @@ def poll_accepted_sms_dispatches(
     active = transport or sms_transport_from_settings(service.settings)
     if active is None:
         return 0
-    with service.store() as store:
-        rows = store.conn.execute(
-            """SELECT d.id, d.organization_id, d.idempotency_key,
-                      d.provider_name, d.provider_ref, n.installation_id
-               FROM reward_notice_dispatch d
-               JOIN reward_notice n ON n.id=d.notice_id
-               WHERE d.channel='sms' AND d.state='provider_accepted'
-                 AND d.rehearsal=0 AND d.provider_ref IS NOT NULL
-               ORDER BY d.updated_ts ASC LIMIT ?""",
-            (max(1, min(max_batch, MAX_BATCH_SIZE)),),
-        ).fetchall()
-    if not rows:
-        return 0
-    updates: list[tuple[sqlite3.Row, TransportResult]] = []
-    for row in rows:
-        polled = active.reconcile(
-            organization_id=str(row["organization_id"]),
-            channel="sms",
-            idempotency_key=str(row["idempotency_key"]),
-            provider_ref=str(row["provider_ref"]),
-        )
-        if polled is not None and polled.outcome in (
-            "delivery_confirmed",
-            "permanent_rejected",
-        ):
-            updates.append((row, polled))
-    if not updates:
-        return 0
-    stamp = reward_notices.now() if now_ts is None else now_ts
-    applied = 0
-    with service.store(write=True) as store:
-        for row, polled in updates:
-            if polled.outcome not in ("delivery_confirmed", "permanent_rejected"):
-                continue
-            try:
-                res = reward_notices.apply_provider_status_in_tx(
-                    store.conn,
-                    service.settings,
-                    organization_id=str(row["organization_id"]),
-                    installation_id=str(row["installation_id"]),
-                    provider_name=str(row["provider_name"] or polled.provider_name),
-                    provider_ref=str(row["provider_ref"]),
-                    outcome=polled.outcome,
-                    reason=polled.reason,
-                    now_ts=stamp,
-                    record_provider_suppression=polled.record_provider_suppression,
-                )
-            except Refusal:
-                continue
-            if res.get("applied"):
-                applied += 1
-    return applied
+    return reward_notices.poll_accepted_dispatches(
+        service,
+        transports={"sms": active},
+        now_fn=reward_notices.now if now_ts is None else lambda: now_ts,
+        max_batch=max_batch,
+    )
 
 
 def validate_sms_config(settings: Settings) -> Row:

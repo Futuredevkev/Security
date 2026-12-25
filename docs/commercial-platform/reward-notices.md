@@ -50,7 +50,7 @@ Manual contact logged by an owner (`reward_manual_contact`: `in_person`, `phone_
 
 - `notice_mode`: `"local_only"`, `"manual"` (default), or `"automatic"`.
 - `delivery_strategy`:
-  - `"preferred_with_fallback"` (default): selects the customer's preferred eligible external channel first (otherwise ordered `whatsapp`, `push`, `sms`, `email`), falling back to the next authorized enabled channel strictly after a conclusive `permanent_rejected` outcome. Never falls back blindly on `unknown_outcome`, `transient_failed`, or customer opt-out.
+  - `"preferred_with_fallback"` (default): selects the customer's preferred eligible external channel first (otherwise ordered `whatsapp`, `push`, `sms`, `email`), falling back to the next authorized enabled channel only when the previous one certainly delivered nothing: a conclusive `permanent_rejected` outcome, an exhausted retry budget, or a channel the owner turned off. Never falls back on `unknown_outcome`, while retries remain, or on customer opt-out.
   - `"all_authorized_channels"` (opt-in): queues one deduplicated dispatch per individually verified and consented external channel enabled by the organization, bounded by per-customer daily caps, per-organization hourly caps, quiet hours, and immediate cancellation upon redemption or revocation.
 
 ## 4. Optional Supervised Local Dispatcher

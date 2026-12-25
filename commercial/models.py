@@ -979,6 +979,7 @@ class Settings(Input):
     synthetic_assistance: bool = False
     team: bool = False
     portal_origin: str | None = None
+    callback_origin: str | None = None
 
     @model_validator(mode="after")
     def boundaries(self) -> "Settings":
@@ -994,6 +995,10 @@ class Settings(Input):
                 raise ValueError(
                     "A separate portal hostname and enabled sales and customers are required"
                 )
+        if self.callback_origin is not None:
+            self.validate_origin(self.callback_origin)
+            if self.callback_origin in (self.origin, self.portal_origin):
+                raise ValueError("A separate callback hostname is required")
         if self.private_profiles and not self.customers:
             raise ValueError("Enabled customers are required for private profiles")
         if self.private_keyring is not None and self.private_keyring_file is not None:

@@ -1395,32 +1395,39 @@ def apply_verified_whatsapp_webhook_in_tx(
 
     status_results: list[Row] = []
     for event in batch.statuses:
-        if abs(stamp - event.callback_ts) > max_skew_seconds:
-            raise Refusal(409, "stale_callback")
-        if event.status == "read":
-            res = _apply_whatsapp_read_event_in_tx(
-                conn,
-                settings,
-                organization_id=organization_id,
-                installation_id=installation_id,
-                provider_name=wa.provider_name,
-                event=event,
-                stamp=stamp,
-            )
-        else:
-            res = reward_notices.apply_provider_status_in_tx(
-                conn,
-                settings,
-                organization_id=organization_id,
-                installation_id=installation_id,
-                provider_name=wa.provider_name,
-                provider_ref=event.provider_ref,
-                outcome=event.outcome,
-                reason=event.reason,
-                callback_ts=event.callback_ts,
-                now_ts=stamp,
-                record_provider_suppression=event.record_provider_suppression,
-            )
+        # One request groups many events. An old result, or the result of a
+        # verification code, must not discard an opt-out that travels with it
+        try:
+            if abs(stamp - event.callback_ts) > max_skew_seconds:
+                raise Refusal(409, "stale_callback")
+            if event.status == "read":
+                res = _apply_whatsapp_read_event_in_tx(
+                    conn,
+                    settings,
+                    organization_id=organization_id,
+                    installation_id=installation_id,
+                    provider_name=wa.provider_name,
+                    event=event,
+                    stamp=stamp,
+                )
+            else:
+                res = reward_notices.apply_provider_status_in_tx(
+                    conn,
+                    settings,
+                    organization_id=organization_id,
+                    installation_id=installation_id,
+                    provider_name=wa.provider_name,
+                    provider_ref=event.provider_ref,
+                    outcome=event.outcome,
+                    reason=event.reason,
+                    callback_ts=event.callback_ts,
+                    now_ts=stamp,
+                    record_provider_suppression=event.record_provider_suppression,
+                )
+        except Refusal as exc:
+            if exc.code not in ("stale_callback", "not_found"):
+                raise
+            res = {"applied": False, "reason": exc.code}
         status_results.append(
             {
                 "provider_ref": event.provider_ref,
@@ -1431,8 +1438,11 @@ def apply_verified_whatsapp_webhook_in_tx(
 
     opt_out_results: list[Row] = []
     for opt in batch.opt_outs:
-        if abs(stamp - opt.callback_ts) > max_skew_seconds:
-            raise Refusal(409, "stale_callback")
+        stale = abs(stamp - opt.callback_ts) > max_skew_seconds
+        if stale and opt.action == "start":
+            opt_out_results.append({"action": "start", "reason": "stale_callback"})
+            continue
+        # A late STOP still counts, for example after an outage of this server
         if opt.action == "stop":
             applied_opt = (
                 contact_preferences.apply_provider_opt_out_by_destination_in_tx(

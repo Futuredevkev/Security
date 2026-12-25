@@ -32,6 +32,7 @@ from pydantic import SecretStr, ValidationError
 
 from commercial import (
     admin,
+    callbacks,
     contact_preferences,
     portal,
     reward_notices,
@@ -1612,17 +1613,17 @@ class TestWhatsAppEndToEnd(PortalFixture):
             self.assertEqual(err_inst.exception.code, "installation_mismatch")
 
             stale_raw = _status_payload("delivered", ts_val=now_ts - 600)
-            with self.assertRaises(Refusal) as err_stale:
-                apply_verified_whatsapp_webhook_in_tx(
-                    conn,
-                    self.config,
-                    organization_id=self.org,
-                    installation_id=inst_id,
-                    raw_body=stale_raw,
-                    signature_header=_sign_meta_webhook(stale_raw, SENTINEL_APP_SECRET),
-                    now_ts=now_ts,
-                )
-            self.assertEqual(err_stale.exception.code, "stale_callback")
+            res_stale = apply_verified_whatsapp_webhook_in_tx(
+                conn,
+                self.config,
+                organization_id=self.org,
+                installation_id=inst_id,
+                raw_body=stale_raw,
+                signature_header=_sign_meta_webhook(stale_raw, SENTINEL_APP_SECRET),
+                now_ts=now_ts,
+            )
+            self.assertFalse(res_stale["statuses"][0]["applied"])
+            self.assertEqual(res_stale["statuses"][0]["reason"], "stale_callback")
 
         # 6. Zero PII/secrets persisted anywhere in SQLite database bytes.
         raw_db = self.config.database.read_bytes()
@@ -2156,6 +2157,86 @@ class TestWhatsAppEndToEnd(PortalFixture):
             ).fetchone()
             self.assertEqual(str(disp_after["state"]), "cancelled")
             self.assertEqual(str(disp_after["last_reason"]), "award_redeemed")
+
+    def test_callback_server_handshake_and_grouped_events(self) -> None:
+        self._seed_available_whatsapp_notice()
+        settings = self.config.model_copy(
+            update={"callback_origin": "https://hooks.example.test"}
+        )
+        client = self.enterContext(TestClient(callbacks.create_app(settings)))
+        query = {
+            "hub.mode": "subscribe",
+            "hub.verify_token": callbacks.verify_token(settings),
+            "hub.challenge": "1158201444",
+        }
+        reply = client.get(callbacks.WHATSAPP, params=query)
+        self.assertEqual((reply.status_code, reply.text), (200, "1158201444"))
+        for wrong in (
+            {"hub.verify_token": "ñ"},
+            {"hub.mode": "other"},
+            {"hub.challenge": "<b>"},
+        ):
+            reply = client.get(callbacks.WHATSAPP, params={**query, **wrong})
+            self.assertEqual(reply.status_code, 403)
+
+        def suppressed() -> int:
+            with self.db.transaction() as conn:
+                return int(
+                    conn.execute(
+                        "SELECT count(*) FROM customer_contact_suppression"
+                        " WHERE channel='whatsapp'"
+                    ).fetchone()[0]
+                )
+
+        # An unknown result travels with a STOP that waited out a long outage
+        late = str(int(time.time()) - 7200)
+        body = json.dumps(
+            {
+                "object": "whatsapp_business_account",
+                "entry": [
+                    {
+                        "id": WABA_ID,
+                        "changes": [
+                            {
+                                "field": "messages",
+                                "value": {
+                                    "messaging_product": "whatsapp",
+                                    "metadata": {"phone_number_id": PHONE_NUMBER_ID},
+                                    "statuses": [
+                                        {
+                                            "id": "wamid.UNKNOWN0001==",
+                                            "status": "delivered",
+                                            "timestamp": str(int(time.time())),
+                                        }
+                                    ],
+                                    "messages": [
+                                        {
+                                            "from": SENTINEL_PHONE_DIGITS,
+                                            "id": "wamid.INBOUND0001==",
+                                            "timestamp": late,
+                                            "type": "text",
+                                            "text": {"body": "STOP"},
+                                        }
+                                    ],
+                                },
+                            }
+                        ],
+                    }
+                ],
+            }
+        ).encode()
+        before = suppressed()
+        for secret, status, added in (
+            ("forged-secret-0000", 403, 0),
+            (SENTINEL_APP_SECRET, 204, 1),
+        ):
+            reply = client.post(
+                callbacks.WHATSAPP,
+                content=body,
+                headers={"X-Hub-Signature-256": _sign_meta_webhook(body, secret)},
+            )
+            self.assertEqual(reply.status_code, status, reply.text)
+            self.assertEqual(suppressed(), before + added)
 
 
 if __name__ == "__main__":
