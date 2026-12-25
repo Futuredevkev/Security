@@ -35,6 +35,7 @@ from . import (
     sales,
     sales_inputs,
     staff_chat,
+    staff_notices,
     team,
 )
 from .contact_preferences import ExternalChannel
@@ -118,6 +119,7 @@ def create_app(
         resolved_transports or None
     )
     dispatcher = RewardDispatcher(runtime, transports=active_transports)
+    notifier = staff_notices.Notifier(service, runtime.space_available)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -129,10 +131,12 @@ def create_app(
             checks = Verification(runtime)
             checks.start()
             dispatcher.start()
+            notifier.start()
             logger.info("Commercial administration ready")
             try:
                 yield
             finally:
+                await run_in_threadpool(notifier.stop)
                 await run_in_threadpool(dispatcher.stop)
                 await run_in_threadpool(checks.stop)
                 await run_in_threadpool(runtime.stop)
@@ -432,6 +436,11 @@ def create_app(
     def mobile_orders(body: orders.Command, session: _Auth, key: _Key) -> Row:
         """Review orders or perform one authorized transition."""
         return orders.execute(service, session, body, str(key))
+
+    @api.post("/staff/notices")
+    def read_staff_notices(body: staff_notices.Command, session: _Auth) -> Row:
+        """List or acknowledge the notices addressed to this worker."""
+        return staff_notices.execute(service, session, body)
 
     @api.post("/sales/import")
     def pos_import(body: import_inputs.Command, session: _Auth) -> Row:

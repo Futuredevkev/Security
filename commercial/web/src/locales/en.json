@@ -907,7 +907,23 @@
     "resolve": "Resolve appeal",
     "view": "Read staff period"
   },
+  "staffNotices": {
+    "title": "Notices",
+    "unread_one": "Notices, {{count}} unread",
+    "unread_other": "Notices, {{count}} unread",
+    "empty": "No notices. Returned orders and items that need attention appear here.",
+    "open": "Go to sales",
+    "read": "Mark as read",
+    "chatFailed_one": "{{count}} message to the store chat was not confirmed in the last day.",
+    "chatFailed_other": "{{count}} messages to the store chat were not confirmed in the last day.",
+    "event": {
+      "order_returned": "An order was returned to you",
+      "sale_disputed": "A seller disputes an assigned sale",
+      "reward_attention": "A reward notice could not be confirmed"
+    }
+  },
   "pos": {
+    "pendingBadge": "pending",
     "incentives": "Incentives",
     "orders": "Orders",
     "codeExpired": "Code expired. Your purchase was kept. Scan again to identify the customer.",

@@ -113,7 +113,9 @@ function button(page: Page, name: string) {
 }
 // A sales tab gains a pending count in its name once the count loads.
 function salesTab(page: Page, name: "Approvals" | "Orders") {
-  return page.getByRole("button", { name: new RegExp(`^${name}\\s*\\d*$`) });
+  return page.getByRole("button", {
+    name: new RegExp(`^${name}(\\s*\\d+ pending)?$`),
+  });
 }
 async function navigate(page: Page, name: string, redirected = false) {
   const menu = page.locator("#section-menu");
@@ -1183,9 +1185,11 @@ test("orders: separate seller and register recover a lost confirmation", async (
     await expect(cashier.getByRole("article")).toContainText("Reference");
     await expect(cashier.getByRole("article")).not.toContainText(token);
     await expect(
-      cashier.getByRole("button", { name: /^Orders\s+1$/ }),
+      cashier.getByRole("button", { name: /^Orders\s+1 pending$/ }),
     ).toBeVisible();
-    await cashier.getByRole("button", { name: /^Orders(\s+\d+)?$/ }).click();
+    await cashier
+      .getByRole("button", { name: /^Orders(\s+\d+ pending)?$/ })
+      .click();
     await cashier.getByLabel("Order code").fill(token);
     await cashier.getByLabel("Order code").press("Enter");
     await cashier.getByLabel("Receipt number").fill("TEST-LOST-ACK");
@@ -1305,9 +1309,11 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await button(cashier, "Open shift").click();
     await expect(cashier.getByText(/Expected cash ·/)).toBeVisible();
     await expect(
-      cashier.getByRole("button", { name: /^Orders\s+1$/ }),
+      cashier.getByRole("button", { name: /^Orders\s+1 pending$/ }),
     ).toBeVisible();
-    await cashier.getByRole("button", { name: /^Orders(\s+\d+)?$/ }).click();
+    await cashier
+      .getByRole("button", { name: /^Orders(\s+\d+ pending)?$/ })
+      .click();
     await cashier.getByLabel("Order code").fill(token);
     await cashier.getByLabel("Order code").press("Enter");
     await button(cashier, "Review purchase").click();
@@ -1321,6 +1327,17 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     ).toBeVisible();
     await expect(seller1.getByText(ids.seller1).first()).toBeVisible();
     await button(seller1, "Dispute").click();
+    await expect(button(seller1, "Dispute")).toHaveCount(0);
+    await page.getByRole("button", { name: /^Notices/ }).click();
+    const notices = page.getByRole("dialog", { name: "Notices" });
+    await expect(
+      notices.getByText("A seller disputes an assigned sale"),
+    ).toBeVisible();
+    await button(page, "Mark as read").click();
+    await expect(button(page, "Mark as read")).toHaveCount(0);
+    await button(page, "Go to sales").click();
+    await expect(notices).toHaveCount(0);
+    await expect(button(page, "Notices")).toBeVisible();
     await button(page, "Refresh").click();
     await page
       .getByRole("button", { name: /^Review required · [a-f0-9]{32}$/ })

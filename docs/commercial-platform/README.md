@@ -7,7 +7,7 @@ Phases 0 through 3 are integrated locally on `codex/commercial-platform`. For ph
 Phase 3 Customers is optional and off by default. See the [staff guide and API](customers.md) and [validation record](phase-03.md).
 
 Phase 4 is on a separate local branch. See [checkout and recovery](sales.md),
-[loyalty accounting](loyalty.md), [customer portal](portal.md), [provider callbacks](callbacks.md) and
+[loyalty accounting](loyalty.md), [customer portal](portal.md), [provider callbacks](callbacks.md), [staff notices](staff-notices.md) and
 [synthetic evidence](phase-04.md). Read the latest [handoff](handoff.md)
 before starting the next phase.
 
@@ -39,4 +39,4 @@ and the [fictional store pilot](phase-13.md). Field validation remains open.
 
 See the [desktop CPU and NVIDIA comparison](desktop-rtx4060.md).
 
-For rewards, private profiles, optional contact channels, schema 20 recovery validation, and the transversal operational flow audit, see [rewards-contact-design.md](rewards-contact-design.md), [private-profiles.md](private-profiles.md), [reward-notices.md](reward-notices.md), [rewards-operations-guide.md](rewards-operations-guide.md), and [operational-flow-audit.md](operational-flow-audit.md).
+For rewards, private profiles, optional contact channels, recovery validation, and the transversal operational flow audit, see [rewards-contact-design.md](rewards-contact-design.md), [private-profiles.md](private-profiles.md), [reward-notices.md](reward-notices.md), [rewards-operations-guide.md](rewards-operations-guide.md), and [operational-flow-audit.md](operational-flow-audit.md).

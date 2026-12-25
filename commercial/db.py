@@ -36,6 +36,7 @@ _MIGRATIONS = tuple(
         "019_award_vouchers.sql",
         "020_push_subscriptions.sql",
         "021_team_revoke_guard.sql",
+        "022_staff_notices.sql",
     )
 )
 _BUSY_SECONDS = 1.0

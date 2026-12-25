@@ -23,6 +23,7 @@ import {
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import "./i18n";
+import StaffNotices from "./StaffNotices";
 import "./index.css";
 import { api, code, type Session, useWrite } from "./api";
 import { Credentials, ErrorNotice, Loading } from "./Common";
@@ -227,6 +228,12 @@ function Workspace({
           </p>
         </div>
         <div className="flex items-center">
+          {session.sales && (
+            <StaffNotices
+              session={session}
+              open={() => selectSection("sales")}
+            />
+          )}
           <Options />
           <Button
             variant="ghost"

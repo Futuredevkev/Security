@@ -20,8 +20,9 @@ export function useSaleRead<T>(
   { session, ...scope }: Scope,
   body: Command,
   revision?: number,
+  interval = 0,
 ) {
-  return useRead<T>("sales/read", 0, {
+  return useRead<T>("sales/read", interval, {
     body: JSON.stringify({ ...scope, ...body }),
     csrf: session.csrf,
     revision,

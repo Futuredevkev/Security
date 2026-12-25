@@ -134,6 +134,14 @@ function Station({
     { action: "overview" },
     op.revision,
   );
+  // Only the badges follow this read, so a form being filled in never reloads
+  const live = useSaleRead<Overview>(
+    { session, branch_id: scope.branch_id, register_id: scope.register_id },
+    { action: "overview" },
+    op.revision,
+    30000,
+  );
+  const pending = live.data ?? q.data;
   const tabs = [
     "till",
     ...(["owner", "manager"].includes(session.role) ||
@@ -193,9 +201,9 @@ function Station({
         {tabs.map((k) => {
           const badge =
             k === "review"
-              ? (q.data?.pending_reviews ?? 0)
+              ? (pending?.pending_reviews ?? 0)
               : k === "orders"
-                ? (q.data?.pending_orders ?? 0)
+                ? (pending?.pending_orders ?? 0)
                 : 0;
           return (
             <Button
@@ -208,6 +216,7 @@ function Station({
                 setOrderSale(undefined);
                 setPage(k);
                 q.refresh();
+                live.refresh();
                 op.fail("");
                 op.dismiss();
               }}
@@ -216,6 +225,7 @@ function Station({
               {badge > 0 && (
                 <span className="ml-1.5 rounded-full bg-background px-1.5 py-0.5 text-xs font-semibold text-foreground">
                   {badge}
+                  <span className="sr-only"> {t("pos.pendingBadge")}</span>
                 </span>
               )}
             </Button>

@@ -2,10 +2,10 @@
 
 import json
 
-from commercial.tests.test_orders import PURCHASE, RULES, Orders
+from commercial.tests.test_orders import PURCHASE, RULES, OrdersFixture
 
 
-class TestMobileOrdersHandoff(Orders):
+class TestMobileOrdersHandoff(OrdersFixture):
     def test_return_reason_persists_in_order_and_event_and_clears_on_resend(
         self,
     ) -> None:

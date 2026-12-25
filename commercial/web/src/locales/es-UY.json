@@ -907,7 +907,23 @@
     "resolve": "Resolver reclamo",
     "view": "Consultar período del equipo"
   },
+  "staffNotices": {
+    "title": "Avisos",
+    "unread_one": "Avisos, {{count}} sin leer",
+    "unread_other": "Avisos, {{count}} sin leer",
+    "empty": "No hay avisos. Acá aparecen los pedidos devueltos y lo que necesita atención.",
+    "open": "Ir a ventas",
+    "read": "Marcar como leídos",
+    "chatFailed_one": "{{count}} mensaje al chat del local quedó sin confirmar en el último día.",
+    "chatFailed_other": "{{count}} mensajes al chat del local quedaron sin confirmar en el último día.",
+    "event": {
+      "order_returned": "Te devolvieron un pedido",
+      "sale_disputed": "Un vendedor no está de acuerdo con una venta asignada",
+      "reward_attention": "No se pudo confirmar el aviso de un premio"
+    }
+  },
   "pos": {
+    "pendingBadge": "pendientes",
     "incentives": "Incentivos",
     "orders": "Pedidos",
     "codeExpired": "El código venció. Conservamos la compra. Volvé a escanear para identificar al cliente.",

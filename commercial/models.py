@@ -548,6 +548,34 @@ class SmsCredentials(Input):
         return value
 
 
+class TelegramSettings(Input):
+    """One Telegram chat per branch, reserved for its staff."""
+
+    token_file: Path
+    chats: dict[
+        Identifier, Annotated[str, StringConstraints(pattern=r"^-?[0-9]{1,20}$")]
+    ] = Field(min_length=1, max_length=200)
+    language: Literal["es", "en"] = "es"
+    maturity: ChannelMaturity = "locally_tested"
+    api_base_url: str = "https://api.telegram.org"
+    ca_file: Path | None = None
+    timeout_seconds: int = Field(default=10, ge=2, le=30)
+
+    @field_validator("api_base_url")
+    @classmethod
+    def check_base_url(cls, value: str) -> str:
+        """Require an HTTPS address without a path or credentials."""
+        return validate_https_base_url(value)
+
+    @field_validator("token_file", "ca_file")
+    @classmethod
+    def check_file(cls, value: Path | None) -> Path | None:
+        """Keep secret files independent of the working directory."""
+        if value is not None and not value.is_absolute():
+            raise ValueError("Absolute Telegram file path required")
+        return value
+
+
 class SmsSettings(Input):
     """Configurable HTTPS TLS SMS provider settings with cost and maturity gates."""
 
@@ -980,6 +1008,7 @@ class Settings(Input):
     team: bool = False
     portal_origin: str | None = None
     callback_origin: str | None = None
+    telegram: TelegramSettings | None = None
 
     @model_validator(mode="after")
     def boundaries(self) -> "Settings":

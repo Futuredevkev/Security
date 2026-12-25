@@ -120,7 +120,7 @@ class OrderArchitecture(TestCase):
         list(TopologicalSorter(graph).static_order())
 
 
-class Orders(fixtures.SalesFixture):
+class OrdersFixture(fixtures.SalesFixture):
     def setUp(self) -> None:
         """Add an isolated seller to the sale fixture."""
         super().setUp()
@@ -163,6 +163,8 @@ class Orders(fixtures.SalesFixture):
         item = self.order("save", draft=self.draft)
         return self.order("send", id=item["id"], version=1)
 
+
+class Orders(OrdersFixture):
     def test_order_policy_scope_and_price_boundaries(self) -> None:
         """Apply the tightest cap at each step and reject stale policy snapshots."""
         owner = self.owner_session

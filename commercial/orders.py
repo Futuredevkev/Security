@@ -10,7 +10,8 @@ from uuid import uuid4
 
 from pydantic import Field
 
-from .models import Identifier, Input
+from . import staff_notices
+from .models import Identifier, Input, TelegramSettings
 from .order_rules import (
     Level,
     Rules,
@@ -190,7 +191,13 @@ def _settle_conditions(
     return conditions
 
 
-def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
+def _review(
+    store: Store,
+    actor: Row,
+    cmd: Command,
+    now: int,
+    chats: TelegramSettings | None = None,
+) -> Row:
     sql = store.conn.execute
     user = actor["id"]
     if not cmd.id:
@@ -298,6 +305,19 @@ def _review(store: Store, actor: Row, cmd: Command, now: int) -> Row:
         )
         current["responses"][user] = cmd.action
     event(store.conn, cmd.id, cmd.version + 1, user, now, cmd.action, current)
+    if cmd.action == "dispute":
+        staff_notices.record(
+            store.conn,
+            chats=chats,
+            org=actor["organization_id"],
+            branch=cmd.branch_id,
+            event="sale.disputed",
+            audience=staff_notices.RESPONSIBLE,
+            subject=cmd.id,
+            occurrence=str(cmd.version + 1),
+            reason="",
+            now=now,
+        )
     return dict(version=cmd.version + 1)
 
 
@@ -332,7 +352,7 @@ def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
             ).fetchone()[0]
             if count > 10:
                 return {"denied": True}
-        result = _apply(store, actor, cmd, now, rules)
+        result = _apply(store, actor, cmd, now, rules, service.settings.telegram)
         if cmd.action != "list":
             store.audit(
                 actor,
@@ -350,7 +370,14 @@ def execute(service: Service, session: Session, cmd: Command, key: str) -> Row:
         return result
 
 
-def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
+def _apply(
+    store: Store,
+    actor: Row,
+    cmd: Command,
+    now: int,
+    rules: Row,
+    chats: TelegramSettings | None = None,
+) -> Row:
     sql = store.conn.execute
     org, user, role = actor["organization_id"], actor["id"], actor["role"]
     branch, register, action = cmd.branch_id, cmd.register_id, cmd.action
@@ -397,7 +424,7 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
             )
         return {}
     if action in ("history", "accept", "dispute", "correct", "settle"):
-        return _review(store, actor, cmd, now)
+        return _review(store, actor, cmd, now, chats)
     seller = role == "seller"
     shift = (
         sql(
@@ -667,6 +694,19 @@ def _apply(store: Store, actor: Row, cmd: Command, now: int, rules: Row) -> Row:
         action,
         dict(**details, state=state, shift=holder),
     )
+    if action == "return":
+        staff_notices.record(
+            store.conn,
+            chats=chats,
+            org=org,
+            branch=branch,
+            event="order.returned",
+            audience=creator,
+            subject=subject,
+            occurrence=str(version),
+            reason=details.get("return_reason", ""),
+            now=now,
+        )
     return dict(id=subject, state=state, version=version, token=token)
 
 

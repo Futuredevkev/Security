@@ -119,7 +119,7 @@ python -m commercial.admin check-push-config /etc/commerce/private.json
    ```
 3. Back up `/etc/commerce/private.json`, keyring files, and `private_photos_dir` separately (never place secrets or customer data inside distributable release archives).
 4. Deploy the verified commercial ZIP artifact and locked Python runtime (`pip install --no-index --find-links $WHEELS -r commercial/requirements.txt && pip check`). Keep staff (`origin`) and customer (`portal_origin`) on distinct HTTPS hostnames.
-5. Run startup migrations (`Database.migrate()` executes idempotently; running twice leaves schema at `user_version=20` with zero retroactive notices or inferred consents for pre-migration awards).
+5. Run startup migrations (`Database.migrate()` executes idempotently; running twice leaves schema at the current `user_version`, 22 as of [staff notices](staff-notices.md), with zero retroactive notices or inferred consents for pre-migration awards).
 
 ### 6.2 Backup Comparison and Post-Restore Recovery Gate
 
@@ -144,7 +144,7 @@ Never overwrite the live database in place and never auto-resend messages after 
 
 ### 6.3 Rollback Options
 
-- **Feature-flag rollback (same schema 20, preserves all new data)**: Stop services, set `reward_dispatcher=false`, `private_profiles=false`, and `smtp`/`sms`/`whatsapp`/`push` to `null` in `private.json`, and restart. All sales, loyalty, campaigns, and local portal awards continue operating normally without deleting encrypted tables.
+- **Feature-flag rollback (same schema, preserves all new data)**: Stop services, set `reward_dispatcher=false`, `private_profiles=false`, and `smtp`/`sms`/`whatsapp`/`push` to `null` in `private.json`, and restart. All sales, loyalty, campaigns, and local portal awards continue operating normally without deleting encrypted tables.
 - **Full binary downgrade to schema 14 (`bb2031cf8`)**: Because `commercial.db._version()` fails closed when `user_version (20) > len(_MIGRATIONS) (14)`, a schema-14 binary intentionally refuses opening a schema-20 store. To downgrade binaries, restore the pre-upgrade schema-14 backup (`pre-upgrade-s14.db`) to an isolated path and reconcile subsequent receipts independently (verified in `commercial/deployment/rehearse.py`).
 
 ## 7. Verification Evidence, Benchmarks, and Packaging Record
