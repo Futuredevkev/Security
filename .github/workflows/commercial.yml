@@ -1,0 +1,142 @@
+name: Commercial and sensors
+
+# Runs on every branch, Dependabot branches included. Pull requests show the
+# same result because checks attach to the commit.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "commercial/**"
+      - "sensors/**"
+      - "frigate/security_alerts/**"
+      - "local_ai.py"
+      - ".github/workflows/commercial.yml"
+
+concurrency:
+  group: commercial-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DEFAULT_PYTHON: 3.11
+
+jobs:
+  python_checks:
+    name: Commercial - Python Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: Install requirements
+        run: python3 -m pip install -r commercial/requirements-test.txt
+      - name: Check formatting
+        run: ruff format --check --diff commercial sensors
+      - name: Check lint
+        run: ruff check commercial sensors
+      - name: Check types
+        run: mypy --strict commercial
+
+  python_tests:
+    name: Commercial - Python Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: Install requirements
+        run: python3 -m pip install -r commercial/requirements-test.txt
+      - name: Run unit tests
+        run: python3 -u -m unittest discover -s commercial/tests -t .
+
+  python_audit:
+    name: Commercial - Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: Install pip-audit
+        run: python3 -m pip install "pip-audit==2.10.*"
+      # CVE-2026-137940 has no fixed release. It needs ImageMath, which
+      # commercial/ does not use.
+      - name: Audit Python dependencies
+        run: >-
+          python3 -m pip_audit -r commercial/requirements-test.txt
+          --no-deps --disable-pip --ignore-vuln CVE-2026-137940
+      - name: Audit web dependencies
+        run: npm audit --package-lock-only
+        working-directory: ./commercial/web
+
+  web:
+    name: Commercial - Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+      - name: Install Python requirements
+        run: python3 -m pip install -r commercial/requirements.txt
+      - run: npm ci
+        working-directory: ./commercial/web
+      - name: Check translations
+        run: npm run i18n:check
+        working-directory: ./commercial/web
+      - name: Lint
+        run: npm run lint
+        working-directory: ./commercial/web
+      - name: Build staff app and customer portal
+        run: npm run build
+        working-directory: ./commercial/web
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium --with-deps
+        working-directory: ./commercial/web
+      - name: Run E2E tests
+        run: npm run e2e -- --workers 2
+        working-directory: ./commercial/web
+      - name: Upload test artifacts
+        uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: commercial-playwright
+          path: commercial/web/test-results/
+          retention-days: 7
+
+  sensor_tests:
+    name: Sensors - Python Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      # Only what sensors/ and frigate/security_alerts import, at the versions
+      # pinned in docker/main/requirements-wheels.txt
+      - name: Install requirements
+        run: >-
+          grep -E "^(numpy|opencv-python-headless|psutil|pydantic|requests|ruamel\.yaml) =="
+          docker/main/requirements-wheels.txt > "$RUNNER_TEMP/sensors.txt"
+          && python3 -m pip install -r "$RUNNER_TEMP/sensors.txt"
+      - name: Run unit tests
+        run: python3 -u -m unittest discover -s sensors -t .

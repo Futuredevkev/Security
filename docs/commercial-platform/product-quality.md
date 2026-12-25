@@ -34,6 +34,9 @@ ghcr.io/blakeblackshear/frigate:aa063a2. No hardware inference was run.
   npm run lint and npm run e2e -- --workers 2. The three browser profiles
   passed 69 checks. Repeat the Insights measurements test to capture the
   compact table and full grid. Keep the synthetic clock in mind.
+- .github/workflows/commercial.yml runs the commercial and sensor checks above
+  on every push that touches them, plus Ruff, strict mypy and dependency
+  audits. Remove an ignored advisory once a fixed release exists.
 - From web run node e2e/scripts/lint-specs.mjs then npm run e2e:build
   and npx playwright test --config e2e/playwright.config.ts --workers 2
   e2e/specs/settings. The historical 20 diagnostics matched by file and rule.
