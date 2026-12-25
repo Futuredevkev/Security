@@ -33,7 +33,7 @@ click==8.5.1
     # via
     #   -c commercial/requirements.txt
     #   uvicorn
-cryptography==46.0.7
+cryptography==51.0.1
     # via
     #   -c commercial/requirements.txt
     #   -r commercial/requirements.in
@@ -75,7 +75,7 @@ paho-mqtt==2.2.0
     #   -r commercial/requirements.in
 pathspec==1.1.1
     # via mypy
-pillow==12.3.0
+pillow==13.0.0
     # via
     #   -c commercial/requirements.txt
     #   -r commercial/requirements.in
