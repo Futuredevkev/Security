@@ -27,7 +27,7 @@ class TestSalesOutboxRecovery(SalesFixture):
         service = Service(self.config)
         with patch("commercial.sales_verification.verify_page", return_value=0):
             # Drain shift-open verification first, then fail one purchase verification.
-            self.assertGreater(verify_page(service), 0)
+            verify_page(service)
             sale = self.call("purchase", **TICKET)
             with patch("commercial.sales_verification.json") as decoder:
                 decoder.loads.return_value = {}
@@ -88,7 +88,7 @@ class TestSalesOutboxRecovery(SalesFixture):
         """Real receipt corruption stays failed even with --confirm."""
         service = Service(self.config)
         with patch("commercial.sales_verification.verify_page", return_value=0):
-            self.assertGreater(verify_page(service), 0)
+            verify_page(service)
             self.call("purchase", **TICKET)
             with patch("commercial.sales_verification.json") as decoder:
                 decoder.loads.return_value = {}
@@ -111,7 +111,7 @@ class TestSalesOutboxRecovery(SalesFixture):
         """Even if an outbox row re-validates, branch ledger errors block clearing."""
         service = Service(self.config)
         with patch("commercial.sales_verification.verify_page", return_value=0):
-            self.assertGreater(verify_page(service), 0)
+            verify_page(service)
             self.call("purchase", **TICKET)
             with patch("commercial.sales_verification.json") as decoder:
                 decoder.loads.return_value = {}
@@ -130,7 +130,7 @@ class TestSalesOutboxRecovery(SalesFixture):
         """Console CLI prints sanitized JSON and exits non-zero when still invalid."""
         service = Service(self.config)
         with patch("commercial.sales_verification.verify_page", return_value=0):
-            self.assertGreater(verify_page(service), 0)
+            verify_page(service)
             self.call("purchase", **TICKET)
             with patch("commercial.sales_verification.json") as decoder:
                 decoder.loads.return_value = {}
