@@ -285,6 +285,45 @@
         "label": "Header"
       }
     },
+    "push": {
+      "users": {
+        "label": "Users"
+      }
+    },
+    "sms": {
+      "account_sid": {
+        "label": "Account Sid"
+      },
+      "token": {
+        "label": "Token"
+      },
+      "sender": {
+        "label": "Sender"
+      },
+      "messaging_service_sid": {
+        "label": "Messaging Service Sid"
+      },
+      "recipients": {
+        "label": "Recipients"
+      }
+    },
+    "whatsapp": {
+      "phone_number_id": {
+        "label": "Phone Number Id"
+      },
+      "token": {
+        "label": "Token"
+      },
+      "template": {
+        "label": "Template"
+      },
+      "template_language": {
+        "label": "Template Language"
+      },
+      "recipients": {
+        "label": "Recipients"
+      }
+    },
     "voice": {
       "url": {
         "label": "Url"
@@ -357,6 +396,15 @@
       },
       "voice_contact": {
         "label": "Voice Contact"
+      },
+      "push": {
+        "label": "Push"
+      },
+      "sms": {
+        "label": "Sms"
+      },
+      "whatsapp": {
+        "label": "Whatsapp"
       }
     },
     "shifts": {

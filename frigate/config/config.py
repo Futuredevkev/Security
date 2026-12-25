@@ -1487,6 +1487,16 @@ class FrigateConfig(FrigateBaseModel):
                 )
 
         if self.security_alerts.enabled:
+            if self.security_alerts.push and not (
+                self.notifications.email
+                and (
+                    self.notifications.enabled
+                    or any(c.notifications.enabled for c in self.cameras.values())
+                )
+            ):
+                raise ValueError(
+                    "Security alerts by push require notifications to be enabled with an email"
+                )
             for rule in self.security_alerts.rules:
                 camera = self.cameras.get(rule.camera)
                 if not camera or (rule.zone and rule.zone not in camera.zones):

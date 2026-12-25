@@ -100,6 +100,7 @@ def post(
     headers: dict[str, str] | None = None,
     sign: tuple[str, str] | None = None,
     files: dict[str, Any] | None = None,
+    form: bool = False,
 ) -> tuple[bytes, str]:
     """Avoid redirects, ambient proxies and logging token-bearing URLs."""
     parts = urlsplit(url)
@@ -109,8 +110,8 @@ def post(
         "POST",
         url,
         headers=headers,
-        json=None if files else payload,
-        data=payload if files else None,
+        json=None if files or form else payload,
+        data=payload if files or form else None,
         files=files,
     ).prepare()
     if sign:
@@ -364,6 +365,129 @@ class TelegramChannel(DryRunProvider):
         ):
             raise ValueError("Invalid callback")
         return i, action, f"telegram/{user['id']}"
+
+
+def contact(job: Record, config: SecurityAlertsConfig) -> str:
+    """Resolve the account or number of a job, which carries only a name."""
+    channel = job["channel"]
+    name = job["id"].split(":")[-1]
+    account = getattr(config, channel)
+    if name.startswith("#") and account:
+        if channel == "push":
+            return name[1:] if name[1:] in account.users else ""
+        index = int(name[1:])
+        return account.recipients[index] if index < len(account.recipients) else ""
+    for person in config.responders:
+        if person.name == name:
+            value = person.user if channel == "push" else getattr(person, channel)
+            return value or ""
+    return ""
+
+
+def brief(item: Record, config: SecurityAlertsConfig) -> str:
+    """Say what happened, where and when, without the model's opinion."""
+    es = config.language == "es"
+    names = {
+        "intrusion": ("Intrusión", "Intrusion"),
+        "glass_shatter": ("Rotura de vidrio", "Broken glass"),
+        "audio_critical": ("Sonido crítico", "Critical sound"),
+        "camera_offline": ("Cámara sin conexión", "Camera offline"),
+        "test": ("Prueba", "Test"),
+    }
+    names_for = names.get(item["category"])
+    title = names_for[0 if es else 1] if names_for else item["category"]
+    place = item["camera"] + (f" / {item['zone']}" if item["zone"] else "")
+    return f"{title} · {place} · {local_time(item, config)[11:16]}"
+
+
+def link(item: Record, config: SecurityAlertsConfig) -> str:
+    """Point at the incident inside the app."""
+    base = str(config.public_url).rstrip("/") if config.public_url else ""
+    return f"{base}/incidents?id={item['id']}"
+
+
+class PushClient(Protocol):
+    def deliver(
+        self, user: str, camera: str, title: str, message: str, url: str, event: str
+    ) -> bool:
+        """Send to every device of one account and report whether one accepted."""
+        ...
+
+
+class PushChannel(DryRunProvider):
+    client: PushClient | None = None
+
+    def send(self, job: Record, item: Record, image: bytes) -> None:
+        """Reuse the devices registered in the app's notification settings."""
+        user = contact(job, self.config)
+        es = self.config.language == "es"
+        if not self.client or not user:
+            raise ValueError("Push unavailable")
+        if not self.client.deliver(
+            user,
+            item["camera"],
+            "Alerta de seguridad" if es else "Security alert",
+            brief(item, self.config),
+            f"/incidents?id={item['id']}",
+            item["event"],
+        ):
+            raise OSError("No device accepted the notification")
+
+
+class SmsChannel(DryRunProvider):
+    def send(self, job: Record, item: Record, image: bytes) -> None:
+        """Send one short text through Twilio."""
+        cfg = self.config.sms
+        number = contact(job, self.config)
+        if not cfg or not number:
+            raise ValueError("SMS unavailable")
+        text = brief(item, self.config)
+        if self.config.public_url:
+            text += " " + link(item, self.config)
+        data = {"To": number, "Body": text}
+        if cfg.sender:
+            data["From"] = cfg.sender
+        elif cfg.messaging_service_sid:
+            data["MessagingServiceSid"] = cfg.messaging_service_sid
+        login = f"{cfg.account_sid}:{substitute_frigate_vars(cfg.token)}"
+        post(
+            f"https://api.twilio.com/2010-04-01/Accounts/{cfg.account_sid}/Messages.json",
+            data,
+            self.config.timeout_seconds,
+            {"Authorization": "Basic " + base64.b64encode(login.encode()).decode()},
+            form=True,
+        )
+
+
+class WhatsAppChannel(DryRunProvider):
+    def send(self, job: Record, item: Record, image: bytes) -> None:
+        """Send the approved template with the description as its only variable."""
+        cfg = self.config.whatsapp
+        number = contact(job, self.config)
+        if not cfg or not number:
+            raise ValueError("WhatsApp unavailable")
+        post(
+            f"https://graph.facebook.com/v23.0/{cfg.phone_number_id}/messages",
+            {
+                "messaging_product": "whatsapp",
+                "to": number.removeprefix("+"),
+                "type": "template",
+                "template": {
+                    "name": cfg.template,
+                    "language": {"code": cfg.template_language},
+                    "components": [
+                        {
+                            "type": "body",
+                            "parameters": [
+                                {"type": "text", "text": brief(item, self.config)}
+                            ],
+                        }
+                    ],
+                },
+            },
+            self.config.timeout_seconds,
+            {"Authorization": "Bearer " + substitute_frigate_vars(cfg.token)},
+        )
 
 
 class SignedGateway:

@@ -26,10 +26,14 @@ from .channels import (
     DeterrenceActuator,
     DryRunProvider,
     EmailSmtpChannel,
+    PushChannel,
+    PushClient,
     SipAsteriskProvider,
+    SmsChannel,
     TelegramChannel,
     VlmVerifier,
     WebhookChannel,
+    WhatsAppChannel,
     message,
     post,
     snapshot,
@@ -64,6 +68,7 @@ class SecurityService(Communicator):
         path: str = f"{CONFIG_DIR}/security-alerts.db",
         clock: Clock = time.time,
         evidence: "RecordingEvidence | None" = None,
+        push: PushClient | None = None,
     ) -> None:
         self.config = config
         self.metrics = metrics
@@ -99,7 +104,12 @@ class SecurityService(Communicator):
         self.threads: list[threading.Thread] = []
         self.telegram = TelegramChannel(config)
         self.preview = DryRunProvider(config)
+        devices = PushChannel(config)
+        devices.client = push
         self.channels: dict[str, AlertChannel] = {
+            "push": devices,
+            "sms": SmsChannel(config),
+            "whatsapp": WhatsAppChannel(config),
             "preview": self.preview,
             "telegram": self.telegram,
             "clip": self.telegram,

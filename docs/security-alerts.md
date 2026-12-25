@@ -235,6 +235,53 @@ allows, and equipment problems only when it allows all of them. They cannot
 change the mode, run a deterrent or read the audit log. Remove the entry and
 restart to withdraw access.
 
+## Push, WhatsApp and text messages
+
+These channels work like Telegram and email: each one is optional, dry_run only
+simulates them, and a failed message is retried for about three minutes.
+
+~~~yaml
+  push:
+    users: [owner]
+  whatsapp:
+    phone_number_id: "123456789012345"
+    token: "{FRIGATE_STORE_WHATSAPP}"
+    template: security_incident
+    template_language: es
+    recipients: ["+59899000001"]
+  sms:
+    account_sid: AC00000000000000000000000000000000
+    token: "{FRIGATE_STORE_TWILIO}"
+    sender: "+15005550006"
+    recipients: ["+59899000001"]
+  responders:
+    - name: ana
+      user: ana
+      push: true
+      whatsapp: "+59899000002"
+      sms: "+59899000002"
+~~~
+
+- Push needs no provider account. It uses the devices that each person registers
+  in Settings, Notifications, so notifications must be enabled with an email.
+  An incident ignores the cooldown and any suspension of ordinary alerts, takes
+  the place of the ordinary alert about the same activity, and opens the incident
+  when touched. A person without access to the camera receives nothing.
+- WhatsApp needs a Meta business number and an approved template whose body has
+  one variable. It receives the kind of incident, the place and the time.
+- Text messages need a Twilio account. Use sender or messaging_service_sid. With
+  public_url set, the text includes a link to the incident.
+- A responder uses a channel only when its section exists. Numbers use the
+  international format, and never appear in the journal or the API.
+- "Accepted" means that the provider or the push service took the message. It
+  does not prove that the person saw it. Only taking the incident stops the
+  backup and the calls.
+- When a provider does not answer in time the message is sent again, so a person
+  may receive it twice.
+
+Send a test notification from the API before leaving dry_run off. WhatsApp and
+text messages have been tested against simulated providers only.
+
 ## Signal to an outside monitor
 
 A recorder without power or internet cannot warn anyone. Set heartbeat to send

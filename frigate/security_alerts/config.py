@@ -13,8 +13,11 @@ Mode = Literal["armed_home", "armed_away", "disarmed"]
 Severity = Literal["low", "medium", "high", "critical"]
 Name = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 Secret = Annotated[str, Field(pattern=r"^\{FRIGATE_[A-Z0-9_]+\}$")]
+Phone = Annotated[str, Field(pattern=r"^\+[1-9][0-9]{7,14}$")]
 Hour = Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]
 Seconds = Annotated[int, Field(ge=1, le=86400, strict=True)]
+# Channels that tell a person about an incident
+MESSAGES = ("push", "telegram", "whatsapp", "sms", "email", "webhook")
 Kind = Literal["intrusion", "glass_shatter", "audio_critical", "sabotage"]
 
 
@@ -70,6 +73,37 @@ class Email(Settings):
     password: Secret
 
 
+class Push(Settings):
+    """Accounts that receive incidents on their registered devices."""
+
+    users: list[Annotated[str, Field(pattern=r"^[^:\s]{1,30}$")]] = Field(
+        min_length=1, max_length=20
+    )
+
+
+class Sms(Settings):
+    account_sid: str = Field(pattern=r"^AC[0-9a-f]{32}$")
+    token: Secret
+    sender: Phone | None = None
+    messaging_service_sid: str | None = Field(default=None, pattern=r"^MG[0-9a-f]{32}$")
+    recipients: list[Phone] = Field(min_length=1, max_length=10)
+
+    @model_validator(mode="after")
+    def validate_sender(self) -> Self:
+        """Send from one number or one messaging service."""
+        if (self.sender is None) == (self.messaging_service_sid is None):
+            raise ValueError("Use a sender or a messaging service")
+        return self
+
+
+class WhatsApp(Settings):
+    phone_number_id: str = Field(pattern=r"^[0-9]{5,32}$")
+    token: Secret
+    template: str = Field(pattern=r"^[a-z0-9_]{1,512}$")
+    template_language: str = Field(default="es", pattern=r"^[a-z]{2}(_[A-Z]{2})?$")
+    recipients: list[Phone] = Field(min_length=1, max_length=10)
+
+
 class Endpoint(Settings):
     url: HttpUrl
     secret: Secret
@@ -114,12 +148,25 @@ class Responder(Settings):
     email: str | None = Field(default=None, pattern=r"^[^\s<>@,]+@[^\s<>@,]+$")
     telegram_chat_id: int | None = None
     voice_contact: str | None = None
+    push: bool = False
+    sms: Phone | None = None
+    whatsapp: Phone | None = None
 
     @model_validator(mode="after")
     def validate_responder(self) -> Self:
         """Require at least one way to reach or identify the person."""
-        if not (self.user or self.email or self.telegram_chat_id or self.voice_contact):
+        contacts = (
+            self.user,
+            self.email,
+            self.telegram_chat_id,
+            self.voice_contact,
+            self.sms,
+            self.whatsapp,
+        )
+        if not any(contacts):
             raise ValueError("Give each responder an account or a contact")
+        if self.push and not self.user:
+            raise ValueError("Push needs the account of the responder")
         return self
 
 
@@ -167,6 +214,9 @@ class SecurityAlertsConfig(Settings):
     telegram: Telegram | None = None
     email: Email | None = None
     webhook: Webhook | None = None
+    push: Push | None = None
+    sms: Sms | None = None
+    whatsapp: WhatsApp | None = None
     voice: Voice | None = None
     relay: Relay | None = None
     vlm: Vision | None = None
@@ -191,8 +241,9 @@ class SecurityAlertsConfig(Settings):
                 raise ValueError("Add the responder chat to allowed_chat_ids")
             if person.voice_contact and person.voice_contact not in contacts:
                 raise ValueError("Add the responder to the voice contacts")
-            if person.email and not self.email:
-                raise ValueError("Responder email needs the email channel")
+            for channel in ("email", "push", "sms", "whatsapp"):
+                if getattr(person, channel) and not getattr(self, channel):
+                    raise ValueError(f"Responder {channel} needs the {channel} channel")
 
     @model_validator(mode="after")
     def validate_settings(self) -> Self:
@@ -216,8 +267,9 @@ class SecurityAlertsConfig(Settings):
                 refs.append(target.secret)
         if self.email:
             refs.append(self.email.password)
-        if self.telegram:
-            refs.append(self.telegram.token)
+        for account in (self.telegram, self.sms, self.whatsapp):
+            if account:
+                refs.append(account.token)
         for url in urls:
             if url and (
                 url.scheme != "https"
@@ -244,6 +296,8 @@ class SecurityAlertsConfig(Settings):
                 r"[0-9]+:[\w-]+", substitute_frigate_vars(self.telegram.token)
             ):
                 raise ValueError("Invalid Telegram token reference")
-            if not self.dry_run and not (self.telegram or self.email or self.webhook):
+            if not self.dry_run and not any(
+                getattr(self, channel) for channel in MESSAGES
+            ):
                 raise ValueError("Live mode requires a notification channel")
         return self

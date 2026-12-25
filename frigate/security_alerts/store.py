@@ -10,13 +10,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from .config import Responder, SecurityAlertsConfig
+from .config import MESSAGES, Responder, SecurityAlertsConfig
 from .policy import Clock, on_duty
 
 Record = dict[str, Any]
 
-# Outbound channels that tell a person about an incident
-NOTIFICATIONS = ("telegram", "email", "webhook")
 # Doubling waits cover an outage of about three minutes
 NOTIFICATION_ATTEMPTS = 8
 # From here on, an incident nobody was told about moves on to the voice call
@@ -100,7 +98,7 @@ class IncidentRepository:
                 f"SELECT * FROM jobs WHERE status='running' AND channel NOT IN {REPLAYABLE}"
             ):
                 self.audit(job["incident"], "uncertain", job=job["id"])
-                if job["channel"] in NOTIFICATIONS and not job["dry"]:
+                if job["channel"] in MESSAGES and not job["dry"]:
                     self.interrupted.add(job["incident"])
             self.db.execute(
                 f"UPDATE jobs SET status=CASE WHEN channel IN {REPLAYABLE} THEN 'pending' ELSE 'uncertain' END WHERE status='running'"
@@ -298,6 +296,15 @@ class IncidentRepository:
                 ]
             if self.config.email:
                 targets.append(("email", ""))
+            if self.config.push:
+                targets += [("push", f"#{user}") for user in self.config.push.users]
+            for channel in ("sms", "whatsapp"):
+                account = getattr(self.config, channel)
+                if account:
+                    # Numbers stay out of the journal and the API
+                    targets += [
+                        (channel, f"#{n}") for n in range(len(account.recipients))
+                    ]
         for channel, index in targets:
             self.enqueue(i, channel, index=index)
         for channel, index in self._targets(backup):
@@ -330,8 +337,9 @@ class IncidentRepository:
         for person in people:
             if self.config.telegram and person.telegram_chat_id:
                 found.append(("telegram", str(person.telegram_chat_id)))
-            if self.config.email and person.email:
-                found.append(("email", person.name))
+            for channel in ("push", "whatsapp", "sms", "email"):
+                if getattr(self.config, channel) and getattr(person, channel):
+                    found.append((channel, person.name))
         return list(dict.fromkeys(found))
 
     def action(self, i: str, action: str, actor: str, key: str = "") -> None:
@@ -458,7 +466,7 @@ class IncidentRepository:
         limit = 4
         if channel in ("clip", "evidence"):
             limit = 9
-        elif channel in NOTIFICATIONS:
+        elif channel in MESSAGES:
             limit = NOTIFICATION_ATTEMPTS
         retry = (
             not ok
@@ -477,7 +485,7 @@ class IncidentRepository:
                 "UPDATE jobs SET due=? WHERE incident=? AND channel='voice' AND status='pending'",
                 (self.clock(), job["incident"]),
             )
-        if channel in NOTIFICATIONS and not ok:
+        if channel in MESSAGES and not ok:
             return self._unreached(i, attempt)
         if channel == "voice":
             return self._unanswered(i)
@@ -527,7 +535,7 @@ class IncidentRepository:
         The incident state "notified" only means that messages were scheduled.
         """
         jobs = self.rows(
-            f"SELECT channel,status,attempts,dry FROM jobs WHERE incident=? AND channel IN ('preview','telegram','email','webhook') AND NOT ({BACKUP} AND status IN ('pending','cancelled') AND attempts=0)",
+            f"SELECT channel,status,attempts,dry FROM jobs WHERE incident=? AND channel IN {('preview', *MESSAGES)} AND NOT ({BACKUP} AND status IN ('pending','cancelled') AND attempts=0)",
             i,
         )
         if not jobs:

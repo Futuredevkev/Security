@@ -364,8 +364,11 @@ class FrigateApp:
             if c.enabled and c.notifications.enabled_in_config
         ]
 
-        if notification_cameras:
-            comms.append(WebPushClient(self.config, self.stop_event))
+        alerts = self.config.security_alerts
+        push = None
+        if notification_cameras or (alerts.enabled and alerts.push):
+            push = WebPushClient(self.config, self.stop_event)
+            comms.append(push)
 
         if self.config.security_alerts.enabled:
             from frigate.security_alerts.evidence import RecordingEvidence
@@ -379,6 +382,7 @@ class FrigateApp:
                     self.config.cameras,
                     broker,
                     evidence=RecordingEvidence(self.config),
+                    push=push,
                 )
             )
 

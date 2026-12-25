@@ -46,6 +46,18 @@ EMAIL = dict(
     password="{FRIGATE_TEST_KEY}",
     host="smtp.example.org",
 )
+SMS = dict(
+    account_sid="AC" + "0" * 32,
+    token="{FRIGATE_TEST_KEY}",
+    sender="+15005550006",
+    recipients=["+59899000001"],
+)
+WHATSAPP = dict(
+    phone_number_id="123456789",
+    token="{FRIGATE_TEST_KEY}",
+    template="security_incident",
+    recipients=["+59899000001"],
+)
 ADMIN = {"remote-user": "owner", "remote-role": "admin"}
 CHANNELS = "frigate.security_alerts.channels."
 NOTICE = "frigate.security_alerts.service.raise_notice"
@@ -621,6 +633,76 @@ class TestSecurityAlerts(TestCase):
             self.assertFalse(svc.work("voice"))
             self.assertEqual(send.call_count, 2)
         self.assertEqual(svc.repo.get(i)["state"], "acknowledged")
+
+    def test_phone_channels_reach_the_right_person(self) -> None:
+        """Numbers and accounts are resolved late and stay out of the store."""
+        device = Mock()
+        device.deliver.return_value = True
+        svc = self.create(
+            dry_run=False,
+            public_url="https://nvr.example.org",
+            push={"users": ["owner"]},
+            sms=SMS,
+            whatsapp=WHATSAPP,
+            responders=[
+                dict(name="ana", user="ana1", push=True, sms="+59899000003"),
+                dict(name="luis", whatsapp="+59899000004"),
+            ],
+            shifts=[
+                dict(
+                    days=list(range(7)),
+                    start="00:00",
+                    end="00:00",
+                    cameras=["cam"],
+                    primary=["ana", "luis"],
+                )
+            ],
+        )
+        svc.channels["push"].client = device
+        with patch(CHANNELS + "post", return_value=(b"{}", "")) as request:
+            i = self.alarm(svc)
+            for channel in ("push", "sms", "whatsapp"):
+                self.assertTrue(svc.work(channel))
+                self.assertFalse(svc.work(channel))
+            self.assertEqual(device.deliver.call_args.args[:2], ("ana1", "cam"))
+            self.assertEqual(device.deliver.call_args.args[4], f"/incidents?id={i}")
+            text, template = (call.args[1] for call in request.call_args_list)
+            self.assertEqual(text["To"], "+59899000003")
+            self.assertIn(f"https://nvr.example.org/incidents?id={i}", text["Body"])
+            self.assertEqual(template["to"], "59899000004")
+            self.assertEqual(svc.repo.delivery(i), "sent")
+
+            # Nobody covers the garage, so the usual recipients are told
+            other = svc.repo.detect("garage", "", "intrusion", "high", "9.9-test")
+            assert other
+            svc.work("verify")
+            for channel in ("push", "sms", "whatsapp"):
+                self.assertTrue(svc.work(channel))
+            self.assertEqual(device.deliver.call_args.args[0], "owner")
+            self.assertEqual(request.call_args_list[2].args[1]["To"], "+59899000001")
+        stored = "".join(svc.repo.db.iterdump())
+        self.assertNotIn("+59899", stored)
+
+    def test_push_without_a_device_counts_as_undelivered(self) -> None:
+        svc = self.create(dry_run=False, push={"users": ["owner"]})
+        svc.channels["push"].client = Mock(deliver=Mock(return_value=False))
+        i = self.alarm(svc)
+        with patch(NOTICE):
+            for _ in range(8):
+                self.assertTrue(svc.work("push"))
+                self.now += 600
+        self.assertEqual(svc.repo.delivery(i), "failed")
+
+    def test_rejects_incomplete_phone_channels(self) -> None:
+        for bad in (
+            {"sms": {**SMS, "messaging_service_sid": "MG" + "0" * 32}},
+            {"sms": {**SMS, "recipients": ["099123456"]}},
+            {"responders": [dict(name="ana", push=True)]},
+            {"responders": [dict(name="ana", sms="+59899000001")]},
+            {"push": {"users": ["a:b"]}},
+        ):
+            with self.assertRaises(ValidationError):
+                self.create(**bad)
 
     def jobs(self, svc: SecurityService, i: str) -> dict[str, tuple[str, float]]:
         """List the messages and calls of an incident with their waits."""
