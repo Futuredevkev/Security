@@ -13,7 +13,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import http.client
-import ipaddress
 import json
 import logging
 import os
@@ -25,7 +24,7 @@ import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol, runtime_checkable
+from typing import Literal
 from urllib.parse import urlparse
 
 from pydantic import ValidationError
@@ -55,6 +54,16 @@ from .reward_notices import (
 )
 from .service import Refusal
 from .store import Row
+from .transport import (
+    HEADER_UNSAFE_RE,
+    HttpResponse,
+    build_ssl_context,
+    decode_json_object,
+    is_loopback_host,
+    is_trusted_https_url,
+    maturity_refusal,
+    parse_retry_after,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +72,6 @@ MAX_CALLBACK_BYTES = 65_536
 MAX_CREDENTIALS_BYTES = 16_384
 DEFAULT_CALLBACK_SKEW_SECONDS = 300
 
-_HEADER_UNSAFE_RE = re.compile(r"[\x00-\x1f\x7f]")
 _OTP_CODE_RE = re.compile(r"^[0-9]{6}$")
 _WAMID_RE = re.compile(r"^wamid\.[A-Za-z0-9_.:/+=-]{8,122}$")
 _DIGITS_RE = re.compile(r"^[1-9][0-9]{6,14}$")
@@ -111,19 +119,6 @@ class WhatsAppTemplateError(ValueError):
     """Raised when an approved WhatsApp template or required parameter is unavailable."""
 
 
-@runtime_checkable
-class ChannelAwareVerificationSender(Protocol):
-    """Optional channel capability check for runtime verification dispatchers."""
-
-    def supports_channel(self, channel: VerifyChannel) -> bool:
-        """Return True only when this sender is configured for the given channel."""
-        ...
-
-    def __call__(self, delivery: VerificationDelivery) -> None:
-        """Attempt out-of-transaction delivery for one verification challenge."""
-        ...
-
-
 @dataclass(frozen=True)
 class WhatsAppStatusEvent:
     """Sanitized parsed Meta webhook status update without recipient PII."""
@@ -157,56 +152,10 @@ class WhatsAppWebhookBatch:
     ignored_messages: int = 0
 
 
-@dataclass(frozen=True)
-class _HttpResponse:
-    status: int
-    headers: dict[str, str]
-    body: bytes
-    truncated: bool
-
-
-def _is_loopback_host(host: str) -> bool:
-    normalized = host.rstrip(".").lower()
-    if normalized in {"localhost", "ip6-localhost", "ip6-loopback"}:
-        return True
-    try:
-        return ipaddress.ip_address(normalized).is_loopback
-    except ValueError:
-        return False
-
-
-def _is_trusted_https_url(url: str | None) -> bool:
-    """Allow only public HTTPS origins without credentials, query, or private hosts."""
-    if not url or _HEADER_UNSAFE_RE.search(url) or any(ch.isspace() for ch in url):
-        return False
-    parsed = urlparse(url)
-    if (
-        parsed.scheme != "https"
-        or not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.query
-        or parsed.fragment
-    ):
-        return False
-    host = parsed.hostname.rstrip(".").lower()
-    if host in {"localhost", "ip6-localhost", "ip6-loopback"}:
-        return False
-    if host.endswith((".local", ".internal", ".lan", ".home", ".arpa")):
-        return False
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        pass
-    else:
-        return False
-    return "." in host
-
-
 def _sanitize_template_param(raw: str, *, max_len: int = 96) -> str:
     """Normalize text for Meta template parameters (no newlines, tabs, or >4 spaces)."""
     normalized = unicodedata.normalize("NFC", raw)
-    cleaned = _HEADER_UNSAFE_RE.sub(" ", normalized)
+    cleaned = HEADER_UNSAFE_RE.sub(" ", normalized)
     collapsed = re.sub(r"\s+", " ", cleaned).strip()
     if not collapsed:
         return "store"
@@ -217,15 +166,6 @@ def _normalize_keyword(raw: str) -> str:
     cleaned = unicodedata.normalize("NFC", raw).strip()
     collapsed = re.sub(r"\s+", " ", cleaned)
     return collapsed.upper()
-
-
-def _parse_retry_after(raw: str | None) -> int | None:
-    if not raw:
-        return None
-    stripped = raw.strip()
-    if not stripped.isdigit():
-        return None
-    return max(1, min(int(stripped), 3600))
 
 
 def _locale_candidates(language: str) -> tuple[str, ...]:
@@ -286,7 +226,7 @@ def build_reward_template_payload(
     org_param = _sanitize_template_param(message.organization_name, max_len=96)
     body_params: list[dict[str, str]] = [{"type": "text", "text": org_param}]
     if spec.include_portal_url_param:
-        if not _is_trusted_https_url(message.portal_url):
+        if not is_trusted_https_url(message.portal_url):
             raise WhatsAppTemplateError("whatsapp_portal_url_required")
         assert message.portal_url is not None
         body_params.append({"type": "text", "text": message.portal_url})
@@ -472,29 +412,6 @@ def _resolve_credentials(
     raise WhatsAppCredentialsError("WhatsApp credentials not configured")
 
 
-def _build_ssl_context(ca_file: Path | None) -> ssl.SSLContext:
-    """Create a strict TLS 1.2+ client context with full certificate and host verification."""
-    if ca_file is not None:
-        ctx = ssl.create_default_context(cafile=str(ca_file))
-    else:
-        ctx = ssl.create_default_context()
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    ctx.check_hostname = True
-    ctx.verify_mode = ssl.CERT_REQUIRED
-    return ctx
-
-
-def _check_maturity_and_host(wa: WhatsAppSettings) -> str | None:
-    """Enforce maturity graduation gates before any external network call."""
-    if wa.maturity == "implemented":
-        return "channel_not_tested"
-    parsed = urlparse(wa.api_base_url)
-    host = parsed.hostname or ""
-    if wa.maturity == "locally_tested" and not _is_loopback_host(host):
-        return "live_egress_not_certified"
-    return None
-
-
 def _https_post_json(
     wa: WhatsAppSettings,
     *,
@@ -502,7 +419,7 @@ def _https_post_json(
     access_token: str,
     payload: dict[str, object],
     ssl_ctx: ssl.SSLContext,
-) -> tuple[_HttpResponse | None, str | None, bool]:
+) -> tuple[HttpResponse | None, str | None, bool]:
     """Perform one TLS 1.2+ JSON POST without following redirects.
 
     Returns (response, error_reason, transmitted_request_body).
@@ -545,7 +462,7 @@ def _https_post_json(
             raw = raw[:MAX_RESPONSE_BYTES]
         resp_headers = {k.lower(): v for k, v in resp.getheaders()}
         return (
-            _HttpResponse(
+            HttpResponse(
                 status=int(resp.status),
                 headers=resp_headers,
                 body=raw,
@@ -575,14 +492,6 @@ def _https_post_json(
             conn.close()
         except OSError:
             pass
-
-
-def _decode_json_object(raw: bytes) -> dict[str, object] | None:
-    try:
-        parsed = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    return parsed if isinstance(parsed, dict) else None
 
 
 def _extract_graph_error_code(data: dict[str, object] | None) -> int | None:
@@ -736,7 +645,7 @@ def _classify_error_code(
 
 
 def _classify_graph_api_response(
-    resp: _HttpResponse, *, wa: WhatsAppSettings
+    resp: HttpResponse, *, wa: WhatsAppSettings
 ) -> TransportResult:
     """Classify a Meta Graph API POST /{version}/{phone_number_id}/messages response."""
     if 300 <= resp.status < 400:
@@ -747,8 +656,8 @@ def _classify_graph_api_response(
             http_status=resp.status,
         )
 
-    retry_after = _parse_retry_after(resp.headers.get("retry-after"))
-    data = None if resp.truncated else _decode_json_object(resp.body)
+    retry_after = parse_retry_after(resp.headers.get("retry-after"))
+    data = None if resp.truncated else decode_json_object(resp.body)
 
     if 200 <= resp.status < 300:
         if data is None:
@@ -811,7 +720,9 @@ def _deliver_template_via_cloud_api(
     payload: dict[str, object],
     session_secret: bytes | None = None,
 ) -> TransportResult:
-    gate_reason = _check_maturity_and_host(wa)
+    gate_reason = maturity_refusal(
+        wa.maturity, urlparse(wa.api_base_url).hostname or ""
+    )
     if gate_reason is not None:
         return TransportResult(
             outcome="permanent_rejected",
@@ -828,7 +739,7 @@ def _deliver_template_via_cloud_api(
             reason="whatsapp_credentials_unavailable",
         )
     try:
-        ssl_ctx = _build_ssl_context(wa.ca_file)
+        ssl_ctx = build_ssl_context(wa.ca_file)
     except (OSError, ssl.SSLError):
         logger.warning("WhatsApp TLS configuration could not be loaded")
         return TransportResult(
@@ -987,7 +898,7 @@ def validate_whatsapp_config(settings: Settings) -> Row:
 
     parsed = urlparse(wa.api_base_url)
     host = parsed.hostname or ""
-    loopback = _is_loopback_host(host)
+    loopback = is_loopback_host(host)
     warnings: list[str] = []
     creds_readable = False
     cred_id: str | None = None
@@ -1004,7 +915,7 @@ def validate_whatsapp_config(settings: Settings) -> Row:
 
     if wa.ca_file is not None:
         try:
-            _build_ssl_context(wa.ca_file)
+            build_ssl_context(wa.ca_file)
         except (OSError, ssl.SSLError):
             warnings.append("whatsapp_ca_file_invalid")
 
@@ -1019,7 +930,7 @@ def validate_whatsapp_config(settings: Settings) -> Row:
     if not wa.auth_templates:
         warnings.append("no_auth_templates_configured")
 
-    portal_trusted = _is_trusted_https_url(settings.portal_origin)
+    portal_trusted = is_trusted_https_url(settings.portal_origin)
     for purpose_key, locale_map in wa.reward_templates.items():
         for locale_key, spec in locale_map.items():
             if spec.include_portal_url_param and not portal_trusted:
@@ -1027,7 +938,9 @@ def validate_whatsapp_config(settings: Settings) -> Row:
                     f"template_requires_public_portal_origin:{purpose_key}:{locale_key}"
                 )
 
-    gate_reason = _check_maturity_and_host(wa)
+    gate_reason = maturity_refusal(
+        wa.maturity, urlparse(wa.api_base_url).hostname or ""
+    )
     status = (
         "ready"
         if creds_readable
@@ -1198,7 +1111,7 @@ def parse_whatsapp_webhook_events(
     """Parse and strictly validate Meta WhatsApp Cloud API status and opt-out events."""
     if len(raw_body) > MAX_CALLBACK_BYTES:
         raise Refusal(422, "invalid_callback")
-    payload = _decode_json_object(raw_body)
+    payload = decode_json_object(raw_body)
     if payload is None or payload.get("object") != "whatsapp_business_account":
         raise Refusal(422, "invalid_callback")
     entries = payload.get("entry")

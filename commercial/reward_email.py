@@ -12,7 +12,6 @@ import email.parser
 import email.policy
 import hmac
 import html
-import ipaddress
 import json
 import logging
 import os
@@ -26,8 +25,6 @@ from dataclasses import dataclass
 from email.message import EmailMessage, Message
 from email.utils import formataddr, formatdate
 from pathlib import Path
-from typing import Protocol, runtime_checkable
-from urllib.parse import urlparse
 
 from pydantic import ValidationError
 
@@ -50,6 +47,12 @@ from .models import (
 from .reward_notices import DispatchMessage, TransportOutcome, TransportResult
 from .service import Refusal
 from .store import Row
+from .transport import (
+    HEADER_UNSAFE_RE,
+    build_ssl_context,
+    is_loopback_host,
+    is_trusted_https_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +62,6 @@ _RCPT_HARD_BOUNCE_CODES = frozenset({550, 551, 553})
 _ENHANCED_STATUS_RE = re.compile(rb"\b([45]\.\d{1,3}\.\d{1,3})\b")
 _ENHANCED_STR_RE = re.compile(r"\b([45]\.\d{1,3}\.\d{1,3})\b")
 _MESSAGE_ID_REF_RE = re.compile(r"<rn\.([0-9a-f]{16}\.[0-9a-f]{12})@[A-Za-z0-9.-]+>")
-_HEADER_UNSAFE_RE = re.compile(r"[\x00-\x1f\x7f]")
 _OTP_CODE_RE = re.compile(r"^[0-9]{6}$")
 _CRLF_NORM_RE = re.compile(rb"(?:\r\n|\n|\r(?!\n))")
 _DOT_STUFF_RE = re.compile(rb"(?m)^\.")
@@ -67,19 +69,6 @@ _DOT_STUFF_RE = re.compile(rb"(?m)^\.")
 
 class SmtpCredentialsError(RuntimeError):
     """Raised when external SMTP credentials are missing, unreadable, or invalid."""
-
-
-@runtime_checkable
-class ChannelAwareVerificationSender(Protocol):
-    """Optional channel capability check for runtime verification dispatchers."""
-
-    def supports_channel(self, channel: VerifyChannel) -> bool:
-        """Return True only when this sender is configured for the given channel."""
-        ...
-
-    def __call__(self, delivery: VerificationDelivery) -> None:
-        """Attempt out-of-transaction delivery for one verification challenge."""
-        ...
 
 
 @dataclass(frozen=True)
@@ -91,47 +80,9 @@ class DsnBounceReport:
     is_hard_bounce: bool
 
 
-def _is_loopback_host(host: str) -> bool:
-    normalized = host.rstrip(".").lower()
-    if normalized in {"localhost", "ip6-localhost", "ip6-loopback"}:
-        return True
-    try:
-        return ipaddress.ip_address(normalized).is_loopback
-    except ValueError:
-        return False
-
-
-def _is_trusted_https_url(url: str | None) -> bool:
-    """Allow only public HTTPS origins without userinfo, query parameters, or fragments."""
-    if not url or _HEADER_UNSAFE_RE.search(url) or any(ch.isspace() for ch in url):
-        return False
-    parsed = urlparse(url)
-    if (
-        parsed.scheme != "https"
-        or not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.query
-        or parsed.fragment
-    ):
-        return False
-    host = parsed.hostname.rstrip(".").lower()
-    if host in {"localhost", "ip6-localhost", "ip6-loopback"}:
-        return False
-    if host.endswith((".local", ".internal", ".lan", ".home", ".arpa")):
-        return False
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        pass
-    else:
-        return False
-    return "." in host
-
-
 def _sanitize_single_line(value: str, *, max_len: int = 200) -> str:
     cleaned = value.strip()
-    if not cleaned or len(cleaned) > max_len or _HEADER_UNSAFE_RE.search(cleaned):
+    if not cleaned or len(cleaned) > max_len or HEADER_UNSAFE_RE.search(cleaned):
         raise ValueError("Invalid single-line email header value")
     return cleaned
 
@@ -160,16 +111,6 @@ def _prepare_smtp_data(raw: bytes) -> bytes:
     if not stuffed.endswith(b"\r\n"):
         stuffed += b"\r\n"
     return stuffed + b".\r\n"
-
-
-def _build_ssl_context(ca_file: Path | None) -> ssl.SSLContext:
-    ctx = ssl.create_default_context(
-        cafile=str(ca_file) if ca_file is not None else None
-    )
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    ctx.check_hostname = True
-    ctx.verify_mode = ssl.CERT_REQUIRED
-    return ctx
 
 
 def load_smtp_credentials_file(path: Path) -> SmtpCredentials:
@@ -317,7 +258,7 @@ def render_reward_email(
     subject = _sanitize_single_line(message.subject)
     lang = "en" if message.language == "en" else "es-UY"
     safe_portal_url = (
-        message.portal_url if _is_trusted_https_url(message.portal_url) else None
+        message.portal_url if is_trusted_https_url(message.portal_url) else None
     )
     org_name = _sanitize_single_line(message.organization_name or "store", max_len=96)
     if safe_portal_url is None and message.portal_url is not None:
@@ -443,7 +384,7 @@ def _deliver_via_smtp(
             provider_name=smtp.provider_name,
             reason="channel_not_tested",
         )
-    if smtp.maturity == "locally_tested" and not _is_loopback_host(smtp.host):
+    if smtp.maturity == "locally_tested" and not is_loopback_host(smtp.host):
         return TransportResult(
             outcome="permanent_rejected",
             provider_name=smtp.provider_name,
@@ -461,7 +402,7 @@ def _deliver_via_smtp(
         )
 
     try:
-        ssl_ctx = _build_ssl_context(smtp.ca_file)
+        ssl_ctx = build_ssl_context(smtp.ca_file)
     except (OSError, ssl.SSLError):
         logger.warning("SMTP dispatch skipped (smtp_tls_ca_error)")
         return TransportResult(
@@ -893,13 +834,13 @@ def validate_smtp_config(settings: Settings) -> Row:
     creds = _resolve_credentials(
         smtp, settings.secret.get_secret_value().encode("utf-8")
     )
-    _build_ssl_context(smtp.ca_file)
+    build_ssl_context(smtp.ca_file)
     return {
         "provider_name": smtp.provider_name,
         "maturity": smtp.maturity,
         "security": smtp.security,
         "port": smtp.port,
-        "loopback_only": _is_loopback_host(smtp.host),
+        "loopback_only": is_loopback_host(smtp.host),
         "from_address": smtp.from_address,
         "auth_required": smtp.auth_required,
         "credential_id": creds.credential_id if creds is not None else None,

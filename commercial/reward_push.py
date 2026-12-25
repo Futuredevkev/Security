@@ -56,6 +56,12 @@ from .reward_notices import (
     DispatchMessage,
     TransportResult,
 )
+from .transport import (
+    HEADER_UNSAFE_RE,
+    HttpResponse,
+    build_ssl_context,
+    parse_retry_after,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,10 +70,8 @@ MAX_WEBPUSH_BODY_BYTES = 4096
 DEFAULT_RECORD_SIZE = 4096
 RFC8292_MAX_EXP_SECONDS = 86_400
 
-_HEADER_UNSAFE_RE = re.compile(r"[\x00-\x1f\x7f]")
 _TOPIC_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _SAFE_REF_RE = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
-_RETRY_AFTER_INT_RE = re.compile(r"^[0-9]{1,5}$")
 
 
 class PushCredentialsError(RuntimeError):
@@ -76,14 +80,6 @@ class PushCredentialsError(RuntimeError):
 
 class PushCryptoError(ValueError):
     """Raised when RFC 8291 encryption/decryption or RFC 8292 VAPID signing fails."""
-
-
-@dataclass(frozen=True)
-class _HttpResponse:
-    status: int
-    headers: dict[str, str]
-    body: bytes
-    truncated: bool
 
 
 @dataclass(frozen=True)
@@ -509,7 +505,7 @@ def verify_vapid_authorization_header(
 def build_push_payload(message: DispatchMessage) -> bytes:
     """Build a minimal, lock-screen-safe JSON payload with zero prize/PII/code details."""
     org = (
-        " ".join(_HEADER_UNSAFE_RE.sub(" ", message.organization_name).split()).strip()
+        " ".join(HEADER_UNSAFE_RE.sub(" ", message.organization_name).split()).strip()
         or "store"
     )
     if message.language == "en":
@@ -532,16 +528,6 @@ def build_push_payload(message: DispatchMessage) -> bytes:
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode(
         "utf-8"
     )
-
-
-def _build_ssl_context(ca_file: Path | None) -> ssl.SSLContext:
-    ctx = ssl.create_default_context(
-        cafile=str(ca_file) if ca_file is not None else None
-    )
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    ctx.check_hostname = True
-    ctx.verify_mode = ssl.CERT_REQUIRED
-    return ctx
 
 
 def _is_public_unicast_ip(raw_ip: str) -> bool:
@@ -615,15 +601,6 @@ class _PinnedHttpsConnection(http.client.HTTPSConnection):
         except Exception:
             raw_sock.close()
             raise
-
-
-def _parse_retry_after(raw: str | None) -> int | None:
-    if not raw:
-        return None
-    cleaned = raw.strip()
-    if _RETRY_AFTER_INT_RE.fullmatch(cleaned):
-        return max(30, min(7200, int(cleaned)))
-    return None
 
 
 def _extract_provider_ref(
@@ -770,7 +747,7 @@ def _send_single_push(
         headers["Topic"] = topic
 
     try:
-        ssl_ctx = _build_ssl_context(push_cfg.ca_file)
+        ssl_ctx = build_ssl_context(push_cfg.ca_file)
     except (OSError, ssl.SSLError):
         return (
             "transient_failed",
@@ -801,7 +778,7 @@ def _send_single_push(
         resp_headers = {k.lower(): v for k, v in raw_resp.getheaders()}
         raw_body = raw_resp.read(MAX_RESPONSE_BYTES + 1)
         truncated = len(raw_body) > MAX_RESPONSE_BYTES
-        resp = _HttpResponse(
+        resp = HttpResponse(
             status=int(raw_resp.status),
             headers=resp_headers,
             body=raw_body[:MAX_RESPONSE_BYTES],
@@ -868,7 +845,9 @@ def _send_single_push(
             None,
             True,
         )
-    retry_after = _parse_retry_after(resp.headers.get("retry-after"))
+    retry_after = parse_retry_after(
+        resp.headers.get("retry-after"), minimum=30, maximum=7200
+    )
     if resp.status == 429:
         return (
             "transient_failed",

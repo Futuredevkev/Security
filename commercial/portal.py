@@ -27,6 +27,7 @@ from .db import DatabaseBusy, InvalidDatabase
 from .models import Settings
 from .portal_auth import Auth, Login, Register
 from .portal_service import Command, Proof, execute
+from .requests import error_response, read_bounded_body
 from .service import Refusal, Session
 from .store import Row
 from .throttle import DEVICE_SECONDS
@@ -35,22 +36,6 @@ _COOKIE = "__Host-customer"
 _DEVICE = "__Host-customer-device"
 _DIST = Path(__file__).parent / "web" / "portal" / "dist"
 _PUBLIC_SW = Path(__file__).parent / "web" / "portal" / "public" / "sw.js"
-
-
-def _error(status: int, code: str) -> JSONResponse:
-    return JSONResponse(
-        {"detail": code}, status_code=status, headers={"Cache-Control": "no-store"}
-    )
-
-
-async def _read_bounded_body(request: Request, max_bytes: int) -> bytes:
-    """Read a binary upload stream without exceeding max_bytes in memory."""
-    chunks = bytearray()
-    async for chunk in request.stream():
-        if len(chunks) + len(chunk) > max_bytes:
-            raise Refusal(413, "invalid_input")
-        chunks.extend(chunk)
-    return bytes(chunks)
 
 
 def _build_verification_sender(settings: Settings) -> VerificationSender | None:
@@ -100,10 +85,10 @@ def create_app(
         """Enforce a fixed origin, private responses and bounded JSON writes."""
         headers = request.headers
         if headers.get("host") != origin.removeprefix("https://"):
-            return _error(400, "invalid_origin")
+            return error_response(400, "invalid_origin")
         if request.method not in {"GET", "HEAD"}:
             if headers.get("origin") != origin:
-                return _error(403, "invalid_origin")
+                return error_response(403, "invalid_origin")
             content_type = headers.get("content-type", "").split(";")[0].strip().lower()
             length = headers.get("content-length", "")
             is_photo_upload = (
@@ -111,22 +96,22 @@ def create_app(
             )
             if is_photo_upload:
                 if content_type not in private_photo.ALLOWED_INPUT_CONTENT_TYPES:
-                    return _error(415, "invalid_input")
+                    return error_response(415, "invalid_input")
                 if (
                     not re.fullmatch(r"[0-9]{1,7}", length)
                     or int(length) > private_photo.MAX_UPLOAD_BYTES
                     or "transfer-encoding" in headers
                 ):
-                    return _error(413, "invalid_input")
+                    return error_response(413, "invalid_input")
             else:
                 if content_type != "application/json":
-                    return _error(415, "invalid_input")
+                    return error_response(415, "invalid_input")
                 if (
                     not re.fullmatch("[0-9]{1,5}", length)
                     or int(length) > 4096
                     or "transfer-encoding" in headers
                 ):
-                    return _error(413, "invalid_input")
+                    return error_response(413, "invalid_input")
             try:
                 free = (
                     await run_in_threadpool(shutil.disk_usage, settings.database.parent)
@@ -141,7 +126,7 @@ def create_app(
             if (
                 free < settings.min_free_mb * 1024 * 1024 or not photo_ok
             ) and request.url.path != "/api/v1/logout":
-                return _error(503, "unavailable")
+                return error_response(503, "unavailable")
         response = await call_next(request)
         response.headers.update(
             {
@@ -157,21 +142,21 @@ def create_app(
     @app.exception_handler(Refusal)
     async def refusal(request: Request, exc: Refusal) -> JSONResponse:
         """Return only application-level failure codes."""
-        return _error(exc.status, exc.code)
+        return error_response(exc.status, exc.code)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
         """Never reflect submitted passwords or identifiers."""
-        return _error(422, "invalid_input")
+        return error_response(422, "invalid_input")
 
     @app.exception_handler(sqlite3.IntegrityError)
     async def conflict(request: Request, exc: sqlite3.IntegrityError) -> JSONResponse:
         """Suppress internal constraint and table names."""
-        return _error(409, "conflict")
+        return error_response(409, "conflict")
 
     async def unavailable(request: Request, exc: Exception) -> JSONResponse:
         """Fail closed on storage errors."""
-        return _error(503, "unavailable")
+        return error_response(503, "unavailable")
 
     for error in (sqlite3.Error, DatabaseBusy, InvalidDatabase, OSError):
         app.add_exception_handler(error, unavailable)
@@ -246,7 +231,7 @@ def create_app(
         content_type = (
             request.headers.get("content-type", "").split(";")[0].strip().lower()
         )
-        raw_bytes = await _read_bounded_body(request, private_photo.MAX_UPLOAD_BYTES)
+        raw_bytes = await read_bounded_body(request, private_photo.MAX_UPLOAD_BYTES)
         return await run_in_threadpool(
             private_photo.upload_portal,
             auth,
@@ -277,7 +262,7 @@ def create_app(
         built = _DIST / "sw.js"
         source = built if built.is_file() else _PUBLIC_SW
         if not source.is_file():
-            return _error(404, "not_found")
+            return error_response(404, "not_found")
         return Response(
             content=source.read_bytes(),
             media_type="text/javascript; charset=utf-8",

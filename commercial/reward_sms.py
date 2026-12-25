@@ -14,7 +14,6 @@ import base64
 import hashlib
 import hmac
 import http.client
-import ipaddress
 import json
 import logging
 import os
@@ -27,7 +26,7 @@ import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol, runtime_checkable
+from typing import Literal
 from urllib.parse import urlencode, urlparse
 
 from pydantic import ValidationError
@@ -55,6 +54,16 @@ from .reward_notices import (
 )
 from .service import Refusal, Service
 from .store import Row
+from .transport import (
+    HEADER_UNSAFE_RE,
+    HttpResponse,
+    build_ssl_context,
+    decode_json_object,
+    is_loopback_host,
+    is_trusted_https_url,
+    maturity_refusal,
+    parse_retry_after,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +124,6 @@ _TWILIO_TRANSIENT_CODES = frozenset({20429, 30001, 30002, 30003})
 _TWILIO_SID_RE = re.compile(r"^(?:SM|MM)[0-9a-fA-F]{32}$")
 _GENERIC_REF_RE = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
 _SAFE_CODE_RE = re.compile(r"^[a-z0-9_.-]{1,40}$")
-_HEADER_UNSAFE_RE = re.compile(r"[\x00-\x1f\x7f]")
 _OTP_CODE_RE = re.compile(r"^[0-9]{6}$")
 
 _STOP_KEYWORDS = frozenset(
@@ -142,19 +150,6 @@ class SmsCredentialsError(RuntimeError):
 
 class SmsSegmentLimitError(ValueError):
     """Raised when an outbound SMS exceeds configured character or segment limits."""
-
-
-@runtime_checkable
-class ChannelAwareVerificationSender(Protocol):
-    """Optional channel capability check for runtime verification dispatchers."""
-
-    def supports_channel(self, channel: VerifyChannel) -> bool:
-        """Return True only when this sender is configured for the given channel."""
-        ...
-
-    def __call__(self, delivery: VerificationDelivery) -> None:
-        """Attempt out-of-transaction delivery for one verification challenge."""
-        ...
 
 
 @dataclass(frozen=True)
@@ -188,52 +183,6 @@ class SmsOptOutCallback:
     action: Literal["stop", "start"]
     normalized_phone: str
     provider_ref: str | None = None
-
-
-@dataclass(frozen=True)
-class _HttpResponse:
-    status: int
-    headers: dict[str, str]
-    body: bytes
-    truncated: bool
-
-
-def _is_loopback_host(host: str) -> bool:
-    normalized = host.rstrip(".").lower()
-    if normalized in {"localhost", "ip6-localhost", "ip6-loopback"}:
-        return True
-    try:
-        return ipaddress.ip_address(normalized).is_loopback
-    except ValueError:
-        return False
-
-
-def _is_trusted_https_url(url: str | None) -> bool:
-    """Allow only public HTTPS origins without credentials, query, or private hosts."""
-    if not url or _HEADER_UNSAFE_RE.search(url) or any(ch.isspace() for ch in url):
-        return False
-    parsed = urlparse(url)
-    if (
-        parsed.scheme != "https"
-        or not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.query
-        or parsed.fragment
-    ):
-        return False
-    host = parsed.hostname.rstrip(".").lower()
-    if host in {"localhost", "ip6-localhost", "ip6-loopback"}:
-        return False
-    if host.endswith((".local", ".internal", ".lan", ".home", ".arpa")):
-        return False
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        pass
-    else:
-        return False
-    return "." in host
 
 
 def transliterate_gsm7_safe(text: str) -> str:
@@ -316,16 +265,6 @@ def analyze_sms_segments(
         non_gsm7_count=non_gsm7_count,
         estimated_cost_minor=segments * estimated_segment_cost_minor,
     )
-
-
-def _build_ssl_context(ca_file: Path | None) -> ssl.SSLContext:
-    ctx = ssl.create_default_context(
-        cafile=str(ca_file) if ca_file is not None else None
-    )
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    ctx.check_hostname = True
-    ctx.verify_mode = ssl.CERT_REQUIRED
-    return ctx
 
 
 def load_sms_credentials_file(path: Path) -> SmsCredentials:
@@ -418,7 +357,7 @@ def _resolve_webhook_secret(sms: SmsSettings, creds: SmsCredentials) -> bytes:
 
 def _clean_single_line(value: str, *, max_len: int = 96) -> str:
     cleaned = value.strip()
-    if not cleaned or len(cleaned) > max_len or _HEADER_UNSAFE_RE.search(cleaned):
+    if not cleaned or len(cleaned) > max_len or HEADER_UNSAFE_RE.search(cleaned):
         raise ValueError("Invalid SMS text field")
     return cleaned
 
@@ -430,7 +369,7 @@ def render_reward_sms(
     validate_e164_phone(message.destination)
     lang = "en" if message.language == "en" else "es-UY"
     safe_portal_url = (
-        message.portal_url if _is_trusted_https_url(message.portal_url) else None
+        message.portal_url if is_trusted_https_url(message.portal_url) else None
     )
     org_name = _clean_single_line(message.organization_name or "store", max_len=64)
     if safe_portal_url is None and message.portal_url is not None:
@@ -442,7 +381,7 @@ def render_reward_sms(
         )
     else:
         body = message.body_text.strip()
-        if not body or _HEADER_UNSAFE_RE.search(body):
+        if not body or HEADER_UNSAFE_RE.search(body):
             _, body = reward_notices._render_neutral_message(
                 language=lang,
                 organization_name=org_name,
@@ -498,16 +437,6 @@ def render_verification_sms(
     return body, analysis
 
 
-def _parse_retry_after(headers: Mapping[str, str]) -> int | None:
-    raw = headers.get("retry-after")
-    if not raw:
-        return None
-    cleaned = raw.strip()
-    if cleaned.isdigit():
-        return max(1, min(3600, int(cleaned)))
-    return None
-
-
 def _basic_auth_header(username: str, secret: str) -> str:
     token = base64.b64encode(f"{username}:{secret}".encode()).decode("ascii")
     return f"Basic {token}"
@@ -528,7 +457,7 @@ def _https_exchange(
     headers: Mapping[str, str],
     body: bytes | None = None,
     ssl_ctx: ssl.SSLContext,
-) -> tuple[_HttpResponse | None, str | None, bool]:
+) -> tuple[HttpResponse | None, str | None, bool]:
     """Perform one strict HTTPS TLS 1.2+ call without redirects.
 
     Returns ``(response, error_reason, request_sent)`` so callers distinguish
@@ -560,7 +489,7 @@ def _https_exchange(
             raw = raw[:MAX_RESPONSE_BYTES]
         lower_headers = {k.lower(): v for k, v in resp.getheaders()}
         return (
-            _HttpResponse(
+            HttpResponse(
                 status=int(resp.status),
                 headers=lower_headers,
                 body=raw,
@@ -592,16 +521,6 @@ def _https_exchange(
             conn.close()
         except OSError:
             pass
-
-
-def _decode_json_object(raw: bytes) -> dict[str, object] | None:
-    if not raw:
-        return None
-    try:
-        parsed = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    return parsed if isinstance(parsed, dict) else None
 
 
 def _parse_int_code(value: object) -> int | None:
@@ -833,20 +752,15 @@ def _classify_generic_payload(
 
 
 def _check_maturity_and_host(sms: SmsSettings) -> TransportResult | None:
-    if sms.maturity == "implemented":
-        return TransportResult(
-            outcome="permanent_rejected",
-            provider_name=sms.provider_name,
-            reason="channel_not_tested",
-        )
     host, _ = _parse_base_url(sms.base_url)
-    if sms.maturity == "locally_tested" and not _is_loopback_host(host):
-        return TransportResult(
-            outcome="permanent_rejected",
-            provider_name=sms.provider_name,
-            reason="live_egress_not_certified",
-        )
-    return None
+    reason = maturity_refusal(sms.maturity, host)
+    if reason is None:
+        return None
+    return TransportResult(
+        outcome="permanent_rejected",
+        provider_name=sms.provider_name,
+        reason=reason,
+    )
 
 
 def _deliver_via_sms(
@@ -875,7 +789,7 @@ def _deliver_via_sms(
         )
 
     try:
-        ssl_ctx = _build_ssl_context(sms.ca_file)
+        ssl_ctx = build_ssl_context(sms.ca_file)
     except (OSError, ssl.SSLError):
         logger.warning("SMS dispatch skipped (sms_tls_ca_error)")
         return TransportResult(
@@ -927,7 +841,7 @@ def _deliver_via_sms(
                 provider_name=sms.provider_name,
                 reason=err_reason or "sms_connection_error",
             )
-        retry_after = _parse_retry_after(resp.headers)
+        retry_after = parse_retry_after(resp.headers.get("retry-after"))
         if 200 <= resp.status < 300:
             if resp.truncated:
                 return TransportResult(
@@ -936,7 +850,7 @@ def _deliver_via_sms(
                     reason="twilio_response_too_large",
                     http_status=resp.status,
                 )
-            data = _decode_json_object(resp.body)
+            data = decode_json_object(resp.body)
             if data is None:
                 return TransportResult(
                     outcome="unknown_outcome",
@@ -977,7 +891,7 @@ def _deliver_via_sms(
                 reason="sms_redirect_rejected",
                 http_status=resp.status,
             )
-        err_data = _decode_json_object(resp.body) or {}
+        err_data = decode_json_object(resp.body) or {}
         err_code = _parse_int_code(err_data.get("code"))
         return _classify_twilio_error_code(
             err_code,
@@ -1039,7 +953,7 @@ def _deliver_via_sms(
             provider_name=sms.provider_name,
             reason=err_reason or "sms_connection_error",
         )
-    retry_after = _parse_retry_after(resp.headers)
+    retry_after = parse_retry_after(resp.headers.get("retry-after"))
     if 200 <= resp.status < 300:
         if resp.truncated:
             return TransportResult(
@@ -1049,7 +963,7 @@ def _deliver_via_sms(
                 provider_ref=client_ref,
                 http_status=resp.status,
             )
-        data = _decode_json_object(resp.body)
+        data = decode_json_object(resp.body)
         if data is None:
             return TransportResult(
                 outcome="unknown_outcome",
@@ -1091,7 +1005,7 @@ def _deliver_via_sms(
             reason="sms_redirect_rejected",
             http_status=resp.status,
         )
-    err_data = _decode_json_object(resp.body) or {}
+    err_data = decode_json_object(resp.body) or {}
     generic_err_code = _sanitize_generic_code(err_data.get("error_code"))
     if generic_err_code in {"opted_out", "sms_stop", "unsubscribed"}:
         return TransportResult(
@@ -1203,7 +1117,7 @@ class SmsNoticeTransport:
             return None
         try:
             creds = _resolve_credentials(self._sms, self._session_secret)
-            ssl_ctx = _build_ssl_context(self._sms.ca_file)
+            ssl_ctx = build_ssl_context(self._sms.ca_file)
         except (SmsCredentialsError, OSError, ssl.SSLError):
             return None
 
@@ -1232,7 +1146,7 @@ class SmsNoticeTransport:
             )
             if resp is None or resp.truncated or resp.status != 200:
                 return None
-            data = _decode_json_object(resp.body)
+            data = decode_json_object(resp.body)
             if data is None:
                 return None
             result = _classify_twilio_message_payload(
@@ -1277,7 +1191,7 @@ class SmsNoticeTransport:
         )
         if resp is None or resp.truncated or resp.status != 200:
             return None
-        data = _decode_json_object(resp.body)
+        data = decode_json_object(resp.body)
         if data is None:
             return None
         fallback_ref = provider_ref or f"sms:{idempotency_key[:32]}"
@@ -1426,7 +1340,7 @@ def validate_sms_config(settings: Settings) -> Row:
     creds = _resolve_credentials(
         sms, settings.secret.get_secret_value().encode("utf-8")
     )
-    _build_ssl_context(sms.ca_file)
+    build_ssl_context(sms.ca_file)
     host, port = _parse_base_url(sms.base_url)
     sender_mode = (
         "messaging_service"
@@ -1443,7 +1357,7 @@ def validate_sms_config(settings: Settings) -> Row:
         "maturity": sms.maturity,
         "host": host,
         "port": port,
-        "loopback_only": _is_loopback_host(host),
+        "loopback_only": is_loopback_host(host),
         "sender_mode": sender_mode,
         "credential_id": creds.credential_id,
         "webhook_secret_configured": creds.webhook_secret is not None,
@@ -1606,7 +1520,7 @@ def parse_generic_status_callback(
     """Parse a generic HTTPS gateway JSON delivery status callback."""
     if not raw_body or len(raw_body) > MAX_CALLBACK_BYTES:
         raise Refusal(422, "invalid_callback")
-    data = _decode_json_object(raw_body)
+    data = decode_json_object(raw_body)
     if data is None:
         raise Refusal(422, "invalid_callback")
     raw_ref = data.get("provider_ref")
@@ -1660,7 +1574,7 @@ def parse_generic_opt_out_callback(raw_body: bytes) -> SmsOptOutCallback:
     """Parse a generic HTTPS gateway JSON STOP/START opt-out callback."""
     if not raw_body or len(raw_body) > MAX_CALLBACK_BYTES:
         raise Refusal(422, "invalid_callback")
-    data = _decode_json_object(raw_body)
+    data = decode_json_object(raw_body)
     if data is None:
         raise Refusal(422, "invalid_callback")
     raw_phone = data.get("from")
