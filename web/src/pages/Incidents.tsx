@@ -68,7 +68,8 @@ type Detail = Incident & {
   }[];
 };
 type Answer = "real" | "false_alarm";
-type Action = "ack" | "confirm_threat" | "false_alarm" | "resolve" | "silence";
+type Decision = "confirm_threat" | "false_alarm" | "resolve";
+type Action = Decision | "ack" | "silence";
 
 const MODES: Mode[] = ["disarmed", "armed_home", "armed_away"];
 // Work that does not tell anyone about the incident
@@ -80,7 +81,9 @@ const PROBLEMS = ["failed", "uncertain", "retrying"];
 const CLOSED = ["resolved", "false_alarm"];
 const CAUSES = ["authorized", "animal", "light", "object", "noise", "other"];
 // Decisions that end or change an incident ask first
-const CONFIRMED: Action[] = ["confirm_threat", "false_alarm", "resolve"];
+const DECISIONS: Action[] = ["confirm_threat", "false_alarm", "resolve"];
+const decides = (action: Action): action is Decision =>
+  DECISIONS.includes(action);
 const LIVE = {
   refreshInterval: 5000,
   shouldRetryOnError: false,
@@ -493,7 +496,7 @@ function Case({
   );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [asking, setAsking] = useState<Action>();
+  const [asking, setAsking] = useState<Decision>();
   const heading = useRef<HTMLHeadingElement>(null);
   const ready = !!data;
 
@@ -593,7 +596,7 @@ function Case({
               disabled={busy}
               variant={action === "ack" ? "select" : "default"}
               onClick={() =>
-                CONFIRMED.includes(action) ? setAsking(action) : act(action)
+                decides(action) ? setAsking(action) : act(action)
               }
             >
               {t("actions." + action)}
