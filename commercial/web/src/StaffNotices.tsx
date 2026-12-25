@@ -4,6 +4,7 @@ import { Button } from "@ui/button";
 import { useRead, useWrite, type Session } from "./api";
 import { ErrorNotice, Loading, Modal } from "./Common";
 import { useTime } from "./Monitoring";
+import { useMoney } from "./salesApi";
 
 interface Notice {
   id: string;
@@ -12,7 +13,8 @@ interface Notice {
     | "order.returned"
     | "sale.disputed"
     | "reward.attention"
-    | "backup.attention";
+    | "backup.attention"
+    | "summary.daily";
   reason: string;
   ts: number;
   unread: boolean;
@@ -22,7 +24,73 @@ interface Inbox {
   unread: number;
   chat_failed: number;
 }
+interface Summary {
+  day: string;
+  sales: {
+    currency: string;
+    gross: number;
+    refunds: number;
+    tickets: number;
+  }[];
+  cash: {
+    currency: string;
+    closed: number;
+    short: number;
+    missing: number;
+    over: number;
+    extra: number;
+  }[];
+  open: number;
+  pending: number;
+}
 const LIST = JSON.stringify({ action: "list" });
+
+function DailySummary({ data, session }: { data: Summary; session: Session }) {
+  const { t, i18n } = useTranslation();
+  const money = useMoney(session);
+  const say = (key: string, values: Record<string, unknown> = {}) =>
+    t("staffNotices.summary." + key, values);
+  const lines = [
+    say("day", {
+      day: new Intl.DateTimeFormat(i18n.language, {
+        dateStyle: "full",
+        timeZone: "UTC",
+      }).format(new Date(data.day)),
+    }),
+    ...(data.sales.length
+      ? data.sales.flatMap((row) => [
+          say("sales", {
+            amount: money(row.gross, row.currency),
+            count: row.tickets,
+          }),
+          row.refunds > 0 &&
+            say("refunds", { amount: money(row.refunds, row.currency) }),
+        ])
+      : [say("none")]),
+    ...data.cash.flatMap((row) => [
+      !row.short && !row.over && say("exact", { count: row.closed }),
+      row.short > 0 &&
+        say("short", {
+          count: row.short,
+          amount: money(row.missing, row.currency),
+        }),
+      row.over > 0 &&
+        say("over", {
+          count: row.over,
+          amount: money(row.extra, row.currency),
+        }),
+    ]),
+    data.open > 0 && say("open", { count: data.open }),
+    data.pending > 0 && say("pending", { count: data.pending }),
+  ].filter(Boolean);
+  return (
+    <ul className="my-1 grid gap-1">
+      {lines.map((line) => (
+        <li key={String(line)}>{line}</li>
+      ))}
+    </ul>
+  );
+}
 
 export default function StaffNotices({
   session,
@@ -91,6 +159,12 @@ export default function StaffNotices({
                     </p>
                     {item.event === "order.returned" && item.reason && (
                       <p>{t("orders.returnReason." + item.reason)}</p>
+                    )}
+                    {item.event === "summary.daily" && (
+                      <DailySummary
+                        data={JSON.parse(item.reason) as Summary}
+                        session={session}
+                      />
                     )}
                     <p className="text-sm text-secondary-foreground">
                       {item.branch_name} · {time(item.ts)}

@@ -1,7 +1,8 @@
 """Notices for staff: an inbox in the app and an optional store chat on Telegram.
 
 Each notice says what happened and where to look. It never carries customer data,
-so the store chat is safe to share among workers.
+so the store chat is safe to share among workers. Only the daily summary has
+amounts, and it goes to the owner alone.
 """
 
 import http.client
@@ -19,7 +20,7 @@ from uuid import uuid4
 
 from pydantic import Field
 
-from . import backup
+from . import backup, owner_summary
 from .db import DatabaseBusy, InvalidDatabase
 from .models import Identifier, Input, TelegramSettings
 from .service import Service, Session
@@ -29,7 +30,11 @@ from .transport import build_ssl_context, decode_json_object, maturity_refusal
 logger = logging.getLogger(__name__)
 
 EventName = Literal[
-    "order.returned", "sale.disputed", "reward.attention", "backup.attention"
+    "order.returned",
+    "sale.disputed",
+    "reward.attention",
+    "backup.attention",
+    "summary.daily",
 ]
 Outcome = Literal["sent", "retry", "failed", "uncertain"]
 
@@ -81,6 +86,9 @@ def record(
 ) -> None:
     """Add one notice in the transaction of its cause. Repeating it does nothing."""
     conn.execute("DELETE FROM staff_notice WHERE ts<?", (now - KEEP_SECONDS,))
+    chat = chats and (
+        chats.owner_chat if event == "summary.daily" else chats.chats.get(branch)
+    )
     conn.execute(
         """INSERT INTO staff_notice VALUES(?,?,?,?,?,?,?,?,?,?,0,?)
         ON CONFLICT(event,subject,occurrence,audience) DO NOTHING""",
@@ -94,7 +102,7 @@ def record(
             occurrence,
             reason,
             now,
-            "queued" if chats and branch in chats.chats else "off",
+            "queued" if chat else "off",
             now,
         ),
     )
@@ -307,17 +315,21 @@ def deliver(
             """UPDATE staff_notice SET telegram='sending',attempts=attempts+1,next_ts=?
             WHERE id=(SELECT id FROM staff_notice WHERE telegram='queued'
                 AND next_ts<=? ORDER BY ts,id LIMIT 1)
-            RETURNING id,branch_id,event,attempts""",
+            RETURNING id,branch_id,event,reason,attempts,
+                (SELECT name FROM branches b WHERE b.id=branch_id) AS branch_name""",
             (now + LEASE_SECONDS, now),
         ).fetchone()
     if row is None:
         return False
-    chat = settings.chats.get(row["branch_id"])
-    reply = (
-        send(settings, chat, _TEXT[settings.language][row["event"]])
-        if chat
-        else Reply("failed")
-    )
+    if row["event"] == "summary.daily":
+        chat = settings.owner_chat
+        text = owner_summary.text(
+            row["branch_name"], json.loads(row["reason"]), settings.language
+        )
+    else:
+        chat = settings.chats.get(row["branch_id"])
+        text = _TEXT[settings.language][row["event"]]
+    reply = send(settings, chat, text) if chat else Reply("failed")
     state: str = reply.outcome
     if state == "retry":
         state = "queued" if row["attempts"] < MAX_ATTEMPTS else "failed"
@@ -363,6 +375,7 @@ class Notifier:
                 now = int(time.time())
                 collect_rewards(self._service, now)
                 collect_backups(self._service, now)
+                owner_summary.collect(self._service, now)
                 # Telegram allows about one message per second in a chat
                 if deliver(self._service, now=now):
                     delay = 1.5

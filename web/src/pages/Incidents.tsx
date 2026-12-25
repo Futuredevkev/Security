@@ -121,6 +121,7 @@ function useLabel() {
 
 export default function Incidents() {
   const { t } = useTranslation(["views/incidents"]);
+  const isAdmin = useIsAdmin();
   const [params, setParams] = useSearchParams();
   const selected = params.get("id") ?? "";
   const [status, setStatus] = useState<"open" | "closed">("open");
@@ -167,6 +168,7 @@ export default function Incidents() {
         )}
         <ModePanel />
         {health.data && <Warnings health={health.data} />}
+        {isAdmin && <LastDay />}
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <section
             className={cn("min-w-0 space-y-3", selected && "max-lg:hidden")}
@@ -346,6 +348,57 @@ function ModePanel() {
         </div>
       )}
       {failed && <p role="alert">{t("failed")}</p>}
+    </section>
+  );
+}
+
+type DaySummary = {
+  incidents: number;
+  categories: Record<string, number>;
+  false_alarm: number;
+  unattended: number;
+  undelivered: number;
+  equipment: number;
+  cameras: string[];
+};
+
+/** The same figures as the daily message to the owner. */
+function LastDay() {
+  const { t } = useTranslation(["views/incidents"]);
+  const label = useLabel();
+  const { data } = useSWR<DaySummary>("security-alerts/summary", LIVE);
+  if (!data) return null;
+  const lines = [
+    data.incidents
+      ? Object.entries(data.categories)
+          .map(([category, count]) => `${label(category)}: ${count}`)
+          .join(" · ")
+      : t("lastDay.none"),
+    [
+      data.false_alarm > 0 &&
+        t("lastDay.false_alarm", { count: data.false_alarm }),
+      data.unattended > 0 &&
+        t("lastDay.unattended", { count: data.unattended }),
+      data.undelivered > 0 &&
+        t("lastDay.undelivered", { count: data.undelivered }),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    data.equipment > 0 &&
+      t("lastDay.equipment", { count: data.equipment }) +
+        (data.cameras.length ? ` (${data.cameras.join(", ")})` : ""),
+  ].filter(Boolean);
+  return (
+    <section
+      aria-labelledby="last-day"
+      className="space-y-1 break-words rounded-lg border p-4 text-sm"
+    >
+      <h2 id="last-day" className="font-semibold">
+        {t("lastDay.title")}
+      </h2>
+      {lines.map((line) => (
+        <p key={String(line)}>{line}</p>
+      ))}
     </section>
   );
 }

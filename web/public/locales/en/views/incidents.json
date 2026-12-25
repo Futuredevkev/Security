@@ -173,5 +173,17 @@
       "other": "Something else"
     },
     "hint": "You can correct the answer at any time. The history keeps every answer. It helps adjust the rules and does not reopen the incident."
+  },
+  "lastDay": {
+    "title": "Last 24 hours",
+    "none": "No incidents",
+    "false_alarm_one": "{{count}} false alarm",
+    "false_alarm_other": "{{count}} false alarms",
+    "unattended_one": "{{count}} that nobody attended",
+    "unattended_other": "{{count}} that nobody attended",
+    "undelivered_one": "{{count}} without a confirmed message",
+    "undelivered_other": "{{count}} without a confirmed message",
+    "equipment_one": "{{count}} equipment problem",
+    "equipment_other": "{{count}} equipment problems"
   }
 }

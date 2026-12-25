@@ -568,6 +568,12 @@ class BackupSettings(Input):
         return self
 
 
+class OwnerSummary(Input):
+    """When owners find the summary of the previous day, in local time."""
+
+    hour: int = Field(default=8, ge=0, le=23)
+
+
 class TelegramSettings(Input):
     """One Telegram chat per branch, reserved for its staff."""
 
@@ -575,6 +581,9 @@ class TelegramSettings(Input):
     chats: dict[
         Identifier, Annotated[str, StringConstraints(pattern=r"^-?[0-9]{1,20}$")]
     ] = Field(min_length=1, max_length=200)
+    owner_chat: Annotated[str, StringConstraints(pattern=r"^-?[0-9]{1,20}$")] | None = (
+        None
+    )
     language: Literal["es", "en"] = "es"
     maturity: ChannelMaturity = "locally_tested"
     api_base_url: str = "https://api.telegram.org"
@@ -594,6 +603,13 @@ class TelegramSettings(Input):
         if value is not None and not value.is_absolute():
             raise ValueError("Absolute Telegram file path required")
         return value
+
+    @model_validator(mode="after")
+    def check_owner_chat(self) -> "TelegramSettings":
+        """Keep the figures of the owner out of the chats of the staff."""
+        if self.owner_chat in self.chats.values():
+            raise ValueError("The owner chat cannot be a store chat")
+        return self
 
 
 class SmsSettings(Input):
@@ -1030,6 +1046,7 @@ class Settings(Input):
     callback_origin: str | None = None
     telegram: TelegramSettings | None = None
     backup: BackupSettings | None = None
+    owner_summary: OwnerSummary | None = None
 
     @model_validator(mode="after")
     def boundaries(self) -> "Settings":

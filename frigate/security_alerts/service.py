@@ -20,6 +20,7 @@ from frigate.const import CLIPS_DIR, CONFIG_DIR, RECORD_DIR
 from frigate.notices import raise_notice
 from frigate.util.env import substitute_frigate_vars
 
+from . import summary
 from .channels import (
     AlertChannel,
     DeterrenceActuator,
@@ -107,6 +108,7 @@ class SecurityService(Communicator):
         self.stop_event = threading.Event()
         self.threads: list[threading.Thread] = []
         self.telegram = TelegramChannel(config)
+        self.email = EmailSmtpChannel(config)
         self.preview = DryRunProvider(config)
         devices = PushChannel(config)
         devices.client = push
@@ -117,7 +119,7 @@ class SecurityService(Communicator):
             "preview": self.preview,
             "telegram": self.telegram,
             "clip": self.telegram,
-            "email": EmailSmtpChannel(config),
+            "email": self.email,
             "voice": SipAsteriskProvider(config),
             "webhook": WebhookChannel(config),
             "on": DeterrenceActuator(config),
@@ -165,6 +167,8 @@ class SecurityService(Communicator):
             tasks["views"] = (self.look, self.config.tamper.interval_seconds)
         if self.config.heartbeat and not self.config.dry_run:
             tasks["heartbeat"] = (self.beat, self.config.heartbeat.interval_seconds)
+        if self.config.summary and not self.config.dry_run:
+            tasks["summary"] = (self.summarize, 30.0)
         for name in ["verify", *self.channels]:
             if (
                 name in ("verify", "preview")
@@ -410,6 +414,33 @@ class SecurityService(Communicator):
             raise
         self.heartbeat_sent = now
         self.heartbeat_failures = 0
+
+    def summarize(self) -> None:
+        """Send the daily summary to the owner, each channel on its own."""
+        state = summary.due(self.repo, self.config)
+        if not state or not self.config.summary:
+            return
+        body = summary.text(
+            summary.figures(self.repo, self.watch.failed.copy()), self.config
+        )
+        sent = []
+        for channel in state["left"]:
+            try:
+                if channel == "telegram":
+                    self.telegram.call(
+                        "sendMessage",
+                        {"chat_id": self.config.summary.telegram, "text": body},
+                    )
+                elif self.config.email:
+                    self.email.deliver(
+                        self.config.email.recipient, body.splitlines()[0], body
+                    )
+                sent.append(channel)
+            except Exception as exc:
+                logger.warning(
+                    "Security summary by %s failed (%s)", channel, type(exc).__name__
+                )
+        summary.record(self.repo, state, sent)
 
     def poll(self) -> None:
         """Consume authenticated Bot API updates with a persistent cursor."""

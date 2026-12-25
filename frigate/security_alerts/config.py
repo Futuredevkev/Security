@@ -211,6 +211,14 @@ class Tamper(Settings):
         return self
 
 
+class Summary(Settings):
+    """A daily message about incidents and equipment, for the owner."""
+
+    time: Hour = "08:00"
+    telegram: int | None = None
+    email: bool = False
+
+
 class SecurityAlertsConfig(Settings):
     enabled: bool = Field(default=False, strict=True)
     dry_run: bool = Field(default=True, strict=True)
@@ -245,6 +253,7 @@ class SecurityAlertsConfig(Settings):
     vlm: Vision | None = None
     heartbeat: Heartbeat | None = None
     tamper: Tamper | None = None
+    summary: Summary | None = None
     responders: list[Responder] = []
     shifts: list[Shift] = []
     backup_after_seconds: Seconds = 60
@@ -259,6 +268,11 @@ class SecurityAlertsConfig(Settings):
             if not set(shift.primary + shift.backup) <= set(names):
                 raise ValueError("Unknown responder in a shift")
         chats = self.telegram.allowed_chat_ids if self.telegram else []
+        if self.summary:
+            if self.summary.telegram and self.summary.telegram not in chats:
+                raise ValueError("Add the summary chat to allowed_chat_ids")
+            if self.summary.email and not self.email:
+                raise ValueError("The summary by email needs the email channel")
         contacts = self.voice.contacts if self.voice else []
         for person in self.responders:
             if person.telegram_chat_id and person.telegram_chat_id not in chats:

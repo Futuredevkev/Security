@@ -42,6 +42,18 @@ async function mockIncidents(page: Page) {
         },
       });
     }
+    if (path === "summary")
+      return route.fulfill({
+        json: {
+          incidents: 3,
+          categories: { intrusion: 3 },
+          false_alarm: 1,
+          unattended: 1,
+          undelivered: 0,
+          equipment: 1,
+          cameras: ["garage"],
+        },
+      });
     const closed = ["resolved", "false_alarm"].includes(state);
     if (path === "health")
       return route.fulfill({
@@ -121,6 +133,12 @@ test.describe("Incidents @critical @mobile", () => {
       page.getByText("1 open incident has no confirmed message"),
     ).toBeVisible();
     await expect(page.getByText("Camera offline: garage")).toBeVisible();
+    const day = page.getByRole("region", { name: "Last 24 hours" });
+    await expect(day.getByText("Intrusion: 3")).toBeVisible();
+    await expect(
+      day.getByText("1 false alarm · 1 that nobody attended"),
+    ).toBeVisible();
+    await expect(day.getByText("1 equipment problem (garage)")).toBeVisible();
     await expect(
       page.getByText("The outside monitor cannot be reached"),
     ).toBeVisible();

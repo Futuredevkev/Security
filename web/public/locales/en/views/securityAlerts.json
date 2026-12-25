@@ -47,7 +47,8 @@
     "email": "Email",
     "webhook": "Webhook",
     "voice": "Phone call",
-    "quality": "How each rule is doing"
+    "quality": "How each rule is doing",
+    "summary": "Daily summary"
   },
   "sectionHints": {
     "tamper": "Compares each fixed camera with its usual view and asks for a review when it stays covered, blurred or pointing elsewhere. It cannot tell sabotage from an accident.",
@@ -63,7 +64,8 @@
     "sms": "Needs a Twilio account.",
     "email": "Uses your mail server.",
     "webhook": "Sends each incident to another system over HTTPS.",
-    "voice": "Needs your own telephone gateway."
+    "voice": "Needs your own telephone gateway.",
+    "summary": "One message a day with the incidents of the last 24 hours and the state of the equipment. It is not sent during a rehearsal. Incidents always shows the same figures."
   },
   "fields": {
     "night_vision": "Cameras that see in the dark",
@@ -123,7 +125,9 @@
     "ack_timeout_seconds": "Seconds before calling",
     "cooldown_seconds": "Seconds that group repeated signals",
     "seconds": "Seconds present",
-    "at": "Date and time"
+    "at": "Date and time",
+    "time": "Time of the message",
+    "telegram": "Chat that receives it"
   },
   "hints": {
     "night_vision": "For the others, a black image at night is normal.",

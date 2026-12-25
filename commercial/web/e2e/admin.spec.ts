@@ -760,6 +760,60 @@ test("register access identifies the action, operator and branch", async ({
   }
 });
 
+test("notices: the owner reads yesterday's sales and cash", async ({
+  admin: page,
+}) => {
+  const summary = {
+    day: "2026-03-09",
+    sales: [{ currency: "UYU", gross: 1234500, refunds: 5000, tickets: 12 }],
+    cash: [
+      {
+        currency: "UYU",
+        closed: 3,
+        short: 1,
+        missing: 1000,
+        over: 1,
+        extra: 1000,
+      },
+    ],
+    open: 1,
+    pending: 2,
+  };
+  await page.route("**/api/v1/staff/notices", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "a".repeat(32),
+            branch_name: "Centro",
+            event: "summary.daily",
+            reason: JSON.stringify(summary),
+            ts: 1773140700,
+            unread: true,
+          },
+        ],
+        unread: 1,
+        chat_failed: 0,
+      },
+    }),
+  );
+  await setup(page);
+  await page.getByRole("button", { name: /^Notices/ }).click();
+  const notices = page.getByRole("dialog", { name: "Notices" });
+  await expect(notices.getByText("Monday, March 9, 2026")).toBeVisible();
+  await expect(notices.getByText(/12,345\.00 in 12 tickets/)).toBeVisible();
+  // A surplus of the same amount must not hide the shortage
+  await expect(
+    notices.getByText(/Money was missing in 1 register/),
+  ).toBeVisible();
+  await expect(notices.getByText(/extra money in 1 register/)).toBeVisible();
+  await expect(notices.getByText("1 register was left open")).toBeVisible();
+  await expect(
+    notices.getByText("2 items are waiting for review"),
+  ).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("summary.png") });
+});
+
 test("team: scoped synthetic history", async ({ admin: page }) => {
   await salesSetup(page);
   await selectTill(page);

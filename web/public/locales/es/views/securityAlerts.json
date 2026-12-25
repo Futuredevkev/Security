@@ -47,7 +47,8 @@
     "email": "Correo",
     "webhook": "Webhook",
     "voice": "Llamada",
-    "quality": "Cómo viene cada regla"
+    "quality": "Cómo viene cada regla",
+    "summary": "Resumen diario"
   },
   "sectionHints": {
     "tamper": "Compara cada cámara fija con su vista habitual y pide una revisión si queda tapada, borrosa o apuntando a otro lado. No distingue un sabotaje de un accidente.",
@@ -63,7 +64,8 @@
     "sms": "Necesita una cuenta de Twilio.",
     "email": "Usa tu servidor de correo.",
     "webhook": "Envía cada incidente a otro sistema por HTTPS.",
-    "voice": "Necesita tu propia central telefónica."
+    "voice": "Necesita tu propia central telefónica.",
+    "summary": "Un mensaje por día con los incidentes de las últimas 24 horas y el estado de los equipos. No se envía durante un ensayo. Incidentes siempre muestra los mismos números."
   },
   "fields": {
     "night_vision": "Cámaras que ven en la oscuridad",
@@ -123,7 +125,9 @@
     "ack_timeout_seconds": "Segundos antes de llamar",
     "cooldown_seconds": "Segundos para agrupar señales repetidas",
     "seconds": "Segundos de permanencia",
-    "at": "Fecha y hora"
+    "at": "Fecha y hora",
+    "time": "Hora del mensaje",
+    "telegram": "Chat que lo recibe"
   },
   "hints": {
     "night_vision": "En las demás, una imagen negra de noche es normal.",

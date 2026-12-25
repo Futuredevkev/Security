@@ -23,6 +23,7 @@ from frigate.security_alerts.policy import on_duty
 from frigate.security_alerts.service import HEARTBEAT_FAILURES, SecurityService
 from frigate.security_alerts.simulation import Situation, simulate
 from frigate.security_alerts.store import Record
+from frigate.security_alerts.summary import figures
 from frigate.util.config import find_config_file
 
 logger = logging.getLogger(__name__)
@@ -355,6 +356,12 @@ def label_incident(incident_id: IncidentId, body: Answer, person: Person) -> Rec
 def feedback(svc: Service) -> Record:
     """Count false alarms for each rule and suggest changes. Nothing is applied."""
     return summarize(svc.repo, svc.config)
+
+
+@router.get("/summary", dependencies=ADMIN)
+def daily_summary(svc: Service) -> Record:
+    """Count the incidents and equipment problems of the last 24 hours."""
+    return figures(svc.repo, svc.watch.failed.copy())
 
 
 @router.post(

@@ -189,6 +189,7 @@ def configure(
         "secret": secrets.token_urlsafe(48),
         "setup_token": secrets.token_urlsafe(36),
         "backup": copies,
+        "owner_summary": {"hour": 8},
     }
     if portal:
         customer = {**shared, "secret": secrets.token_urlsafe(48)}

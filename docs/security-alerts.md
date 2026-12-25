@@ -380,6 +380,28 @@ raise a notice on the recorder. Nothing is sent during dry_run.
     interval_seconds: 60
 ~~~
 
+## Daily summary for the owner
+
+Incidents shows administrators the last 24 hours: incidents by type, false
+alarms, those that nobody attended or that had no confirmed message, and
+equipment problems. To receive the same figures once a day, add:
+
+~~~yaml
+  summary:
+    time: "08:00"
+    telegram: 123456789
+    email: true
+~~~
+
+telegram is one of the allowed_chat_ids. email uses the recipient of the email
+channel. Without either of them only the page shows the summary. A failed
+message is tried up to five times in about half an hour. If an answer was lost,
+the same summary may arrive twice. A recorder that starts more than six hours
+late waits for the next day. Nothing is sent during dry_run.
+
+Sales are not here. The commercial application sends its own summary, and each
+one works without the other.
+
 ## Incident video
 
 In live mode the service saves the recording of every intrusion, broken glass

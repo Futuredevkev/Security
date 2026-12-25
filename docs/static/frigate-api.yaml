@@ -4024,6 +4024,28 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /security-alerts/summary:
+    get:
+      tags:
+        - Notifications
+      summary: Daily Summary
+      description: |-
+        **Access:** Admin role required.
+
+        Count the incidents and equipment problems of the last 24 hours.
+      operationId: daily_summary_security_alerts_summary_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Daily Summary Security Alerts Summary Get
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /security-alerts/test-notification:
     post:
       tags:

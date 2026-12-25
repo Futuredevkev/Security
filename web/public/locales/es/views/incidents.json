@@ -179,5 +179,17 @@
       "other": "Otra cosa"
     },
     "hint": "Podés corregir la respuesta cuando quieras. El historial guarda todas. Sirve para ajustar las reglas y no reabre el incidente."
+  },
+  "lastDay": {
+    "title": "Últimas 24 horas",
+    "none": "Sin incidentes",
+    "false_alarm_one": "{{count}} falsa alarma",
+    "false_alarm_other": "{{count}} falsas alarmas",
+    "unattended_one": "{{count}} que nadie atendió",
+    "unattended_other": "{{count}} que nadie atendió",
+    "undelivered_one": "{{count}} sin aviso confirmado",
+    "undelivered_other": "{{count}} sin aviso confirmado",
+    "equipment_one": "{{count}} problema de equipos",
+    "equipment_other": "{{count}} problemas de equipos"
   }
 }

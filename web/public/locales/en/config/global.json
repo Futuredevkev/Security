@@ -397,6 +397,17 @@
         "label": "Severity"
       }
     },
+    "summary": {
+      "time": {
+        "label": "Time"
+      },
+      "telegram": {
+        "label": "Telegram"
+      },
+      "email": {
+        "label": "Email"
+      }
+    },
     "responders": {
       "label": "Responders",
       "name": {

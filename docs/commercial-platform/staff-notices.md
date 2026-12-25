@@ -13,6 +13,26 @@ Orders and Approvals tabs.
 Reading a notice does not resolve its cause. Each worker has their own read
 marks. Notices are deleted after 30 days.
 
+## Summary for the owner
+
+Each morning the owner finds one notice for every branch with activity: sales
+and refunds of the previous day, money missing or left over when registers were
+closed, registers still open and what waits for review. Shortages and surpluses
+are listed apart, so one does not hide the other. New installations have it at
+8:00 in the time zone of the organization. To add or move it:
+
+```json
+"owner_summary": {"hour": 8}
+```
+
+Managers and cashiers do not see it. To also receive it on Telegram, add the
+private chat of the owner as `owner_chat` in the settings below. It has to
+differ from the store chats, because the summary has amounts. Everything else
+in this document about messages applies to it too.
+
+The figures are those of the moment the notice was made. Later corrections show
+in Reports. Security incidents have their own summary in the recorder.
+
 ## Store chat on Telegram
 
 Optional. One chat for each branch, for staff only. A message says what happened
@@ -28,6 +48,7 @@ order.
 "telegram": {
   "token_file": "/private/telegram-token",
   "chats": {"<branch id>": "-1001234567890"},
+  "owner_chat": "123456789",
   "language": "es",
   "maturity": "locally_tested"
 }

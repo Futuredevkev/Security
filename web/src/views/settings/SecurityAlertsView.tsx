@@ -1011,6 +1011,17 @@ function Editor({
             <p className="text-xs text-muted-foreground">{t("test.hint")}</p>
           </div>
         )}
+        <Optional
+          name="summary"
+          fields={[
+            { key: "time", type: "time" },
+            ...(draft.telegram ? [number("telegram")] : []),
+            ...(draft.email ? [{ key: "email", type: "switch" } as Field] : []),
+          ]}
+          start={(saved.settings.summary as Item) ?? { time: "08:00" }}
+          value={draft.summary as Item | null | undefined}
+          onChange={set("summary")}
+        />
       </Section>
       <Section name="responders">
         <Rows

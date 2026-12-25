@@ -6,7 +6,7 @@ from datetime import datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from . import intelligence, orders, portal_access, sales_reports
+from . import intelligence, orders, owner_summary, portal_access, sales_reports
 from . import sales_inputs as s
 from .loyalty import Loyalty
 from .order_rules import policy
@@ -245,26 +245,9 @@ class Counter:
                 )
                 pending_reviews = 0
                 if self.role != "cashier":
-                    pending_reviews = int(
-                        self.sql(
-                            "SELECT count(*) FROM sales_request WHERE organization_id=? AND branch_id=? AND resolved IS NULL",
-                            self.scope,
-                        ).fetchone()[0]
-                    ) + int(
-                        self.sql(
-                            """SELECT count(*) FROM pos_batch
-                            WHERE organization_id=? AND branch_id=? AND active=1
-                              AND json_extract(state, '$.status') IN ('conflict', 'paused')""",
-                            self.scope,
-                        ).fetchone()[0]
+                    pending_reviews = owner_summary.waiting(
+                        self.conn, self.scope, self.customers and self.portal
                     )
-                    if self.customers and self.portal:
-                        pending_reviews += int(
-                            self.sql(
-                                "SELECT count(*) FROM portal_request WHERE organization_id=? AND branch_id=?",
-                                self.scope,
-                            ).fetchone()[0]
-                        )
                 pending_orders = 0
                 if self.role in ("owner", "manager"):
                     pending_orders = int(

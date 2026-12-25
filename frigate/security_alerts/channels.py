@@ -250,10 +250,21 @@ class EmailSmtpChannel(DryRunProvider):
         )
         if not recipient:
             raise ValueError("Unknown recipient")
+        self.deliver(
+            recipient,
+            f"Frigate [{item['severity']}] {item['category']}",
+            message(item, self.config),
+            image,
+        )
+
+    def deliver(self, to: str, subject: str, body: str, image: bytes = b"") -> None:
+        """Send one text to one address."""
+        cfg = self.config.email
+        if not cfg:
+            raise ValueError("SMTP disabled")
         mail = EmailMessage()
-        mail["From"], mail["To"] = cfg.sender, recipient
-        mail["Subject"] = f"Frigate [{item['severity']}] {item['category']}"
-        body = message(item, self.config)
+        mail["From"], mail["To"] = cfg.sender, to
+        mail["Subject"] = subject
         mail.set_content(body)
         mail.add_alternative(f"<pre>{html.escape(body)}</pre>", subtype="html")
         if image:
