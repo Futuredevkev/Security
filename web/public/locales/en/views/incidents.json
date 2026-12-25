@@ -17,6 +17,7 @@
     "clear": "Return to schedule"
   },
   "warnings": {
+    "heartbeat": "The outside monitor cannot be reached",
     "title": "Warnings",
     "undelivered_one": "{{count}} open incident has no confirmed message",
     "undelivered_other": "{{count}} open incidents have no confirmed message",

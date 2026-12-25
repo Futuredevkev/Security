@@ -193,6 +193,23 @@ incidents, delivery results, the next scheduled call and the history. It
 records decisions and changes the mode for a limited time. It never activates
 a relay. Everything is served by the recorder, so it works without internet.
 
+## Signal to an outside monitor
+
+A recorder without power or internet cannot warn anyone. Set heartbeat to send
+a signed signal every 30 to 3600 seconds to a receiver that you run away from
+the store. heartbeat/README.md in this repository explains how to install it.
+The signal carries only the site name and the time.
+The receiver tells you when the signals stop. Three failed signals in a row
+raise a notice on the recorder. Nothing is sent during dry_run.
+
+~~~yaml
+  heartbeat:
+    url: https://heartbeat.example.org/heartbeat
+    secret: "{FRIGATE_HEARTBEAT_SECRET}"
+    site: store_1
+    interval_seconds: 60
+~~~
+
 ## Incident video
 
 In live mode the service saves the recording of every intrusion, broken glass

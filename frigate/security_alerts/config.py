@@ -110,6 +110,11 @@ class Relay(Endpoint):
     max_duration_seconds: int = Field(default=15, ge=1, le=120)
 
 
+class Heartbeat(Endpoint):
+    site: Name
+    interval_seconds: int = Field(default=60, ge=30, le=3600)
+
+
 class SecurityAlertsConfig(Settings):
     enabled: bool = Field(default=False, strict=True)
     dry_run: bool = Field(default=True, strict=True)
@@ -139,6 +144,7 @@ class SecurityAlertsConfig(Settings):
     voice: Voice | None = None
     relay: Relay | None = None
     vlm: Vision | None = None
+    heartbeat: Heartbeat | None = None
 
     @model_validator(mode="after")
     def validate_settings(self) -> Self:
@@ -149,7 +155,13 @@ class SecurityAlertsConfig(Settings):
             raise ValueError("Invalid time zone") from exc
         urls = [self.public_url, self.wan_url]
         refs = []
-        for target in (self.webhook, self.voice, self.relay, self.vlm):
+        for target in (
+            self.webhook,
+            self.voice,
+            self.relay,
+            self.vlm,
+            self.heartbeat,
+        ):
             if target:
                 urls.append(target.url)
                 refs.append(target.secret)
@@ -174,6 +186,11 @@ class SecurityAlertsConfig(Settings):
                 value = substitute_frigate_vars(ref)
                 if not value or value == ref or any(c in value for c in "\r\n"):
                     raise ValueError(f"Missing or invalid {ref}")
+            if (
+                self.heartbeat
+                and len(substitute_frigate_vars(self.heartbeat.secret)) < 32
+            ):
+                raise ValueError("Use a heartbeat secret of at least 32 characters")
             if self.telegram and not re.fullmatch(
                 r"[0-9]+:[\w-]+", substitute_frigate_vars(self.telegram.token)
             ):

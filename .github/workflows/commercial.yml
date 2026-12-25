@@ -8,6 +8,7 @@ on:
     paths:
       - "commercial/**"
       - "sensors/**"
+      - "heartbeat/**"
       - "frigate/security_alerts/**"
       - "local_ai.py"
       - ".github/workflows/commercial.yml"
@@ -36,11 +37,11 @@ jobs:
       - name: Install requirements
         run: python3 -m pip install -r commercial/requirements-test.txt
       - name: Check formatting
-        run: ruff format --check --diff commercial sensors
+        run: ruff format --check --diff commercial sensors heartbeat
       - name: Check lint
-        run: ruff check commercial sensors
+        run: ruff check commercial sensors heartbeat
       - name: Check types
-        run: mypy --strict commercial
+        run: mypy --strict commercial heartbeat
 
   python_tests:
     name: Commercial - Python Tests
@@ -57,6 +58,8 @@ jobs:
         run: python3 -m pip install -r commercial/requirements-test.txt
       - name: Run unit tests
         run: python3 -u -m unittest discover -s commercial/tests -t .
+      - name: Run heartbeat receiver tests
+        run: python3 -u -m unittest heartbeat.test_receiver
 
   python_audit:
     name: Commercial - Dependency Audit

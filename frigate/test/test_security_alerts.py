@@ -802,6 +802,37 @@ class TestSecurityAlerts(TestCase):
             svc = self.create(**{"webhook": ENDPOINT, "dry_run": False, **settings})
             self.assertEqual(svc.repo.recording(self.alarm(svc)), "none")
 
+    def test_heartbeat_names_only_the_site_and_reports_failures(self) -> None:
+        target = {
+            "url": "https://monitor.example.org/heartbeat",
+            "secret": "{FRIGATE_TEST_BEAT}",
+            "site": "store_1",
+        }
+        with self.assertRaises(ValidationError):
+            self.create(heartbeat=target)
+        secret = "example-secret-with-32-characters"
+        with patch.dict(FRIGATE_ENV_VARS, FRIGATE_TEST_BEAT=secret):
+            svc = self.create(dry_run=False, webhook=ENDPOINT, heartbeat=target)
+            with patch(CHANNELS + "http.client.HTTPSConnection") as connection:
+                connection().getresponse().status = 204
+                connection().getresponse().read.return_value = b""
+                svc.beat()
+                body, headers = connection().request.call_args.args[2:]
+            self.assertEqual(json.loads(body), {"site": "store_1", "sent": 1000.0})
+            self.assertEqual(
+                headers["X-Heartbeat-Signature"],
+                hmac.new(secret.encode(), body, hashlib.sha256).hexdigest(),
+            )
+            self.assertEqual(svc.heartbeat_sent, 1000.0)
+            with (
+                patch(NOTICE) as notice,
+                patch("frigate.security_alerts.service.post", side_effect=OSError),
+            ):
+                for _ in range(5):
+                    with self.assertRaises(OSError):
+                        svc.beat()
+            notice.assert_called_once_with("security_heartbeat_failing")
+
     def test_interrupted_video_is_resumed(self) -> None:
         path = f"{self.tmp}/evidence.db"
         settings = {"path": path, "dry_run": False, "webhook": ENDPOINT}

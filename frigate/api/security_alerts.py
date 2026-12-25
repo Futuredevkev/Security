@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from frigate.api.defs.tags import Tags
 from frigate.api.learning import ReviewCommand, operate
 from frigate.security_alerts.config import Mode, Seconds, Settings
-from frigate.security_alerts.service import SecurityService
+from frigate.security_alerts.service import HEARTBEAT_FAILURES, SecurityService
 from frigate.security_alerts.store import Record
 
 router = APIRouter(prefix="/security-alerts", tags=[Tags.notifications])
@@ -107,6 +107,12 @@ def security_health(svc: Service) -> Record:
         "dropped": svc.dropped,
         "undelivered": svc.repo.unresolved("undelivered"),
         "unattended": svc.repo.unresolved("unattended"),
+        "heartbeat": {
+            "sent": svc.heartbeat_sent,
+            "failing": svc.heartbeat_failures >= HEARTBEAT_FAILURES,
+        }
+        if svc.config.heartbeat and not svc.config.dry_run
+        else None,
     }
 
 

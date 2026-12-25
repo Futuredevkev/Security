@@ -326,6 +326,20 @@
       "model": {
         "label": "Model"
       }
+    },
+    "heartbeat": {
+      "url": {
+        "label": "Url"
+      },
+      "secret": {
+        "label": "Secret"
+      },
+      "site": {
+        "label": "Site"
+      },
+      "interval_seconds": {
+        "label": "Interval Seconds"
+      }
     }
   },
   "notifications": {

@@ -19,6 +19,7 @@ import requests
 from frigate.comms.base_communicator import Communicator
 from frigate.const import CLIPS_DIR, CONFIG_DIR, RECORD_DIR
 from frigate.notices import raise_notice
+from frigate.util.env import substitute_frigate_vars
 
 from .channels import (
     AlertChannel,
@@ -30,6 +31,7 @@ from .channels import (
     VlmVerifier,
     WebhookChannel,
     message,
+    post,
     snapshot,
 )
 from .config import Rule, SecurityAlertsConfig
@@ -48,6 +50,8 @@ QUEUE_SIZE = 4096
 MOTION_LIMIT = QUEUE_SIZE * 3 // 4
 # The recording around an incident is complete by then
 EVIDENCE_SECONDS = 90
+# One lost signal is ordinary, several in a row need a person
+HEARTBEAT_FAILURES = 3
 
 
 class SecurityService(Communicator):
@@ -69,6 +73,8 @@ class SecurityService(Communicator):
         self.repo = IncidentRepository(path, config, clock)
         self.evidence = evidence
         self.repo.evidence_delay = EVIDENCE_SECONDS
+        self.heartbeat_sent: float | None = None
+        self.heartbeat_failures = 0
         self.next_review_cleanup = 0.0
         self.review_references: dict[str, Record] = {}
         self.sensors: Bridge | None = None
@@ -141,6 +147,8 @@ class SecurityService(Communicator):
             tasks["callbacks"] = (self.poll, 1.0)
         if self.evidence and self.config.preserve_video and not self.config.dry_run:
             tasks["evidence"] = (partial(self.work, "evidence"), 1.0)
+        if self.config.heartbeat and not self.config.dry_run:
+            tasks["heartbeat"] = (self.beat, self.config.heartbeat.interval_seconds)
         for name in ["verify", *self.channels]:
             if (
                 name in ("verify", "preview")
@@ -363,6 +371,27 @@ class SecurityService(Communicator):
         if problem and not self.config.dry_run:
             self.report(i, problem)
         return True
+
+    def beat(self) -> None:
+        """Tell a receiver outside the store that this recorder is running."""
+        target = self.config.heartbeat
+        if not target:
+            return
+        now = self.clock()
+        try:
+            post(
+                str(target.url),
+                {"site": target.site, "sent": now},
+                self.config.timeout_seconds,
+                sign=("X-Heartbeat-Signature", substitute_frigate_vars(target.secret)),
+            )
+        except Exception:
+            self.heartbeat_failures += 1
+            if self.heartbeat_failures == HEARTBEAT_FAILURES:
+                raise_notice("security_heartbeat_failing")
+            raise
+        self.heartbeat_sent = now
+        self.heartbeat_failures = 0
 
     def poll(self) -> None:
         """Consume authenticated Bot API updates with a persistent cursor."""

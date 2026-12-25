@@ -114,6 +114,13 @@ _KINDS = (
         reportable=False,
     ),
     NoticeKind(
+        "security_heartbeat_failing",
+        NoticeSeverity.warning,
+        "system",
+        link="/incidents",
+        reportable=False,
+    ),
+    NoticeKind(
         "security_events_dropped",
         NoticeSeverity.warning,
         "system",

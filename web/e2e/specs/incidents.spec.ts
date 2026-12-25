@@ -50,6 +50,7 @@ async function mockIncidents(page: Page) {
           dropped: 0,
           undelivered: closed ? 0 : 1,
           unattended: 0,
+          heartbeat: { sent: null, failing: true },
         },
       });
     if (path === "incidents")
@@ -114,6 +115,9 @@ test.describe("Incidents @critical @mobile", () => {
       page.getByText("1 open incident has no confirmed message"),
     ).toBeVisible();
     await expect(page.getByText("Camera offline: garage")).toBeVisible();
+    await expect(
+      page.getByText("The outside monitor cannot be reached"),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: /Intrusion · front_door/ }).click();
     await expect(page.getByText("Next call in 30 seconds")).toBeVisible();

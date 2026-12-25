@@ -18,6 +18,7 @@
     "clear": "Volver al horario"
   },
   "warnings": {
+    "heartbeat": "No se puede contactar al monitor externo",
     "title": "Advertencias",
     "undelivered_one": "{{count}} incidente abierto sin aviso confirmado",
     "undelivered_many": "{{count}} incidentes abiertos sin aviso confirmado",

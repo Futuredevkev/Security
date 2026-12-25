@@ -32,6 +32,7 @@ type Health = {
   dropped: number;
   undelivered: number;
   unattended: number;
+  heartbeat: { sent: number | null; failing: boolean } | null;
 };
 type Incident = {
   id: string;
@@ -330,6 +331,7 @@ function Warnings({ health }: { health: Health }) {
       t("warnings.undelivered", { count: health.undelivered }),
     health.unattended > 0 &&
       t("warnings.unattended", { count: health.unattended }),
+    health.heartbeat?.failing && t("warnings.heartbeat"),
     health.dropped > 0 && t("warnings.dropped", { count: health.dropped }),
     ...health.failed.map((key) => {
       const [kind, source] = key.split("/");
