@@ -69,12 +69,13 @@ test.describe("Navigation — conditional items @critical", () => {
     ).toBeVisible();
   });
 
-  test("/chat is hidden when no agent has the chat role (desktop)", async ({
+  test("/chat is hidden without authentication or a chat agent (desktop)", async ({
     frigateApp,
   }) => {
     test.skip(frigateApp.isMobile, "Desktop sidebar");
     await frigateApp.installDefaults({
       config: {
+        auth: { enabled: false },
         genai: {
           descriptions_only: {
             provider: "ollama",
@@ -90,12 +91,34 @@ test.describe("Navigation — conditional items @critical", () => {
     ).toHaveCount(0);
   });
 
+  test("an authenticated admin can open local security without a chat provider", async ({
+    frigateApp,
+  }) => {
+    test.skip(frigateApp.isMobile, "Desktop sidebar");
+    const { page } = frigateApp;
+    const modelRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/api/genai/models"))
+        modelRequests.push(request.url());
+    });
+    await page.route("**/api/chat/security", (route) =>
+      route.fulfill({ json: { revision: "fixture" } }),
+    );
+    await frigateApp.goto("/");
+    await page.locator('a[href="/chat"]').first().click();
+    await expect(
+      page.getByRole("textbox", { name: "Ask about security" }),
+    ).toBeVisible();
+    expect(modelRequests).toHaveLength(0);
+  });
+
   test("/chat is visible when an agent has the chat role (desktop)", async ({
     frigateApp,
   }) => {
     test.skip(frigateApp.isMobile, "Desktop sidebar");
     await frigateApp.installDefaults({
       config: {
+        auth: { enabled: false },
         genai: {
           chat_agent: {
             provider: "ollama",

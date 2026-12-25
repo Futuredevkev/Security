@@ -25,6 +25,8 @@ self.addEventListener("push", function (event) {
       image: data.image,
       badge: "/images/maskable-badge.png",
       tag: data.id,
+      // An incident must sound even when it replaces the alert before it
+      renotify: data.type === "incident" && !!data.id,
       data: { id: data.id, link: data.direct_url },
       actions,
     };

@@ -1,0 +1,74 @@
+{
+  "project": "e5c5816c-56a5-444c-ad18-3a7dcf097d87",
+  "origin": "01a290a5-981f-72b2-86a4-bf070c590328",
+  "sensors": {
+    "thread": "01a290ee-9b2c-77d2-a848-ccb66843fb95",
+    "branch": "codex/security-sensor-frigate-ui",
+    "commit": "087b8671e356650924a895e11892dad20c4a80ef"
+  },
+  "steps": [
+    {
+      "id": "01",
+      "title": "Frigate 01/09 · Pedidos móviles y atribución de ventas",
+      "branch": "codex/commercial-mobile-orders",
+      "parent": "codex/security-sensor-frigate-ui",
+      "file": "01-commercial-mobile-orders.md"
+    },
+    {
+      "id": "02",
+      "title": "Frigate 02/09 · Campañas, rankings y premios de clientes",
+      "branch": "codex/commercial-customer-incentives",
+      "parent": "codex/commercial-mobile-orders",
+      "file": "02-commercial-customer-incentives.md"
+    },
+    {
+      "id": "03",
+      "title": "Frigate 03/09 · Equipo, jornadas, incentivos y comisiones",
+      "branch": "codex/commercial-team-incentives",
+      "parent": "codex/commercial-customer-incentives",
+      "file": "03-commercial-team-incentives.md"
+    },
+    {
+      "id": "04",
+      "title": "Frigate 04/09 · Infraestructura de IA local y recursos",
+      "branch": "codex/local-ai-infrastructure",
+      "parent": "codex/commercial-team-incentives",
+      "file": "04-local-ai-infrastructure.md"
+    },
+    {
+      "id": "05",
+      "title": "Frigate 05/09 · Asistente de seguridad de Frigate",
+      "branch": "codex/security-ai-assistant",
+      "parent": "codex/local-ai-infrastructure",
+      "file": "05-security-ai-assistant.md"
+    },
+    {
+      "id": "06",
+      "title": "Frigate 06/09 · Asistente comercial y consultas verificables",
+      "branch": "codex/commercial-ai-assistant",
+      "parent": "codex/security-ai-assistant",
+      "file": "06-commercial-ai-assistant.md"
+    },
+    {
+      "id": "07",
+      "title": "Frigate 07/09 · Aprendizaje adaptativo y modelos supervisados",
+      "branch": "codex/adaptive-learning",
+      "parent": "codex/commercial-ai-assistant",
+      "file": "07-adaptive-learning.md"
+    },
+    {
+      "id": "08",
+      "title": "Frigate 08/09 · Integración y revisión de arquitectura",
+      "branch": "codex/platform-integration",
+      "parent": "codex/adaptive-learning",
+      "file": "08-platform-integration.md"
+    },
+    {
+      "id": "09",
+      "title": "Frigate 09/09 · Validación final, instalación y recuperación",
+      "branch": "codex/release-validation",
+      "parent": "codex/platform-integration",
+      "file": "09-release-validation.md"
+    }
+  ]
+}

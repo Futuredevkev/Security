@@ -1,3 +1,4 @@
+import { chatAvailability } from "@/utils/chatAvailability";
 import {
   LuActivity,
   LuGithub,
@@ -91,19 +92,16 @@ export default function GeneralSettings({
 }: GeneralSettingsProps) {
   const { t } = useTranslation(["common", "views/settings"]);
   const { getLocaleDocUrl } = useDocDomain();
-  const { data: profile } = useSWR("profile");
+  const { data: profile } = useSWR("profile", {
+    revalidateIfStale: false,
+    revalidateOnFocus: false,
+  });
   const { data: config } = useSWR<FrigateConfig>("config");
   const { data: profilesData, mutate: updateProfiles } =
     useSWR<ProfilesApiResponse>("profiles");
   const logoutUrl = config?.proxy?.logout_url || "/api/logout";
 
-  const hasChatAgent = useMemo(
-    () =>
-      Object.values(config?.genai ?? {}).some((agent) =>
-        agent?.roles?.includes("chat"),
-      ),
-    [config?.genai],
-  );
+  const { available: chatAvailable } = chatAvailability(config);
 
   // languages
 
@@ -322,6 +320,14 @@ export default function GeneralSettings({
                 </MenuItem>
               </div>
             )}
+            {config?.sensor_console && (
+              <Link to="/sensors">
+                <MenuItem className="flex cursor-pointer items-center p-2 text-sm">
+                  <LuActivity className="mr-2 size-4" />
+                  {t("menu.sensors")}
+                </MenuItem>
+              </Link>
+            )}
             {isAdmin && (
               <>
                 <DropdownMenuLabel>{t("menu.system")}</DropdownMenuLabel>
@@ -533,7 +539,7 @@ export default function GeneralSettings({
                       <span>{t("menu.classification")}</span>
                     </MenuItem>
                   </Link>
-                  {hasChatAgent && (
+                  {chatAvailable && (
                     <Link to="/chat">
                       <MenuItem
                         className="flex w-full items-center p-2 text-sm"

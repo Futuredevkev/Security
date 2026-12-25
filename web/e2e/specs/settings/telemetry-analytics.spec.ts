@@ -23,7 +23,7 @@ const PREVIEW = {
   install: { version: "0.19.0-test" },
 };
 
-test.describe("telemetry settings: analytics preview @medium", () => {
+test.describe("telemetry settings: analytics preview @medium @mobile", () => {
   test("shows the report on demand", async ({ frigateApp }) => {
     let requests = 0;
     const page = frigateApp.page;
@@ -54,7 +54,7 @@ test.describe("telemetry settings: analytics preview @medium", () => {
   });
 });
 
-test.describe("telemetry settings: saving analytics @medium", () => {
+test.describe("telemetry settings: saving analytics @medium @mobile", () => {
   // a session that starts on Live unmounts its hooks on the first route
   // change, which reorders the config hooks SWR asks to refetch after a save
   test("keeps the toggle on after a save reached from Live", async ({

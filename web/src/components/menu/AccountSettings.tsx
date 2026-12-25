@@ -37,7 +37,10 @@ type AccountSettingsProps = {
 
 export default function AccountSettings({ className }: AccountSettingsProps) {
   const { t } = useTranslation(["views/settings", "common"]);
-  const { data: profile } = useSWR("profile");
+  const { data: profile } = useSWR("profile", {
+    revalidateIfStale: false,
+    revalidateOnFocus: false,
+  });
   const { data: config } = useSWR("config");
   const logoutUrl = config?.proxy?.logout_url || `${baseUrl}api/logout`;
 

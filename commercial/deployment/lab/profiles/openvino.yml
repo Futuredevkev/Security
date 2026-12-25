@@ -1,0 +1,16 @@
+detectors:
+  cpu:
+    type: openvino
+    device: CPU
+model:
+  width: 300
+  height: 300
+  input_tensor: nhwc
+  input_pixel_format: bgr
+  path: /openvino-model/ssdlite_mobilenet_v2.xml
+  labelmap_path: /openvino-model/coco_91cl_bkgr.txt
+detect:
+  enabled: true
+  width: 640
+  height: 480
+  fps: 5

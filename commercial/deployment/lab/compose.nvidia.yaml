@@ -1,0 +1,7 @@
+services:
+  nvr:
+    gpus: all
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    volumes:
+      - ./config.nvidia.yml:/lab/config.yml:ro

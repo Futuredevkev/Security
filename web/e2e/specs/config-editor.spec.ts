@@ -6,6 +6,7 @@
  * Copy (clipboard), schema markers.
  */
 
+import { devices } from "@playwright/test";
 import { test, expect } from "../fixtures/frigate-test";
 import { installWsFrameCapture, waitForWsFrame } from "../helpers/ws-frames";
 import { grantClipboardPermissions, readClipboard } from "../helpers/clipboard";
@@ -32,7 +33,7 @@ async function installSaveRoute(
   await app.page.route("**/api/config/save**", async (route) => {
     lastUrl = route.request().url();
     lastBody = route.request().postData();
-    await route.fulfill({ status, json: body });
+    await route.fulfill({ status, json: { success: status === 200, ...body } });
   });
   return {
     capturedUrl: () => lastUrl,
@@ -83,22 +84,100 @@ test.describe("Config Editor — Save @medium", () => {
       .toContain("front_door");
   });
 
-  test("Save error shows the server message in the error area", async ({
+  test.describe(() => {
+    test.use({
+      expectedErrors: [
+        /^Failed to load resource: .*status of 400 .* https?:\/\/localhost:\d+\/api\/config\/save$/,
+      ],
+    });
+    test("Save error shows the server message in the error area", async ({
+      frigateApp,
+    }) => {
+      await frigateApp.installDefaults({ configRaw: SAMPLE_CONFIG });
+      await installSaveRoute(frigateApp, 400, {
+        message: "Invalid field `cameras.front_door`",
+      });
+      await frigateApp.goto("/config");
+      await expect(
+        frigateApp.page.locator(".monaco-editor").first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await makeMonacoEdit(frigateApp.page);
+      await frigateApp.page.getByLabel("Save Only").click();
+      await expect(frigateApp.page.getByText(/Invalid field/i)).toBeVisible({
+        timeout: 5_000,
+      });
+    });
+  });
+});
+
+test.describe("Config Editor save confirmation @high @mobile", () => {
+  // Match the engine for keyboard input. A Safari user agent on Chromium
+  // triggers Monaco's WebKit-only clipboard workaround on every keydown.
+  test.use({
+    userAgent: async ({ isMobile }, provide, testInfo) => {
+      await provide(
+        isMobile
+          ? devices["Pixel 5"].userAgent
+          : testInfo.project.use.userAgent,
+      );
+    },
+  });
+
+  test("edits made during a save prevent restart and remain available", async ({
     frigateApp,
   }) => {
+    const { page } = frigateApp;
     await frigateApp.installDefaults({ configRaw: SAMPLE_CONFIG });
-    await installSaveRoute(frigateApp, 400, {
-      message: "Invalid field `cameras.front_door`",
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const requests: string[] = [];
+    await page.route("**/api/config/save**", async (route) => {
+      requests.push(route.request().postData() ?? "");
+      await delayed;
+      await route.fulfill({ json: { success: true } });
     });
     await frigateApp.goto("/config");
-    await expect(frigateApp.page.locator(".monaco-editor").first()).toBeVisible(
-      { timeout: 15_000 },
-    );
-    await makeMonacoEdit(frigateApp.page);
-    await frigateApp.page.getByLabel("Save Only").click();
-    await expect(frigateApp.page.getByText(/Invalid field/i)).toBeVisible({
-      timeout: 5_000,
-    });
+    await makeMonacoEdit(page);
+    const save = page.getByLabel("Save Only");
+    try {
+      await page.getByLabel("Save & Restart").click();
+      await expect(save).toBeDisabled();
+      await expect.poll(() => requests.length).toBe(1);
+      await replaceMonacoValue(page, "# latest draft");
+      await page.keyboard.press("ControlOrMeta+s");
+    } finally {
+      release();
+    }
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Save your latest changes" }),
+    ).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toContain("# edited by e2e");
+    await save.click();
+    await expect.poll(() => requests[1]).toContain("# latest draft");
+    await expect(page.getByText("Config successfully saved.")).toHaveCount(1);
+  });
+
+  test("an unconfirmed save keeps the draft and blocks restart", async ({
+    frigateApp,
+  }) => {
+    const { page } = frigateApp;
+    await frigateApp.installDefaults({ configRaw: SAMPLE_CONFIG });
+    await installSaveRoute(frigateApp, 200, { success: false });
+    await frigateApp.goto("/config");
+    await makeMonacoEdit(page);
+    await page.getByLabel("Save & Restart").click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Error saving config" }),
+    ).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    const retry = await installSaveRoute(frigateApp, 200, { success: true });
+    await page.getByLabel("Save Only").click();
+    await expect.poll(retry.capturedBody).toContain("# edited by e2e");
+    await expect(page.getByText("Config successfully saved.")).toHaveCount(1);
   });
 });
 
@@ -235,36 +314,43 @@ test.describe("Config Editor — Cmd+S keyboard shortcut @medium", () => {
 });
 
 test.describe("Config Editor — Safe Mode auto-validation @medium", () => {
-  test("safe-mode config auto-posts on mount and shows the inline error", async ({
-    frigateApp,
-  }) => {
-    // Thread safe_mode: true through the config override, then stub
-    // config/save to return a validation error. The page's
-    // initialValidationRef effect runs on mount and POSTs
-    // config/save?save_option=saveonly with the raw config; the 400
-    // surfaces through setError.
-    // installDefaults must come first so our specific route wins (LIFO).
-    await frigateApp.installDefaults({
-      config: { safe_mode: true } as unknown as Record<string, unknown>,
-      configRaw: "cameras:\n  front_door:\n    ffmpeg: {}\n",
+  test.describe(() => {
+    test.use({
+      expectedErrors: [
+        /^Failed to load resource: .*status of 400 .* https?:\/\/localhost:\d+\/api\/config\/validate$/,
+      ],
     });
-    let autoSaveCalled = false;
-    await frigateApp.page.route("**/api/config/save**", async (route) => {
-      autoSaveCalled = true;
-      await route.fulfill({
-        status: 400,
-        json: { message: "safe-mode validation failure" },
+    test("safe mode validates without saving and shows the inline error", async ({
+      frigateApp,
+    }) => {
+      await frigateApp.installDefaults({
+        config: { safe_mode: true } as unknown as Record<string, unknown>,
+        configRaw: "cameras:\n  front_door:\n    ffmpeg: {}\n",
       });
-    });
+      let saveCount = 0;
+      await frigateApp.page.route("**/api/config/save**", (route) => {
+        saveCount++;
+        return route.fulfill({ json: { success: true } });
+      });
+      let validated = false;
+      await frigateApp.page.route("**/api/config/validate", async (route) => {
+        validated = true;
+        await route.fulfill({
+          status: 400,
+          json: { message: "safe-mode validation failure" },
+        });
+      });
 
-    await frigateApp.goto("/config");
-    await expect(frigateApp.page.locator(".monaco-editor").first()).toBeVisible(
-      { timeout: 15_000 },
-    );
-    await expect.poll(() => autoSaveCalled, { timeout: 10_000 }).toBe(true);
-    await expect(
-      frigateApp.page.getByText(/safe-mode validation failure/i),
-    ).toBeVisible({ timeout: 5_000 });
+      await frigateApp.goto("/config");
+      await expect(
+        frigateApp.page.locator(".monaco-editor").first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect.poll(() => validated, { timeout: 10_000 }).toBe(true);
+      await expect(
+        frigateApp.page.getByText(/safe-mode validation failure/i),
+      ).toBeVisible({ timeout: 5_000 });
+      expect(saveCount).toBe(0);
+    });
   });
 });
 

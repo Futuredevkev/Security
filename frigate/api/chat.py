@@ -17,6 +17,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from frigate.api import security_chat
 from frigate.api.auth import (
     allow_any_authenticated,
     get_allowed_cameras_for_filter,
@@ -1350,6 +1351,12 @@ async def _execute_pending_tools(
     extra_messages: list[dict[str, Any]] = []
     rejected_tools: list[str] = []
     for tool_call in pending_tool_calls:
+        if (
+            isinstance(request, Request)
+            and request.headers.get("remote-user") not in (None, "anonymous")
+            and request.app.frigate_config.auth.enabled
+        ):
+            security_chat.session_revision(request)
         tool_name = tool_call["name"]
         tool_args = tool_call.get("arguments") or {}
         tool_call_id = tool_call["id"]
@@ -1492,6 +1499,20 @@ async def chat_completion(
     6. Repeats until final answer
     7. Returns response to user
     """
+    named = (
+        request.headers.get("remote-user") not in (None, "anonymous")
+        and request.app.frigate_config.auth.enabled
+    )
+    revision = security_chat.session_revision(request) if named else None
+
+    def current() -> bool:
+        if revision is None:
+            return True
+        try:
+            return security_chat.session_revision(request) == revision
+        except HTTPException:
+            return False
+
     genai_client = request.app.genai_manager.chat_client
     if not genai_client:
         return JSONResponse(
@@ -1577,7 +1598,7 @@ async def chat_completion(
                 )
 
             while stream_iterations < max_iterations:
-                if await request.is_disconnected():
+                if not current() or await request.is_disconnected():
                     logger.debug("Client disconnected, stopping chat stream")
                     return
 
@@ -1592,7 +1613,7 @@ async def chat_completion(
                         tool_choice="auto",
                         enable_thinking=body.enable_thinking,
                     ):
-                        if await request.is_disconnected():
+                        if not current() or await request.is_disconnected():
                             logger.debug("Client disconnected, stopping chat stream")
                             return
                         kind, value = event
@@ -1649,7 +1670,7 @@ async def chat_completion(
                     yield _emit({"type": "done"})
                     return
 
-                if await request.is_disconnected():
+                if not current() or await request.is_disconnected():
                     logger.debug("Client disconnected before tool execution")
                     return
                 (
@@ -1664,8 +1685,12 @@ async def chat_completion(
                 pending = None
                 # Emit the running chain so the client can render tool
                 # calls live and replay them verbatim next turn.
+                if not current():
+                    return
                 yield _emit_chain()
 
+            if not current():
+                return
             yield _emit_chain()
             if stream_iterations >= max_iterations:
                 # Without this the turn ends on tool results with no answer,
@@ -1703,6 +1728,8 @@ async def chat_completion(
                     enable_thinking=body.enable_thinking,
                 )
 
+                if not current():
+                    raise HTTPException(403)
                 if response.get("finish_reason") == "error":
                     logger.error("GenAI client returned an error")
                     return JSONResponse(
@@ -1733,6 +1760,8 @@ async def chat_completion(
                         chain = list(conversation)
 
                         async def stream_body() -> Any:
+                            if not current():
+                                return
                             yield (
                                 json.dumps(
                                     {"type": "messages", "messages": chain}
@@ -1741,7 +1770,7 @@ async def chat_completion(
                             )
                             # Emit the full reasoning trace up front when the
                             # underlying client did not stream it
-                            if final_reasoning:
+                            if final_reasoning and current():
                                 yield (
                                     json.dumps(
                                         {"type": "reasoning", "delta": final_reasoning}
@@ -1750,6 +1779,8 @@ async def chat_completion(
                                 )
                             # Stream content in word-sized chunks for smooth UX
                             for part in chunk_content(final_content):
+                                if not current():
+                                    return
                                 yield (
                                     json.dumps(
                                         {"type": "content", "delta": part}
@@ -1810,6 +1841,8 @@ async def chat_completion(
                 allowed_cameras,
                 decisions=body.tool_decisions,
             )
+            if not current():
+                raise HTTPException(403)
             tool_calls.extend(executed_calls)
             conversation.extend(tool_results)
             conversation.extend(extra_msgs)
@@ -1836,6 +1869,8 @@ async def chat_completion(
             ).model_dump(),
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception(f"Error in chat completion: {e}")
         return JSONResponse(
@@ -1967,3 +2002,12 @@ async def cancel_vlm_monitor(request: Request) -> JSONResponse:
             status_code=404,
         )
     return JSONResponse(content={"success": True}, status_code=200)
+
+
+@router.post("/chat/security")
+async def security_read(request: Request, body: security_chat.Question) -> JSONResponse:
+    """Read verified local evidence as a named Frigate administrator."""
+    return JSONResponse(
+        await security_chat.answer(request, body),
+        headers={"Cache-Control": "private, no-store"},
+    )

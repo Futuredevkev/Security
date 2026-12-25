@@ -1,0 +1,20 @@
+mqtt:
+  host: broker
+  topic_prefix: lab
+record:
+  enabled: true
+  continuous:
+    days: 1
+cameras:
+  a:
+    ffmpeg:
+      inputs:
+        - path: /tmp/a.mp4
+          input_args: -re -stream_loop -1
+          roles: [detect, record]
+  b:
+    ffmpeg:
+      inputs:
+        - path: /tmp/b.mp4
+          input_args: -re -stream_loop -1
+          roles: [detect, record]

@@ -1,6 +1,6 @@
 import { FaCircleCheck, FaCircleXmark } from "react-icons/fa6";
-import { useCallback, useState } from "react";
-import axios from "axios";
+import { useCallback, useRef, useState } from "react";
+import useReviewDeletion from "@/hooks/use-review-deletion";
 import { Button, buttonVariants } from "../ui/button";
 import { isDesktop, isMobile } from "react-device-detect";
 import { FaCompactDisc } from "react-icons/fa";
@@ -18,8 +18,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import useKeyboardListener from "@/hooks/use-keyboard-listener";
-import { Trans, useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useReviewDescriptions } from "@/hooks/use-review-descriptions";
 import MultiExportDialog from "../overlay/MultiExportDialog";
@@ -27,18 +26,22 @@ import { MdAutoAwesome } from "react-icons/md";
 
 type ReviewActionGroupProps = {
   selectedReviews: ReviewSegment[];
-  setSelectedReviews: (reviews: ReviewSegment[]) => void;
+  setSelectedReviews: React.Dispatch<React.SetStateAction<ReviewSegment[]>>;
+  onUnselect: () => void;
   totalItems: number;
   onSelectAllReviews: () => void;
   onExport: (id: string) => void;
+  saveSelection: (reviewed: boolean) => Promise<void>;
   pullLatestData: () => void;
 };
 export default function ReviewActionGroup({
   selectedReviews,
   setSelectedReviews,
+  onUnselect,
   totalItems,
   onSelectAllReviews,
   onExport,
+  saveSelection,
   pullLatestData,
 }: ReviewActionGroupProps) {
   const { t } = useTranslation(["components/dialog"]);
@@ -58,46 +61,18 @@ export default function ReviewActionGroup({
   const showGenerateDescription =
     selectedReviews.length == 1 && canGenerateDescription(selectedReviews[0]);
 
-  const onToggleReviewed = useCallback(async () => {
-    const ids = selectedReviews.map((review) => review.id);
-    await axios.post(`reviews/viewed`, {
-      ids,
-      reviewed: !allReviewed,
-    });
-    setSelectedReviews([]);
+  const { deleting, deleteReviews } = useReviewDeletion();
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const [deleteIds, setDeleteIds] = useState<string[]>([]);
+  const onDelete = async (ids: string[]) => {
+    if (!isAdmin || !(await deleteReviews(ids))) return;
+    const deleted = new Set(ids);
+    setSelectedReviews((current) =>
+      current.filter((review) => !deleted.has(review.id)),
+    );
     pullLatestData();
-  }, [selectedReviews, setSelectedReviews, pullLatestData, allReviewed]);
+  };
 
-  const onDelete = useCallback(() => {
-    const ids = selectedReviews.map((review) => review.id);
-    axios
-      .post(`reviews/delete`, { ids })
-      .then((resp) => {
-        if (resp.status === 200) {
-          toast.success(t("recording.confirmDelete.toast.success"), {
-            position: "top-center",
-          });
-          setSelectedReviews([]);
-          pullLatestData();
-        }
-      })
-      .catch((error) => {
-        const errorMessage =
-          error.response?.data?.message ||
-          error.response?.data?.detail ||
-          "Unknown error";
-        toast.error(
-          t("recording.confirmDelete.toast.error", {
-            error: errorMessage,
-          }),
-          {
-            position: "top-center",
-          },
-        );
-      });
-  }, [selectedReviews, setSelectedReviews, pullLatestData, t]);
-
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [bypassDialog, setBypassDialog] = useState(false);
 
   useKeyboardListener(["Shift"], (_, modifiers) => {
@@ -105,30 +80,29 @@ export default function ReviewActionGroup({
     return false;
   });
 
-  const handleDelete = useCallback(() => {
-    if (bypassDialog) {
-      onDelete();
-    } else {
-      setDeleteDialogOpen(true);
-    }
-  }, [bypassDialog, onDelete]);
-
   return (
     <>
       <AlertDialog
-        open={deleteDialogOpen}
-        onOpenChange={() => setDeleteDialogOpen(!deleteDialogOpen)}
+        open={isAdmin && deleteIds.length > 0}
+        onOpenChange={(open) => {
+          if (!open) setDeleteIds([]);
+        }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            deleteButton.current?.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>
               {t("recording.confirmDelete.title")}
             </AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogDescription>
-            <Trans ns="components/dialog">
-              recording.confirmDelete.desc.selected
-            </Trans>
+            {t("recording.confirmDelete.selection", {
+              count: deleteIds.length,
+            })}
           </AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel>
@@ -136,7 +110,8 @@ export default function ReviewActionGroup({
             </AlertDialogCancel>
             <AlertDialogAction
               className={buttonVariants({ variant: "destructive" })}
-              onClick={onDelete}
+              disabled={deleting}
+              onClick={() => void onDelete(deleteIds)}
             >
               {t("button.delete", { ns: "common" })}
             </AlertDialogAction>
@@ -144,34 +119,36 @@ export default function ReviewActionGroup({
         </AlertDialogContent>
       </AlertDialog>
 
-      <div className="absolute inset-x-2 inset-y-0 flex items-center justify-between gap-2 bg-background py-2 md:left-auto">
-        <div className="mx-1 flex items-center justify-center text-sm text-muted-foreground">
-          <div className="p-1">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-1 bg-background md:justify-end md:gap-2">
+        <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+          <div role="status" className="p-1">
             {t("selected", {
               ns: "views/events",
               count: selectedReviews.length,
             })}
           </div>
-          <div className="p-1">{"|"}</div>
-          <div
-            className="cursor-pointer p-2 text-primary hover:rounded-lg hover:bg-secondary"
-            onClick={onClearSelected}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="px-2 text-primary"
+            onClick={onUnselect}
           >
             {t("button.unselect", { ns: "common" })}
-          </div>
+          </Button>
           {isMobile && selectedReviews.length < totalItems && (
-            <>
-              <div className="p-1">{"|"}</div>
-              <div
-                className="cursor-pointer p-2 text-primary hover:rounded-lg hover:bg-secondary"
-                onClick={onSelectAllReviews}
-              >
-                {t("select_all", { ns: "views/events" })}
-              </div>
-            </>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="px-2 text-primary"
+              onClick={onSelectAllReviews}
+            >
+              {t("select_all", { ns: "views/events" })}
+            </Button>
           )}
         </div>
-        <div className="flex items-center gap-1 md:gap-2">
+        <div className="flex flex-wrap items-center gap-1 md:gap-2">
           {selectedReviews.length == 1 && (
             <Button
               className="flex items-center gap-2 p-2"
@@ -239,7 +216,7 @@ export default function ReviewActionGroup({
                 : t("recording.button.markAsReviewed")
             }
             size="sm"
-            onClick={onToggleReviewed}
+            onClick={() => void saveSelection(!allReviewed)}
           >
             {allReviewed ? (
               <FaCircleXmark className="text-secondary-foreground" />
@@ -259,7 +236,15 @@ export default function ReviewActionGroup({
               className="flex items-center gap-2 p-2"
               aria-label={t("button.delete", { ns: "common" })}
               size="sm"
-              onClick={handleDelete}
+              ref={deleteButton}
+              aria-disabled={deleting}
+              onClick={(event) => {
+                if (deleting) return;
+                const ids = selectedReviews.map((review) => review.id);
+                if (isDesktop && event.shiftKey && event.detail > 0)
+                  void onDelete(ids);
+                else setDeleteIds(ids);
+              }}
             >
               <HiTrash className="text-secondary-foreground" />
               {isDesktop && (

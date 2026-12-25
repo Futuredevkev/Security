@@ -1,0 +1,61 @@
+[
+  {
+    "site": {
+      "organization": "demo",
+      "location": "shop",
+      "installation": "lab"
+    },
+    "mode": "simulation",
+    "users": {
+      "alex": "operator",
+      "sam": "supervisor",
+      "pat": "auditor",
+      "lee": "installer"
+    },
+    "devices": {
+      "entrance": {
+        "gateway": "panel",
+        "partition": "main",
+        "zone": "front",
+        "profile": {
+          "protocol": "json",
+          "vendor": "synthetic",
+          "model": "fixture",
+          "firmware": "v1",
+          "capabilities": [
+            "contact",
+            "battery"
+          ]
+        }
+      },
+      "view": {
+        "gateway": "panel",
+        "partition": "main",
+        "zone": "front",
+        "profile": {
+          "protocol": "json",
+          "vendor": "synthetic",
+          "model": "fixture",
+          "firmware": "v1",
+          "capabilities": [
+            "video"
+          ]
+        }
+      },
+      "smoke": {
+        "gateway": "panel",
+        "partition": "main",
+        "zone": "stock",
+        "profile": {
+          "protocol": "json",
+          "vendor": "synthetic",
+          "model": "fixture",
+          "firmware": "v1",
+          "capabilities": [
+            "smoke"
+          ]
+        }
+      }
+    }
+  }
+]

@@ -25,6 +25,10 @@ from frigate.const import (
 from frigate.log import redirect_output_to_logger, suppress_stderr_during
 from frigate.models import Event, Recordings, ReviewSegment
 from frigate.types import ModelStatusTypesEnum
+from frigate.util.classification_input import (
+    CLASSIFICATION_INPUT_SIZE,
+    resize_classification_image,
+)
 from frigate.util.downloader import ModelDownloader
 from frigate.util.file import get_event_thumbnail_bytes, load_event_snapshot_image
 from frigate.util.image import (
@@ -39,18 +43,8 @@ BATCH_SIZE = 16
 EPOCHS = 50
 LEARNING_RATE = 0.001
 TRAINING_METADATA_FILE = ".training_metadata.json"
-CLASSIFICATION_INPUT_SIZE = (224, 224)
 
 logger = logging.getLogger(__name__)
-
-
-def resize_classification_image(image: np.ndarray) -> np.ndarray:
-    """Resize an image to the classification model input size.
-
-    Training and inference both need to use this, otherwise the model is
-    trained on different pixels than the ones it is later run on.
-    """
-    return cv2.resize(image, CLASSIFICATION_INPUT_SIZE)
 
 
 def prepare_training_dataset(dataset_dir: str, output_dir: str) -> None:

@@ -384,6 +384,8 @@ FROM scratch AS rootfs
 
 WORKDIR /opt/frigate/
 COPY frigate frigate/
+COPY local_ai.py ./
+COPY sensors/*.py sensors/
 COPY migrations migrations/
 COPY --from=web-build /work/dist/ web/
 

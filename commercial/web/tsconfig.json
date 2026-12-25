@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@/lib/utils": ["./src/utils.ts"],
+      "@ui/*": ["../../web/src/components/ui/*"],
+      "react": ["./node_modules/@types/react/index.d.ts"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"],
+      "@radix-ui/react-slot": [
+        "./node_modules/@radix-ui/react-slot/dist/index.d.ts"
+      ],
+      "class-variance-authority": [
+        "./node_modules/class-variance-authority/dist/index.d.ts"
+      ]
+    }
+  },
+  "include": ["src", "e2e", "*.ts"]
+}

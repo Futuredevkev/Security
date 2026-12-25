@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from frigate.config import FrigateConfig
 from frigate.config.camera.genai import GenAIConfig, GenAIRoleEnum
+from local_ai import Llama
 
 if TYPE_CHECKING:
     from frigate.genai import GenAIClient
@@ -91,6 +92,20 @@ class GenAIClientManager:
 
         self._clients[name] = client
         return client
+
+    def local_selector(self) -> Llama | None:
+        """Reuse the chat role without initializing a generic network client."""
+        name = self._role_map.get(GenAIRoleEnum.chat)
+        config = self._configs.get(name) if name else None
+        if (
+            config is None
+            or config.provider != "llamacpp"
+            or config.base_url
+            not in ("http://127.0.0.1:8080", "http://127.0.0.1:8080/v1")
+            or not config.api_key
+        ):
+            return None
+        return Llama(config.model, str(config.api_key))
 
     @property
     def chat_client(self) -> "GenAIClient | None":

@@ -1,0 +1,20 @@
+{
+  "push": {
+    "enabled": false,
+    "maturity": "locally_tested",
+    "provider_name": "webpush",
+    "subject": "mailto:notices@example.com",
+    "credentials_file": "/etc/commercial/push-vapid-credentials.json",
+    "ca_file": null,
+    "timeout_seconds": 10,
+    "default_ttl_seconds": 86400,
+    "vapid_ttl_seconds": 43200,
+    "urgency": "normal",
+    "allowed_endpoint_hosts": [
+      "fcm.googleapis.com",
+      "push.services.mozilla.com",
+      "web.push.apple.com",
+      "notify.windows.com"
+    ]
+  }
+}

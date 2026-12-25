@@ -8,6 +8,33 @@
  */
 
 import { test, expect } from "../../fixtures/frigate-test";
+import { installErrorCollector } from "../../fixtures/error-collector";
+
+test("probe failures retain the endpoint without credentials @meta", async ({
+  page,
+}) => {
+  await page.route("**/probe-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<main></main>" }),
+  );
+  await page.route("**/api/ffprobe/snapshot**", (route) =>
+    route.fulfill({ status: 500 }),
+  );
+  await page.goto("/probe-test");
+  const collector = installErrorCollector(page, []);
+  await page.evaluate(async () => {
+    const params = new URLSearchParams({
+      url: "rtsp://synthetic:private-value@camera.invalid/feed",
+    });
+    await fetch("/api/ffprobe/snapshot?" + params);
+  });
+  await expect
+    .poll(() => collector.errors.map((error) => error.kind))
+    .toContain("request");
+  expect(JSON.stringify(collector.errors)).not.toContain("private-value");
+  expect(() => collector.assertClean()).toThrow(
+    /500 .*\/api\/ffprobe\/snapshot/,
+  );
+});
 
 // test.use applies to a whole describe block in Playwright, so each test
 // that needs a custom allowlist gets its own describe.

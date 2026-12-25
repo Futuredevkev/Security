@@ -15,7 +15,11 @@ import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import useSWR from "swr";
 import { FrigateConfig } from "./types/frigateConfig";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
-import { isRedirectingToLogin } from "@/api/auth-redirect";
+import {
+  getLoginUrl,
+  isRedirectingToLogin,
+  setRedirectingToLogin,
+} from "@/api/auth-redirect";
 import { AuthContext } from "@/context/auth-context";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { isSetupDismissed } from "@/utils/setupWizard";
@@ -27,6 +31,8 @@ const Explore = lazy(() => import("@/pages/Explore"));
 const Exports = lazy(() => import("@/pages/Exports"));
 const ConfigEditor = lazy(() => import("@/pages/ConfigEditor"));
 const System = lazy(() => import("@/pages/System"));
+const Sensors = lazy(() => import("@/pages/Sensors"));
+const Incidents = lazy(() => import("@/pages/Incidents"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const UIPlayground = lazy(() => import("@/pages/UIPlayground"));
 const FaceLibrary = lazy(() => import("@/pages/FaceLibrary"));
@@ -88,9 +94,18 @@ function DefaultAppView() {
     ? Object.keys(config.auth.roles)
     : undefined;
 
-  // Show loading indicator during redirect to prevent React from attempting to render
-  // lazy components, which would cause error #426 (suspension during synchronous navigation)
-  if (isRedirectingToLogin()) {
+  const needsLogin = !auth.isLoading && auth.isAuthenticated && !auth.user;
+
+  useEffect(() => {
+    if (needsLogin && !isRedirectingToLogin()) {
+      setRedirectingToLogin(true);
+      window.location.href = getLoginUrl();
+    }
+  }, [needsLogin]);
+
+  // Show loading indicator until auth settles or during login redirect so
+  // chrome, #pageRoot, and child routes mount together only when authorized.
+  if (isRedirectingToLogin() || auth.isLoading || needsLogin) {
     return (
       <div className="size-full overflow-hidden">
         <ActivityIndicator className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
@@ -146,6 +161,8 @@ function DefaultAppView() {
               <Route path="/review" element={<Events />} />
               <Route path="/explore" element={<Explore />} />
               <Route path="/export" element={<Exports />} />
+              <Route path="/sensors" element={<Sensors />} />
+              <Route path="/incidents" element={<Incidents />} />
               <Route path="/settings" element={<Settings />} />
             </Route>
             <Route element={<ProtectedRoute requiredRoles={["admin"]} />}>

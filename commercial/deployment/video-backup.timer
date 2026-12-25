@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily copy of the recorder databases
+
+[Timer]
+OnCalendar=*-*-* 04:00
+# Runs at the next start when the computer was off at that time
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

@@ -14,6 +14,7 @@ from starlette_context import middleware, plugins
 from starlette_context.plugins import Plugin
 
 from frigate.api import (
+    SENSORS_INSTALLED,
     analytics,
     auth,
     camera,
@@ -155,6 +156,10 @@ def create_fastapi_app(
     app.include_router(preview.router)
     app.include_router(notification.router)
     app.include_router(security_alerts.router)
+    if SENSORS_INSTALLED:
+        from frigate.api import sensor_console
+
+        app.include_router(sensor_console.router)
     app.include_router(export.router)
     app.include_router(hardware.router)
     app.include_router(notices.router)

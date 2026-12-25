@@ -15,6 +15,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import requests
+from peewee import DatabaseError
 from py_vapid import Vapid01
 from pywebpush import WebPusher
 from titlecase import titlecase
@@ -29,7 +30,7 @@ from frigate.config.camera.updater import (
     CameraConfigUpdateSubscriber,
 )
 from frigate.const import BASE_DIR, CONFIG_DIR
-from frigate.models import User
+from frigate.models import ReviewSegment, User
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,9 @@ class PushNotification:
     notification_type: str = "alert"
     ttl: int = 0
 
+
+# Longer than any review item stays open
+INCIDENT_MEMORY_SECONDS = 3600
 
 # Push endpoints are opaque URLs but stay well under this in practice
 MAX_ENDPOINT_LENGTH = 2048
@@ -188,6 +192,8 @@ class WebPushClient(Communicator):
         }
         self.suspension_broadcaster: Callable[[str, Any, bool], None] | None = None
         self.config_lock = threading.Lock()
+        self.claim_lock = threading.Lock()
+        self.incident_reviews: dict[tuple[str, str], float] = {}
         # monotonic times, so a backward wall clock step can't hold every
         # notification in cooldown. -inf means none has been sent yet
         self.last_camera_notification_time: dict[str, float] = {
@@ -437,11 +443,94 @@ class WebPushClient(Communicator):
         )
         self.notification_queue.put(notification)
 
+    def deliver(
+        self, user: str, camera: str, title: str, message: str, url: str, event: str
+    ) -> bool:
+        """Send a security incident now and tell whether a device accepted it.
+
+        Unlike an ordinary alert it ignores cooldowns and suspensions, because
+        the incident was already filtered by the security rules. It takes the
+        place of the ordinary alert about the same activity.
+        """
+        if camera in self.config.cameras and not self._user_has_camera_access(
+            user, camera
+        ):
+            return False
+        review = self._review_of(camera, event) if event else ""
+        if review:
+            self.incident_reviews[user, review] = time.monotonic()
+        with self.claim_lock:
+            self.check_registrations()
+        accepted = False
+        for pusher in self.web_pushers.get(user, []):
+            endpoint = pusher.subscription_info["endpoint"]
+            headers = self.claim_headers[_vapid_audience(endpoint)].copy()
+            headers["urgency"] = "high"
+            try:
+                response = pusher.send(
+                    headers=headers,
+                    ttl=3600,
+                    data=json.dumps(
+                        {
+                            "title": title,
+                            "message": message,
+                            "direct_url": url,
+                            "image": "",
+                            "id": review or url,
+                            "type": "incident",
+                        }
+                    ),
+                    timeout=10,
+                )
+            except requests.RequestException as err:
+                logger.warning(
+                    "Incident notification failed for %s (%s)", user, type(err).__name__
+                )
+                continue
+            if response.status_code in (404, 410):
+                with self.expired_subs_lock:
+                    self.expired_subs.setdefault(user, []).append(endpoint)
+            accepted |= response.status_code == 201
+        if review and not accepted:
+            self.incident_reviews.pop((user, review), None)
+        return accepted
+
+    def _review_of(self, camera: str, event: str) -> str:
+        """Find the review item that covers a tracked object."""
+        rows = (
+            ReviewSegment.select(ReviewSegment.id, ReviewSegment.data)
+            .where(ReviewSegment.camera == camera)
+            .order_by(ReviewSegment.start_time.desc())
+            .limit(20)
+        )
+        try:
+            for row in rows:
+                if event in row.data.get("detections", []):
+                    return str(row.id)
+        except DatabaseError:
+            # A second notification is better than a missing one
+            logger.warning("Unable to match an incident with its review item")
+        return ""
+
+    def _told_as_incident(self, user: str, review: str) -> bool:
+        """Avoid a second notification about an activity already reported."""
+        limit = time.monotonic() - INCIDENT_MEMORY_SECONDS
+        for key, sent in list(self.incident_reviews.items()):
+            if sent < limit:
+                self.incident_reviews.pop(key, None)
+        return (user, review) in self.incident_reviews
+
     def _process_notifications(self) -> None:
         while not self.stop_event.is_set():
             try:
                 notification = self.notification_queue.get(timeout=1.0)
-                self.check_registrations()
+                if self._told_as_incident(
+                    notification.user,
+                    notification.payload.get("after", {}).get("id", ""),
+                ):
+                    continue
+                with self.claim_lock:
+                    self.check_registrations()
 
                 for pusher in self.web_pushers[notification.user]:
                     endpoint = pusher.subscription_info["endpoint"]

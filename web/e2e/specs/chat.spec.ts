@@ -75,6 +75,17 @@ async function installChatStreamOverride(
   );
 }
 
+// Exercise the assistant and the switch to the local reader together.
+test.beforeEach(async ({ frigateApp }) => {
+  await frigateApp.installDefaults({
+    config: {
+      genai: {
+        fixture: { provider: "ollama", model: "synthetic", roles: ["chat"] },
+      },
+    },
+  });
+});
+
 test.describe("Chat — starting state @medium", () => {
   test("empty message list renders ChatStartingState with title and input", async ({
     frigateApp,
@@ -557,19 +568,14 @@ test.describe("Chat — attachment chip @medium", () => {
       .locator('input[placeholder*="event" i], input[aria-label*="attach" i]')
       .first();
     await expect(idInput).toBeVisible({ timeout: 3_000 });
-    await idInput.fill("test-event-1");
+    await idInput.fill("event-person-001");
     await frigateApp.page
       .getByRole("button", { name: /^attach$/i })
       .first()
       .click();
 
-    // The ChatAttachmentChip renders in the composer area. It shows an
-    // activity indicator while loading event data (event_ids API not mocked),
-    // so assert on the chip container being present in the composer.
     await expect(
-      frigateApp.page.locator(
-        "[class*='inline-flex'][class*='rounded-lg'][class*='border']",
-      ),
+      frigateApp.page.getByText(/^person on front[ _]door$/i),
     ).toBeVisible({ timeout: 5_000 });
   });
 });
@@ -584,4 +590,198 @@ test.describe("Chat — mobile @medium @mobile", () => {
     await input.focus();
     await expect(input).toBeFocused();
   });
+});
+
+test.describe("Security reads @medium @mobile", () => {
+  for (const width of [390, 768, 1440]) {
+    test("local history and revocation " + width, async ({ frigateApp }) => {
+      const { page } = frigateApp;
+      const spanish = width !== 1440;
+      await page.setViewportSize({ width, height: 850 });
+      await page.emulateMedia({
+        colorScheme: spanish ? "dark" : "light",
+        forcedColors: width === 768 ? "active" : "none",
+      });
+      await page.addInitScript(
+        (lang) => localStorage.setItem("frigate-ui-language", lang),
+        spanish ? "es" : "en",
+      );
+      let revoked = false;
+      await page.route("**/api/chat/security", (route) => {
+        const query = route.request().postDataJSON();
+        return route.fulfill({
+          json: revoked
+            ? { revision: "changed" }
+            : query.question
+              ? {
+                  kind: "events",
+                  status: "ok",
+                  revision: "current",
+                  dataRevision: "v1",
+                  timezone: "America/Montevideo",
+                  cutoff: 1700000000,
+                  start: 1699999900,
+                  end: 1700000000,
+                  cameras: ["front"],
+                  selector: "off",
+                  rows: [{ event: "1-a", label: "<script>fake</script>" }],
+                  coverage: [],
+                }
+              : { revision: "current" },
+        });
+      });
+      await frigateApp.goto("/chat");
+      await page
+        .getByRole("button", { name: /Local security|Seguridad local/i })
+        .click();
+      const input = page.getByRole("textbox", {
+        name: /Ask about security|Consultá sobre seguridad/i,
+      });
+      await input.fill(spanish ? "Eventos" : "Events");
+      await input.press("Enter");
+      await expect(page.getByText(/<script>fake/)).toBeVisible();
+      await page
+        .getByRole("textbox", { name: /Chat name|Nombre del chat/i })
+        .fill("Fixture");
+      await page.getByRole("button", { name: /^(New|Nuevo)$/ }).click();
+      await expect(page.getByText(/<script>fake/)).toHaveCount(0);
+      await page.getByRole("button", { name: "Fixture" }).click();
+      await expect(page.getByText(/<script>fake/)).toBeVisible();
+      await page.getByRole("button", { name: /^(Delete|Borrar)$/ }).click();
+      await expect(page.getByText(/<script>fake/)).toHaveCount(0);
+      await input.fill("Events");
+      await input.press("Enter");
+      await expect(page.getByText(/<script>fake/)).toBeVisible();
+      revoked = true;
+      await page
+        .getByRole("button", { name: /Open in Explore|Abrir en Explorar/ })
+        .click();
+      await expect(page.getByText(/<script>fake/)).toHaveCount(0);
+      await expect(
+        page.getByText(/access expired|acceso venció/i),
+      ).toBeVisible();
+    });
+  }
+});
+
+test.describe(() => {
+  test.use({
+    expectedErrors: [
+      /^failed: net::ERR_ABORTED http:\/\/localhost:\d+\/api\/chat\/security$/,
+    ],
+  });
+  test("Security read cancellation preserves a draft @medium @mobile", async ({
+    frigateApp,
+  }) => {
+    const { page } = frigateApp;
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/chat/security", async (route) => {
+      if (route.request().postDataJSON().question) {
+        await waiting;
+        await route.abort();
+      } else {
+        await route.fulfill({ json: { revision: "fixture" } });
+      }
+    });
+    try {
+      await frigateApp.goto("/chat");
+      await page.getByRole("button", { name: "Local security" }).click();
+      const input = page.getByRole("textbox", { name: "Ask about security" });
+      await input.fill("Events");
+      await input.press("Enter");
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await expect(page.getByText("Canceled. You can retry.")).toBeVisible();
+      await expect(input).toHaveValue("Events");
+      await expect(input).toBeFocused();
+    } finally {
+      release();
+    }
+  });
+});
+
+test("late verification cannot restore a revoked thread @high @mobile", async ({
+  frigateApp,
+}) => {
+  const { page } = frigateApp;
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let state: "normal" | "hold" | "revoked" = "normal";
+  let holding = false;
+  await page.route("**/api/chat/security", async (route) => {
+    if (state === "hold") {
+      holding = true;
+      state = "revoked";
+      await delayed;
+      return route.fulfill({
+        headers: { "x-fixture": "delayed" },
+        json: { revision: "original", sensors: true },
+      });
+    }
+    return route.fulfill({
+      json: {
+        revision: state === "revoked" ? "new" : "original",
+        sensors: true,
+      },
+    });
+  });
+  await frigateApp.goto("/chat");
+  await page.getByRole("button", { name: "Local security" }).click();
+  const title = page.getByRole("textbox", { name: "Chat name" });
+  await expect(
+    page.getByRole("button", { name: "Sensor status", exact: true }),
+  ).toBeVisible();
+  await title.fill("First thread");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await title.fill("Second thread");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  state = "hold";
+  const late = page.waitForResponse(
+    (response) => response.headers()["x-fixture"] === "delayed",
+  );
+  try {
+    await page.getByRole("button", { name: "First thread" }).click();
+    await expect.poll(() => holding).toBe(true);
+    await page.getByRole("button", { name: "Second thread" }).click();
+    await expect(page.getByText(/access expired/i)).toBeVisible();
+  } finally {
+    release();
+  }
+  await (await late).finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await expect(
+    page.getByRole("button", { name: "Sensor status", exact: true }),
+  ).toHaveCount(0);
+  await expect(title).toHaveValue("");
+  await expect(
+    page.getByRole("button", { name: /First thread|Second thread/ }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/access expired/i)).toBeVisible();
+});
+
+test("security chat initializes without crypto.randomUUID on HTTP LAN", async ({
+  frigateApp,
+}) => {
+  const { page } = frigateApp;
+  await page.addInitScript(() => {
+    Object.defineProperty(window.crypto, "randomUUID", {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  await page.route("**/api/chat/security", async (route) =>
+    route.fulfill({ json: { revision: "lan-1", sensors: false } }),
+  );
+  await frigateApp.goto("/chat");
+  await page.getByRole("button", { name: "Local security" }).click();
+  await expect(page.getByRole("textbox", { name: "Chat name" })).toBeVisible();
 });

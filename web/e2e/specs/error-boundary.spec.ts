@@ -127,24 +127,31 @@ test.describe("Error boundaries - chrome failure @high", () => {
     ],
   });
 
-  test("a thrown status bar leaves the sidebar usable", async ({
-    frigateApp,
-  }) => {
-    test.skip(frigateApp.isMobile, "The status bar is desktop chrome");
-    await breakStatusbar(frigateApp);
+  test.describe(() => {
+    test.use({
+      expectedErrors: [
+        /^TypeError: Cannot convert undefined or null to object\n\s+at Object\.entries/,
+      ],
+    });
+    test("a thrown status bar leaves the sidebar usable", async ({
+      frigateApp,
+    }) => {
+      test.skip(frigateApp.isMobile, "The status bar is desktop chrome");
+      await breakStatusbar(frigateApp);
 
-    const strip = frigateApp.page.getByTestId("error-strip");
-    await expect(strip).toBeVisible({ timeout: 10_000 });
-    await expect(strip).toHaveCount(1);
-    await expect(strip.getByRole("button", { name: "Reload" })).toBeVisible();
+      const strip = frigateApp.page.getByTestId("error-strip");
+      await expect(strip).toBeVisible({ timeout: 10_000 });
+      await expect(strip).toHaveCount(1);
+      await expect(strip.getByRole("button", { name: "Reload" })).toBeVisible();
 
-    // Each chrome component owns a boundary, so the sidebar outlives the
-    // status bar and the user can still navigate out.
-    await expect(frigateApp.page.locator("aside")).toBeVisible();
-    await expect(
-      frigateApp.page.locator('a[href="/review"]').first(),
-    ).toBeVisible();
-    await expect(frigateApp.page.getByTestId("error-panel")).toHaveCount(0);
+      // Each chrome component owns a boundary, so the sidebar outlives the
+      // status bar and the user can still navigate out.
+      await expect(frigateApp.page.locator("aside")).toBeVisible();
+      await expect(
+        frigateApp.page.locator('a[href="/review"]').first(),
+      ).toBeVisible();
+      await expect(frigateApp.page.getByTestId("error-panel")).toHaveCount(0);
+    });
   });
 
   test("chrome failures never reach the page content", async ({

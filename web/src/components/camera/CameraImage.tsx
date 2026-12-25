@@ -1,5 +1,5 @@
 import { useApiHost } from "@/api";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import ActivityIndicator from "../indicators/activity-indicator";
 import { useResizeObserver } from "@/hooks/resize-observer";
@@ -36,17 +36,6 @@ export default function CameraImage({
   const [{ width: containerWidth, height: containerHeight }] =
     useResizeObserver(containerRef);
 
-  const requestHeight = useMemo(() => {
-    if (!cameraConfig || containerHeight == 0) {
-      return 360;
-    }
-
-    return Math.min(
-      cameraConfig.detect.height,
-      Math.round(containerHeight * (isDesktop ? 1.1 : 1.25)),
-    );
-  }, [cameraConfig, containerHeight]);
-
   const [isPortraitImage, setIsPortraitImage] = useState(false);
 
   useEffect(() => {
@@ -59,6 +48,17 @@ export default function CameraImage({
       return;
     }
 
+    // ResizeObserver reports its first measurement after mount. Use the
+    // current layout to avoid fetching a provisional size on every visit.
+    const height =
+      containerHeight || containerRef.current?.getBoundingClientRect().height;
+    const requestHeight =
+      cameraConfig && height
+        ? Math.min(
+            cameraConfig.detect.height,
+            Math.round(height * (isDesktop ? 1.1 : 1.25)),
+          )
+        : 360;
     const newSrc = `${apiHost}api/${name}/latest.webp?height=${requestHeight}${
       searchParams ? `&${searchParams}` : ""
     }`;
@@ -66,7 +66,15 @@ export default function CameraImage({
     if (imgRef.current.src !== newSrc) {
       imgRef.current.src = newSrc;
     }
-  }, [apiHost, name, searchParams, requestHeight, config, camera]);
+  }, [
+    apiHost,
+    name,
+    searchParams,
+    containerHeight,
+    config,
+    cameraConfig,
+    enabled,
+  ]);
 
   const handleImageLoad = () => {
     if (imgRef.current && containerWidth && containerHeight) {

@@ -54,6 +54,7 @@
     "unsaved": "This section has unsaved changes"
   },
   "menu": {
+    "securityAlerts": "Security alerts",
     "general": "General",
     "globalConfig": "Global configuration",
     "system": "System",

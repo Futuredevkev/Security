@@ -96,6 +96,7 @@ test.describe("Live grid aspect modes @critical", () => {
       { i: "backyard", x: 4, y: 0, w: 8, h: 8, moved: false, static: false },
       { i: "front_door", x: 0, y: 8, w: 4, h: 4, moved: false, static: false },
     ]);
+    await live.expectGridFrames(["front_door", "backyard"]);
     await frigateApp.page.reload();
     await frigateApp.page.waitForSelector("#pageRoot", { timeout: 10_000 });
     await expect(live.cameraCard("front_door").first()).toBeVisible({
@@ -157,6 +158,7 @@ test.describe("Live grid aspect modes @critical", () => {
       { i: "front_door", x: 0, y: 3, w: 5, h: 5 },
       { i: "backyard", x: 5, y: 3, w: 7, h: 5 },
     ]);
+    await live.expectGridFrames(["front_door", "backyard"]);
     await frigateApp.page.reload();
     await frigateApp.page.waitForSelector("#pageRoot", { timeout: 10_000 });
     await expect(live.cameraCard("backyard").first()).toBeVisible({

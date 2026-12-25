@@ -88,6 +88,45 @@ _KINDS = (
         batch_repeats=True,
         keep_latest=100,
     ),
+    # one row per incident; security_alerts keeps the full delivery record
+    NoticeKind(
+        "security_alert_undelivered",
+        NoticeSeverity.error,
+        "system",
+        link="/incidents?id={incident}",
+        keep_latest=50,
+        reportable=False,
+    ),
+    NoticeKind(
+        "security_alert_unattended",
+        NoticeSeverity.error,
+        "system",
+        link="/incidents?id={incident}",
+        keep_latest=50,
+        reportable=False,
+    ),
+    NoticeKind(
+        "security_alert_unsaved",
+        NoticeSeverity.warning,
+        "system",
+        link="/incidents?id={incident}",
+        keep_latest=50,
+        reportable=False,
+    ),
+    NoticeKind(
+        "security_heartbeat_failing",
+        NoticeSeverity.warning,
+        "system",
+        link="/incidents",
+        reportable=False,
+    ),
+    NoticeKind(
+        "security_events_dropped",
+        NoticeSeverity.warning,
+        "system",
+        batch_repeats=True,
+        reportable=False,
+    ),
     # one row per release, so muting it lasts until the next release
     NoticeKind(
         "update_available",

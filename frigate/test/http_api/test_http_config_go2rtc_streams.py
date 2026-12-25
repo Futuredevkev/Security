@@ -78,6 +78,34 @@ class TestConfigGo2rtcStreamRestrictions(BaseTestHttp):
         exec_patch.start()
         self.addCleanup(exec_patch.stop)
 
+    def test_validate_without_saving_or_restarting(self):
+        """Check a valid edit, a syntax error, and a viewer request."""
+        original = self._read_config()
+        headers = {"Content-Type": "text/plain"}
+        with (
+            AuthTestClient(self.app) as client,
+            patch("frigate.api.app.restart_frigate") as restart,
+        ):
+            valid = client.post(
+                "/config/validate", content="# changed\n" + original, headers=headers
+            )
+            self.assertEqual(valid.status_code, 200)
+            self.assertEqual(valid.json(), {"success": True})
+            invalid = client.post(
+                "/config/validate", content="mqtt: [private-value", headers=headers
+            )
+            self.assertEqual(invalid.status_code, 400)
+            self.assertNotIn("private-value", invalid.text)
+            self.assertNotIn("Traceback", invalid.text)
+            denied = client.post(
+                "/config/validate",
+                content=original,
+                headers={**headers, "remote-user": "viewer", "remote-role": "viewer"},
+            )
+            self.assertEqual(denied.status_code, 403)
+            restart.assert_not_called()
+        self.assertEqual(self._read_config(), original)
+
     def _read_config(self) -> str:
         with open(self.config_path) as f:
             return f.read()

@@ -140,7 +140,7 @@ def generate_reviews():
             data=json.dumps(
                 {
                     "audio": [],
-                    "detections": ["person-abc123"],
+                    "detections": ["event-person-001"],
                     "objects": ["person"],
                     "sub_labels": [],
                     "significant_motion_areas": [],
@@ -159,7 +159,7 @@ def generate_reviews():
             data=json.dumps(
                 {
                     "audio": [],
-                    "detections": ["car-def456"],
+                    "detections": ["event-car-001"],
                     "objects": ["car"],
                     "sub_labels": [],
                     "significant_motion_areas": [],
@@ -178,7 +178,7 @@ def generate_reviews():
             data=json.dumps(
                 {
                     "audio": [],
-                    "detections": ["person-ghi789"],
+                    "detections": ["event-person-002"],
                     "objects": ["person"],
                     "sub_labels": [],
                     "significant_motion_areas": [],

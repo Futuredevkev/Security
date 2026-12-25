@@ -48,8 +48,8 @@
     --muted: hsl(210, 40%, 96.1%);
     --muted: 210 40% 96.1%;
 
-    --muted-foreground: hsl(215.4, 6.3%, 46.9%);
-    --muted-foreground: 215.4 6.3% 46.9%;
+    --muted-foreground: hsl(215.4, 10%, 38%);
+    --muted-foreground: 215.4 10% 38%;
 
     --accent: hsl(210, 40%, 96.1%);
     --accent: 210 40% 96.1%;
@@ -78,8 +78,8 @@
     --ring: hsla(0, 0%, 25%, 0%);
     --ring: 0 0% 25% 0%;
 
-    --selected: hsl(228, 89%, 63%);
-    --selected: 228 89% 63%;
+    --selected: hsl(228, 75%, 52%);
+    --selected: 228 75% 52%;
 
     --selected-foreground: hsl(0 0% 100%);
     --selected-foreground: 0 0% 100%;
@@ -137,8 +137,8 @@
     --secondary: hsl(0, 0%, 15%);
     --secondary: 0 0% 15%;
 
-    --secondary-foreground: hsl(0, 0%, 42%);
-    --secondary-foreground: 0 0% 42%;
+    --secondary-foreground: hsl(0, 0%, 62%);
+    --secondary-foreground: 0 0% 62%;
 
     --secondary-highlight: hsl(0, 0%, 25%);
     --secondary-highlight: 0 0% 25%;
@@ -152,8 +152,8 @@
     --muted: hsl(0, 0%, 12%);
     --muted: 0 0% 12%;
 
-    --muted-foreground: hsl(0, 0%, 42%);
-    --muted-foreground: 0 0% 42%;
+    --muted-foreground: hsl(0, 0%, 62%);
+    --muted-foreground: 0 0% 62%;
 
     --accent: hsl(0, 0%, 19%);
     --accent: 0 0% 19%;
@@ -176,8 +176,8 @@
     --border: hsl(0, 0%, 32%);
     --border: 0 0% 32%;
 
-    --input: hsl(0, 0%, 5%);
-    --input: 0 0% 25%;
+    --input: hsl(0, 0%, 42%);
+    --input: 0 0% 42%;
 
     --ring: hsla(0, 0%, 25%, 0%);
     --ring: 0 0% 25% 0%;

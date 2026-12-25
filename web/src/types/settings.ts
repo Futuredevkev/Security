@@ -93,6 +93,10 @@ export const settingsViewGroups = [
     views: ["notifications"],
   },
   {
+    label: "securityAlerts",
+    views: ["securityAlerts"],
+  },
+  {
     label: "frigateplus",
     views: ["frigateplus"],
   },

@@ -1,10 +1,11 @@
+import useReviewDeletion from "@/hooks/use-review-deletion";
 import { baseUrl } from "@/api/baseUrl";
 import { useFormattedTimestamp, use24HourTime } from "@/hooks/use-date-utils";
 import { FrigateConfig } from "@/types/frigateConfig";
 import { REVIEW_PADDING, ReviewSegment } from "@/types/review";
 import { getIconForLabel } from "@/utils/iconUtil";
 import { isDesktop, isIOS, isSafari } from "react-device-detect";
-import useSWR from "swr";
+import useSWR, { mutate } from "swr";
 import TimeAgo from "../dynamic/TimeAgo";
 import { useCallback, useRef, useState } from "react";
 import useImageLoaded from "@/hooks/use-image-loaded";
@@ -28,15 +29,21 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
-import { Drawer, DrawerContent } from "../ui/drawer";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "../ui/drawer";
 import axios from "axios";
+import useReviewStatus from "@/hooks/use-review-status";
 import { toast } from "sonner";
-import useKeyboardListener from "@/hooks/use-keyboard-listener";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { Button, buttonVariants } from "../ui/button";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { LuCircle } from "react-icons/lu";
+import { LuCircle, LuEllipsis } from "react-icons/lu";
 import { MdAutoAwesome } from "react-icons/md";
 import { GenAISummaryDialog } from "../overlay/chip/GenAISummaryChip";
 import { getTranslatedLabel } from "@/utils/i18n";
@@ -66,13 +73,28 @@ export default function ReviewCard({
 
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const bypassDialogRef = useRef(false);
+  const isAdmin = useIsAdmin();
+  const skipConfirmation = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const { deleting, deleteReviews } = useReviewDeletion();
+  const [deleted, setDeleted] = useState(false);
+  const actionsLabel = t("recording.button.actionsAt", { time: formattedDate });
+  const refreshReviews = useCallback(
+    () =>
+      mutate(
+        (key) =>
+          Array.isArray(key) &&
+          (key[0] === "review" || key[0] === "review/summary"),
+      ),
+    [],
+  );
 
+  const submitReview = useReviewStatus();
   const onMarkAsReviewed = useCallback(async () => {
-    await axios.post(`reviews/viewed`, { ids: [event.id] });
-    event.has_been_reviewed = true;
+    if (!(await submitReview([event.id]))) return;
     setOptionsOpen(false);
-  }, [event]);
+    await refreshReviews();
+  }, [event.id, submitReview, refreshReviews]);
 
   const onExport = useCallback(async () => {
     const endTime = event.end_time
@@ -107,7 +129,9 @@ export default function ReviewCard({
       })
       .catch((error) => {
         const errorMessage =
-          error.response?.data?.message || error.message || "Unknown error";
+          error.response?.data?.message ||
+          error.message ||
+          t("export.toast.error.unknown");
         toast.error(t("export.toast.error.failed", { error: errorMessage }), {
           position: "top-center",
         });
@@ -115,24 +139,16 @@ export default function ReviewCard({
     setOptionsOpen(false);
   }, [event, t]);
 
-  const onDelete = useCallback(async () => {
-    await axios.post(`reviews/delete`, { ids: [event.id] });
-    event.id = "";
+  const onDelete = async () => {
+    if (!isAdmin || !(await deleteReviews([event.id]))) return;
+    setDeleted(true);
+    await refreshReviews();
+  };
+
+  const confirmDelete = () => {
     setOptionsOpen(false);
-  }, [event]);
-
-  useKeyboardListener(["Shift"], (_, modifiers) => {
-    bypassDialogRef.current = modifiers.shift;
-    return false;
-  });
-
-  const handleDelete = useCallback(() => {
-    if (bypassDialogRef.current) {
-      onDelete();
-    } else {
-      setDeleteDialogOpen(true);
-    }
-  }, [bypassDialogRef, onDelete]);
+    setDeleteDialogOpen(true);
+  };
 
   const getEventType = (text: string) => {
     if (event.data.sub_labels?.includes(text)) return "manual";
@@ -142,8 +158,10 @@ export default function ReviewCard({
 
   const content = (
     <div
-      className="relative flex w-full cursor-pointer flex-col gap-1.5"
-      onClick={onClick}
+      className={cn(
+        "relative flex w-full flex-col gap-1.5",
+        onClick && "cursor-pointer",
+      )}
       onContextMenu={
         isDesktop
           ? undefined
@@ -157,30 +175,57 @@ export default function ReviewCard({
         className="absolute inset-0"
         imgLoaded={imgLoaded}
       />
-      <img
-        ref={imgRef}
-        className={cn(
-          "size-full rounded-lg",
-          activeReviewItem?.id == event.id &&
-            "outline outline-[3px] -outline-offset-[2.8px] outline-selected duration-200",
-          imgLoaded ? "visible" : "invisible",
-        )}
-        src={`${baseUrl}${event.thumb_path.replace("/media/frigate/", "")}`}
-        loading={isSafari ? "eager" : "lazy"}
-        style={
-          isIOS
-            ? {
-                WebkitUserSelect: "none",
-                WebkitTouchCallout: "none",
-              }
-            : undefined
+      <button
+        disabled={!onClick}
+        type="button"
+        className="w-full rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-selected"
+        ref={isDesktop ? trigger : undefined}
+        aria-label={
+          onClick
+            ? t("recording.button.playAt", { time: formattedDate })
+            : formattedDate
         }
-        draggable={false}
-        onLoad={() => {
-          onImgLoad();
-        }}
-      />
-      <div className="flex items-center justify-between">
+        onClick={onClick}
+      >
+        <img
+          alt=""
+          ref={imgRef}
+          className={cn(
+            "size-full rounded-lg",
+            activeReviewItem?.id == event.id &&
+              "outline outline-[3px] -outline-offset-[2.8px] outline-selected duration-200",
+            imgLoaded ? "visible" : "invisible",
+          )}
+          src={`${baseUrl}${event.thumb_path.replace("/media/frigate/", "")}`}
+          loading={isSafari ? "eager" : "lazy"}
+          style={
+            isIOS
+              ? {
+                  WebkitUserSelect: "none",
+                  WebkitTouchCallout: "none",
+                }
+              : undefined
+          }
+          draggable={false}
+          onLoad={() => {
+            onImgLoad();
+          }}
+        />
+      </button>
+      {!isDesktop && (
+        <DrawerTrigger asChild>
+          <Button
+            type="button"
+            ref={trigger}
+            size="icon"
+            className="absolute right-1 top-1"
+            aria-label={actionsLabel}
+          >
+            <LuEllipsis />
+          </Button>
+        </DrawerTrigger>
+      )}
+      <div className="flex items-center justify-between" onClick={onClick}>
         <Tooltip>
           <TooltipTrigger asChild>
             <div className="flex items-center gap-2">
@@ -249,34 +294,55 @@ export default function ReviewCard({
     </div>
   );
 
-  if (event.id == "") {
-    return;
-  }
+  if (deleted) return null;
 
-  if (isDesktop) {
-    return (
-      <>
-        <AlertDialog
-          open={deleteDialogOpen}
-          onOpenChange={() => setDeleteDialogOpen(!deleteDialogOpen)}
-        >
-          <AlertDialogContent>
+  const actions = [
+    { label: t("recording.button.export"), icon: FaCompactDisc, run: onExport },
+    ...(!event.has_been_reviewed
+      ? [
+          {
+            label: t("recording.button.markAsReviewed"),
+            icon: FaCircleCheck,
+            run: onMarkAsReviewed,
+          },
+        ]
+      : []),
+    ...(isAdmin
+      ? [
+          {
+            label: t("button.delete", { ns: "common" }),
+            icon: HiTrash,
+            run: confirmDelete,
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <>
+      {isAdmin && (
+        <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+          <AlertDialogContent
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              trigger.current?.focus();
+            }}
+          >
             <AlertDialogHeader>
               <AlertDialogTitle>
                 {t("recording.confirmDelete.title")}
               </AlertDialogTitle>
             </AlertDialogHeader>
             <AlertDialogDescription>
-              <Trans ns="components/dialog">
-                recording.confirmDelete.title
-              </Trans>
+              {t("recording.confirmDelete.footage")}
             </AlertDialogDescription>
             <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => setOptionsOpen(false)}>
+              <AlertDialogCancel>
                 {t("button.cancel", { ns: "common" })}
               </AlertDialogCancel>
               <AlertDialogAction
                 className={buttonVariants({ variant: "destructive" })}
+                disabled={deleting}
                 onClick={onDelete}
               >
                 {t("button.delete", { ns: "common" })}
@@ -284,116 +350,56 @@ export default function ReviewCard({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-        <ContextMenu key={event.id}>
+      )}
+      {isDesktop ? (
+        <ContextMenu>
           <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
           <ContextMenuContent>
-            <ContextMenuItem>
-              <div
-                className="flex w-full cursor-pointer items-center justify-start gap-2 p-2"
-                onClick={onExport}
+            {actions.map(({ label, icon: Icon, run }) => (
+              <ContextMenuItem
+                key={label}
+                className="cursor-pointer gap-2 p-3"
+                disabled={run === confirmDelete && deleting}
+                onClick={(e) => {
+                  // Only an explicit Shift-click bypasses the confirmation.
+                  // Shift+F10 and keyboard selection must still prompt.
+                  skipConfirmation.current =
+                    run === confirmDelete && e.shiftKey && e.detail > 0;
+                }}
+                onSelect={() => {
+                  if (skipConfirmation.current && run === confirmDelete)
+                    void onDelete();
+                  else void run();
+                  skipConfirmation.current = false;
+                }}
               >
-                <FaCompactDisc className="text-secondary-foreground" />
-                <div className="text-primary">
-                  {t("recording.button.export")}
-                </div>
-              </div>
-            </ContextMenuItem>
-            {!event.has_been_reviewed && (
-              <ContextMenuItem>
-                <div
-                  className="flex w-full cursor-pointer items-center justify-start gap-2 p-2"
-                  onClick={onMarkAsReviewed}
-                >
-                  <FaCircleCheck className="text-secondary-foreground" />
-                  <div className="text-primary">
-                    {t("recording.button.markAsReviewed")}
-                  </div>
-                </div>
+                <Icon className="text-secondary-foreground" />
+                {label}
               </ContextMenuItem>
-            )}
-            <ContextMenuItem>
-              <div
-                className="flex w-full cursor-pointer items-center justify-start gap-2 p-2"
-                onClick={handleDelete}
-              >
-                <HiTrash className="text-secondary-foreground" />
-                <div className="text-primary">
-                  {bypassDialogRef.current
-                    ? t("recording.button.deleteNow")
-                    : t("button.delete", { ns: "common" })}
-                </div>
-              </div>
-            </ContextMenuItem>
+            ))}
           </ContextMenuContent>
         </ContextMenu>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <AlertDialog
-        open={deleteDialogOpen}
-        onOpenChange={() => setDeleteDialogOpen(!deleteDialogOpen)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("recording.confirmDelete.title")}
-            </AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogDescription>
-            <Trans ns="components/dialog">
-              recording.confirmDelete.desc.selected
-            </Trans>
-          </AlertDialogDescription>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setOptionsOpen(false)}>
-              {t("button.cancel", { ns: "common" })}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: "destructive" })}
-              onClick={onDelete}
-            >
-              {t("button.delete", { ns: "common" })}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <Drawer open={optionsOpen} onOpenChange={setOptionsOpen}>
-        {content}
-        <DrawerContent>
-          <div
-            className="flex w-full items-center justify-start gap-2 p-2"
-            onClick={onExport}
-          >
-            <FaCompactDisc className="text-secondary-foreground" />
-            <div className="text-primary">{t("recording.button.export")}</div>
-          </div>
-          {!event.has_been_reviewed && (
-            <div
-              className="flex w-full items-center justify-start gap-2 p-2"
-              onClick={onMarkAsReviewed}
-            >
-              <FaCircleCheck className="text-secondary-foreground" />
-              <div className="text-primary">
-                {t("recording.button.markAsReviewed")}
-              </div>
-            </div>
-          )}
-          <div
-            className="flex w-full items-center justify-start gap-2 p-2"
-            onClick={handleDelete}
-          >
-            <HiTrash className="text-secondary-foreground" />
-            <div className="text-primary">
-              {bypassDialogRef.current
-                ? t("recording.button.deleteNow")
-                : t("button.delete", { ns: "common" })}
-            </div>
-          </div>
-        </DrawerContent>
-      </Drawer>
+      ) : (
+        <Drawer open={optionsOpen} onOpenChange={setOptionsOpen}>
+          {content}
+          <DrawerContent aria-describedby={undefined} className="gap-1 p-3">
+            <DrawerTitle className="p-2">{actionsLabel}</DrawerTitle>
+            {actions.map(({ label, icon: Icon, run }) => (
+              <Button
+                type="button"
+                key={label}
+                variant="ghost"
+                className="h-auto min-h-11 justify-start gap-2 whitespace-normal text-left"
+                disabled={run === confirmDelete && deleting}
+                onClick={run}
+              >
+                <Icon className="shrink-0 text-secondary-foreground" />
+                {label}
+              </Button>
+            ))}
+          </DrawerContent>
+        </Drawer>
+      )}
     </>
   );
 }

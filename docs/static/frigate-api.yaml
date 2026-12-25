@@ -1066,6 +1066,37 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /chat/security:
+    post:
+      tags:
+        - Chat
+      summary: Security Read
+      description: |-
+        **Access:** Admin role required.
+
+        Read verified local evidence as a named Frigate administrator.
+      operationId: security_read_chat_security_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Question'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /faces:
     get:
       tags:
@@ -2180,6 +2211,10 @@ paths:
       tags:
         - Review
       summary: Set Multiple Reviewed
+      description: |-
+        **Access:** Authenticated user with access to the referenced camera.
+
+        Set review status and confirm only fully persisted batches.
       operationId: set_multiple_reviewed_reviews_viewed_post
       requestBody:
         required: true
@@ -2193,7 +2228,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericResponse'
+                $ref: '#/components/schemas/ReviewStatusResponse'
         '422':
           description: Validation Error
           content:
@@ -2203,7 +2238,6 @@ paths:
       security:
         - frigateUserAuth: []
       x-required-role: camera
-      description: '**Access:** Authenticated user with access to the referenced camera.'
   /reviews/delete:
     post:
       tags:
@@ -2742,11 +2776,48 @@ paths:
         - frigateAdminAuth: []
       x-required-role: admin
       description: '**Access:** Admin role required.'
+  /config/validate:
+    post:
+      tags:
+        - App
+      summary: Config Validate
+      description: |-
+        **Access:** Admin role required.
+
+        Check editor input without saving the file or restarting Frigate.
+      operationId: config_validate_config_validate_post
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /config/save:
     post:
       tags:
         - App
       summary: Config Save
+      description: |-
+        **Access:** Admin role required.
+
+        Save validated editor input and optionally restart Frigate.
       operationId: config_save_config_save_post
       parameters:
         - name: save_option
@@ -2776,7 +2847,6 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
-      description: '**Access:** Admin role required.'
   /config/set:
     put:
       tags:
@@ -3552,15 +3622,51 @@ paths:
       security:
         - frigateUserAuth: []
       x-required-role: any
+  /security-alerts/learning:
+    post:
+      tags:
+        - Notifications
+      summary: Review Learning
+      description: |-
+        **Access:** Admin role required.
+
+        Review local dry-run examples and manage isolated candidate versions.
+      operationId: review_learning_security_alerts_learning_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewCommand'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Review Learning Security Alerts Learning Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /security-alerts/mode:
     get:
       tags:
         - Notifications
       summary: Security Mode
       description: |-
-        **Access:** Admin role required.
+        **Access:** Any authenticated user.
 
         Return the effective schedule and any active temporary override.
+
+        Administrators and incident responders only.
       operationId: security_mode_security_alerts_mode_get
       responses:
         '200':
@@ -3572,8 +3678,8 @@ paths:
                 additionalProperties: true
                 title: Response Security Mode Security Alerts Mode Get
       security:
-        - frigateAdminAuth: []
-      x-required-role: admin
+        - frigateUserAuth: []
+      x-required-role: any
     post:
       tags:
         - Notifications
@@ -3607,15 +3713,38 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+    delete:
+      tags:
+        - Notifications
+      summary: Clear Mode
+      description: |-
+        **Access:** Admin role required.
+
+        End a temporary override and follow the schedule again.
+      operationId: clear_mode_security_alerts_mode_delete
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Clear Mode Security Alerts Mode Delete
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /security-alerts/health:
     get:
       tags:
         - Notifications
       summary: Security Health
       description: |-
-        **Access:** Admin role required.
+        **Access:** Any authenticated user.
 
         Return latest health readings and debounced failures.
+
+        Administrators and incident responders only.
       operationId: security_health_security_alerts_health_get
       responses:
         '200':
@@ -3627,17 +3756,19 @@ paths:
                 additionalProperties: true
                 title: Response Security Health Security Alerts Health Get
       security:
-        - frigateAdminAuth: []
-      x-required-role: admin
+        - frigateUserAuth: []
+      x-required-role: any
   /security-alerts/incidents:
     get:
       tags:
         - Notifications
       summary: Incidents
       description: |-
-        **Access:** Admin role required.
+        **Access:** Any authenticated user.
 
-        List incidents in reverse chronological order.
+        List recent incidents. Among the open ones, the unattended come first.
+
+        Administrators and incident responders only.
       operationId: incidents_security_alerts_incidents_get
       parameters:
         - name: limit
@@ -3658,6 +3789,17 @@ paths:
             minimum: 0
             default: 0
             title: Offset
+        - name: status
+          in: query
+          required: false
+          schema:
+            enum:
+              - all
+              - open
+              - closed
+            type: string
+            default: all
+            title: Status
       responses:
         '200':
           description: Successful Response
@@ -3676,8 +3818,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
-        - frigateAdminAuth: []
-      x-required-role: admin
+        - frigateUserAuth: []
+      x-required-role: any
   /security-alerts/audit:
     get:
       tags:
@@ -3733,9 +3875,11 @@ paths:
         - Notifications
       summary: Incident Detail
       description: |-
-        **Access:** Admin role required.
+        **Access:** Any authenticated user.
 
         Return transitions, evidence references and delivery state.
+
+        Administrators and incident responders only.
       operationId: securityIncidentDetail
       parameters:
         - name: incident_id
@@ -3761,17 +3905,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
-        - frigateAdminAuth: []
-      x-required-role: admin
+        - frigateUserAuth: []
+      x-required-role: any
   /security-alerts/incidents/{incident_id}/{action}:
     post:
       tags:
         - Notifications
       summary: Incident Action
       description: |-
-        **Access:** Admin role required.
+        **Access:** Any authenticated user.
 
         Record a human decision. Confirmation never dispatches emergency services.
+
+        Administrators and incident responders only.
       operationId: securityIncidentAction
       parameters:
         - name: incident_id
@@ -3810,6 +3956,94 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /security-alerts/incidents/{incident_id}/label:
+    put:
+      tags:
+        - Notifications
+      summary: Label Incident
+      description: |-
+        **Access:** Any authenticated user.
+
+        Say or correct whether a closed incident was real. It is not reopened.
+
+        Administrators and incident responders only.
+      operationId: securityIncidentLabel
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-f0-9]{32}$
+            title: Incident Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Answer'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Securityincidentlabel
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /security-alerts/feedback:
+    get:
+      tags:
+        - Notifications
+      summary: Feedback
+      description: |-
+        **Access:** Admin role required.
+
+        Count false alarms for each rule and suggest changes. Nothing is applied.
+      operationId: feedback_security_alerts_feedback_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Feedback Security Alerts Feedback Get
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /security-alerts/summary:
+    get:
+      tags:
+        - Notifications
+      summary: Daily Summary
+      description: |-
+        **Access:** Admin role required.
+
+        Count the incidents and equipment problems of the last 24 hours.
+      operationId: daily_summary_security_alerts_summary_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Daily Summary Security Alerts Summary Get
+      security:
         - frigateAdminAuth: []
       x-required-role: admin
   /security-alerts/test-notification:
@@ -3834,6 +4068,384 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /security-alerts/settings:
+    get:
+      tags:
+        - Notifications
+      summary: Saved Settings
+      description: |-
+        **Access:** Admin role required.
+
+        Return the saved settings, which apply after the next restart.
+
+        Secrets are references to environment variables, never their values.
+      operationId: saved_settings_security_alerts_settings_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Saved Settings Security Alerts Settings Get
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /security-alerts/simulate:
+    post:
+      tags:
+        - Notifications
+      summary: Simulation
+      description: |-
+        **Access:** Admin role required.
+
+        Check a draft and explain who it would tell. Nothing is saved or sent.
+      operationId: securitySimulate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Draft'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Securitysimulate
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /sensor-console/sites:
+    get:
+      tags:
+        - Notifications
+      summary: Visible Sites
+      description: |-
+        **Access:** Any authenticated user.
+
+        List only installations available to this named human account.
+      operationId: visible_sites
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Visible Sites
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/status:
+    get:
+      tags:
+        - Notifications
+      summary: Sensor Status
+      description: |-
+        **Access:** Any authenticated user.
+
+        Return freshness and recent activity with open cases independent of traffic.
+      operationId: sensor_status
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Sensor Status
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/simulate:
+    post:
+      tags:
+        - Notifications
+      summary: Simulate Reading
+      description: |-
+        **Access:** Any authenticated user.
+
+        Generate one edge only in a dedicated simulation store.
+      operationId: simulate_reading
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Exercise'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: string
+                title: Response Simulate Reading
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/readings:
+    post:
+      tags:
+        - Notifications
+      summary: Sensor Reading
+      description: |-
+        **Access:** Any authenticated user.
+
+        Accept a normalized frame from an explicitly enrolled monitor gateway.
+      operationId: sensor_reading
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+        - name: retained
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+            title: Retained
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Signal'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: string
+                title: Response Sensor Reading
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/incidents/{incident}:
+    post:
+      tags:
+        - Notifications
+      summary: Sensor Decision
+      description: |-
+        **Access:** Any authenticated user.
+
+        Apply a checked decision with a current, installation-local assignee.
+      operationId: sensor_decision
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+        - name: incident
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Incident
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Decision'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+    get:
+      tags:
+        - Notifications
+      summary: Sensor History
+      description: |-
+        **Access:** Any authenticated user.
+
+        Read the journal and preview jobs without media or transport metadata.
+      operationId: sensor_history
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+        - name: incident
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Incident
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Sensor History
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/incidents/{incident}/evidence:
+    post:
+      tags:
+        - Notifications
+      summary: Sensor Evidence
+      description: |-
+        **Access:** Any authenticated user.
+
+        Audit access to authorized motion references only.
+      operationId: sensor_evidence
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+        - name: incident
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Incident
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Sensor Evidence
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /sensor-console/{site}/export:
+    post:
+      tags:
+        - Notifications
+      summary: Sensor Export
+      description: |-
+        **Access:** Any authenticated user.
+
+        Audit export of up to 200 installation readings.
+      operationId: sensor_export
+      parameters:
+        - name: site
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-zA-Z0-9_-]{1,64}$
+            title: Site
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Sensor Export
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
   /exports:
     get:
       tags:
@@ -8027,6 +8639,32 @@ paths:
       x-required-role: admin
 components:
   schemas:
+    Answer:
+      properties:
+        label:
+          type: string
+          enum:
+            - real
+            - false_alarm
+          title: Label
+        cause:
+          anyOf:
+            - type: string
+              enum:
+                - authorized
+                - animal
+                - light
+                - object
+                - noise
+                - other
+            - type: 'null'
+          title: Cause
+      additionalProperties: false
+      type: object
+      required:
+        - label
+      title: Answer
+      description: What an incident turned out to be.
     AppConfigSetBody:
       properties:
         requires_restart:
@@ -8528,6 +9166,27 @@ components:
         - success
       title: DebugReplayStopResponse
       description: Response for stopping a debug replay session.
+    Decision:
+      properties:
+        action:
+          type: string
+          enum:
+            - assign
+            - acknowledged
+            - resolved
+            - escalated
+          title: Action
+        detail:
+          anyOf:
+            - type: string
+              pattern: ^[a-zA-Z0-9_-]{1,64}$
+            - type: 'null'
+          title: Detail
+      additionalProperties: false
+      type: object
+      required:
+        - action
+      title: Decision
     DeleteFaceImagesBody:
       properties:
         ids:
@@ -8580,6 +9239,23 @@ components:
       title: DetectionHardware
       description: A kind of detection hardware, and every unit of it that was 
         found.
+    Draft:
+      properties:
+        settings:
+          additionalProperties: true
+          type: object
+          title: Settings
+        case:
+          anyOf:
+            - $ref: '#/components/schemas/Situation'
+            - type: 'null'
+      additionalProperties: false
+      type: object
+      required:
+        - settings
+      title: Draft
+      description: Settings that may be unfinished, and a situation to try them 
+        on.
     EventCreateResponse:
       properties:
         success:
@@ -8837,6 +9513,27 @@ components:
       required:
         - subLabel
       title: EventsSubLabelBody
+    Exercise:
+      properties:
+        device:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Device
+        capability:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Capability
+        state:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: State
+      additionalProperties: false
+      type: object
+      required:
+        - device
+        - capability
+        - state
+      title: Exercise
     ExportBulkDeleteBody:
       properties:
         ids:
@@ -9671,6 +10368,43 @@ components:
         - end
       title: PreviewModel
       description: Model representing a single preview clip.
+    Question:
+      properties:
+        question:
+          type: string
+          maxLength: 256
+          title: Question
+          default: ''
+        timezone:
+          type: string
+          maxLength: 64
+          pattern: ^[A-Za-z0-9_+/-]+$
+          title: Timezone
+          default: UTC
+        revision:
+          type: string
+          maxLength: 64
+          title: Revision
+          default: ''
+        conversation:
+          type: string
+          pattern: ^[a-zA-Z0-9-]{1,48}$
+          title: Conversation
+          default: new
+        anchor:
+          type: string
+          maxLength: 64
+          pattern: ^[a-zA-Z0-9_.-]*$
+          title: Anchor
+          default: ''
+        night:
+          type: boolean
+          title: Night
+          default: false
+      additionalProperties: false
+      type: object
+      title: Question
+      description: No transcript, free-form tool arguments or client grants.
     RegenerateDescriptionEnum:
       type: string
       enum:
@@ -9704,6 +10438,111 @@ components:
         - motion
         - camera
       title: ReviewActivityMotionResponse
+    ReviewCommand:
+      properties:
+        camera:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Camera
+        session:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Session
+        revision:
+          type: integer
+          maximum: 9007199254740992.0
+          minimum: 0.0
+          title: Revision
+        action:
+          type: string
+          enum:
+            - read
+            - review
+            - pause
+            - resume
+            - purge
+            - train
+            - approve
+            - activate
+            - rollback
+            - retire
+            - monitor
+            - examples
+            - calibrate
+            - sample
+            - inspect
+            - project
+            - exception
+          title: Action
+        version:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Version
+          default: ''
+        sequence:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Sequence
+          default: ''
+        stamp:
+          type: integer
+          maximum: 1099511627776.0
+          minimum: 0.0
+          title: Stamp
+          default: 0
+        decision:
+          type: string
+          enum:
+            - correct
+            - false_positive
+            - omission
+            - wrong_label
+            - uncertain
+            - sensor_failure
+            - insufficient
+            - revoked
+          title: Decision
+          default: uncertain
+        label:
+          type: string
+          enum:
+            - open
+            - closed
+            - unknown
+          title: Label
+          default: unknown
+        reason:
+          type: string
+          maxLength: 120
+          pattern: ^[^\x00-\x1f]*$
+          title: Reason
+          default: ''
+        confirmed:
+          type: boolean
+          title: Confirmed
+          default: false
+        light:
+          type: string
+          enum:
+            - day
+            - night
+            - infrared
+          title: Light
+          default: day
+        position:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Position
+          default: fixed
+      additionalProperties: false
+      type: object
+      required:
+        - camera
+        - session
+        - revision
+        - action
+      title: ReviewCommand
+      description: Bind each operation to a view revision.
     ReviewModifyMultipleBody:
       properties:
         ids:
@@ -9758,6 +10597,24 @@ components:
         - thumb_path
         - data
       title: ReviewSegmentResponse
+    ReviewStatusResponse:
+      properties:
+        success:
+          type: boolean
+          title: Success
+        message:
+          type: string
+          title: Message
+        confirmed:
+          type: boolean
+          title: Confirmed
+      type: object
+      required:
+        - success
+        - message
+        - confirmed
+      title: ReviewStatusResponse
+      description: Per-user confirmation for the entire batch.
     ReviewSummaryResponse:
       properties:
         last24Hours:
@@ -9778,6 +10635,113 @@ components:
         - alert
         - detection
       title: SeverityEnum
+    Signal:
+      properties:
+        version:
+          type: integer
+          maximum: 1.0
+          minimum: 1.0
+          title: Version
+        device:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Device
+        event:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Event
+        capability:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Capability
+        epoch:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 0.0
+          title: Epoch
+        sequence:
+          type: integer
+          maximum: 9007199254740991.0
+          minimum: 0.0
+          title: Sequence
+        utc:
+          type: number
+          maximum: 4102444800.0
+          minimum: 0.0
+          title: Utc
+        quality:
+          type: string
+          enum:
+            - synced
+            - uncertain
+          title: Quality
+        state:
+          anyOf:
+            - type: string
+              pattern: ^[a-zA-Z0-9_-]{1,64}$
+            - type: 'null'
+          title: State
+        value:
+          anyOf:
+            - type: number
+            - type: 'null'
+          title: Value
+        unit:
+          anyOf:
+            - type: string
+              pattern: ^[a-zA-Z0-9_-]{1,64}$
+            - type: 'null'
+          title: Unit
+      additionalProperties: false
+      type: object
+      required:
+        - version
+        - device
+        - event
+        - capability
+        - epoch
+        - sequence
+        - utc
+        - quality
+      title: Signal
+    Situation:
+      properties:
+        camera:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Camera
+        zone:
+          anyOf:
+            - type: string
+              pattern: ^[a-zA-Z0-9_-]{1,64}$
+            - type: 'null'
+          title: Zone
+        kind:
+          type: string
+          enum:
+            - intrusion
+            - glass_shatter
+            - audio_critical
+            - sabotage
+          title: Kind
+          default: intrusion
+        seconds:
+          type: integer
+          maximum: 3600.0
+          minimum: 0.0
+          title: Seconds
+          default: 0
+        at:
+          type: string
+          format: date-time
+          title: At
+      additionalProperties: false
+      type: object
+      required:
+        - camera
+        - at
+      title: Situation
+      description: Something that a camera could notice at a given local time.
     StartExportResponse:
       properties:
         success:

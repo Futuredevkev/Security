@@ -1,0 +1,8 @@
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+pydantic>=2.10,<3
+argon2-cffi>=23.1,<26
+cryptography>=50,<52
+pillow>=13,<14
+paho-mqtt>=2.1,<3
+tzdata>=2025.1

@@ -63,7 +63,7 @@ async function installRoutes(page: Page, semanticSearch: SemanticSearch) {
   return { capturedConfig: () => lastSavedConfig };
 }
 
-test.describe("semantic search model_size @medium", () => {
+test.describe("semantic search model_size @medium @mobile", () => {
   test("a provider with a defaulted model_size is not dirty on load", async ({
     frigateApp,
   }) => {
@@ -79,9 +79,13 @@ test.describe("semantic search model_size @medium", () => {
     // The provider path is active: model_size shows "Not applicable".
     await expect(frigateApp.page.getByText(NOT_APPLICABLE)).toBeVisible();
 
-    // Give any clearing effect time to fire, then confirm the section stayed
-    // clean (no phantom unsaved-changes banner, Save disabled).
-    await frigateApp.page.waitForTimeout(1000);
+    // Let React commit the effects triggered by the visible provider state.
+    await frigateApp.page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
     await expect(frigateApp.page.getByText(UNSAVED)).toBeHidden();
     await expect(
       frigateApp.page.getByRole("button", { name: "Save", exact: true }),

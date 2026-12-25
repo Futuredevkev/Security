@@ -8,6 +8,7 @@
  */
 
 import { test, expect } from "../../fixtures/frigate-test";
+import { PLACEHOLDER_PNG } from "../../helpers/api-mocker";
 import type { Page } from "@playwright/test";
 
 const FLV_PATH = "channel0_main.bcs";
@@ -60,7 +61,7 @@ async function gotoStep3(
     });
   });
   await page.route("**/api/ffprobe/snapshot**", (route) =>
-    route.fulfill({ status: 500 }),
+    route.fulfill({ contentType: "image/png", body: PLACEHOLDER_PNG }),
   );
 
   await page.getByRole("button", { name: /Add New Camera/i }).click();
@@ -89,10 +90,6 @@ async function gotoStep3(
 
 test.describe("Camera wizard Reolink stream selection @medium @mobile", () => {
   test.beforeEach(async ({ frigateApp }) => {
-    // not in the default mock; unmocked it 500s and trips the error collector
-    await frigateApp.page.route("**/api/config/raw_paths", (route) =>
-      route.fulfill({ json: {} }),
-    );
     await frigateApp.goto("/settings?page=cameraManagement");
     await expect(
       frigateApp.page.getByRole("heading", { name: /Manage Cameras/i }),

@@ -1487,24 +1487,43 @@ class FrigateConfig(FrigateBaseModel):
                 )
 
         if self.security_alerts.enabled:
-            for rule in self.security_alerts.rules:
-                camera = self.cameras.get(rule.camera)
-                if not camera or (rule.zone and rule.zone not in camera.zones):
-                    raise ValueError("Unknown security alert camera or zone")
-                if rule.kind != "intrusion":
-                    labels = (
-                        {"yell"}
-                        if rule.kind == "audio_critical"
-                        else {"glass", "shatter"}
-                    )
-                    if not camera.audio.enabled or not labels.intersection(
-                        camera.audio.listen
-                    ):
-                        raise ValueError(
-                            "Security rule requires matching camera audio labels"
-                        )
+            self.check_security_alerts(self.security_alerts)
 
         return self
+
+    def check_security_alerts(self, alerts: SecurityAlertsConfig) -> None:
+        """Reject alerts that the cameras or notifications cannot serve."""
+        for name in alerts.tamper.cameras if alerts.tamper else []:
+            if name not in self.cameras:
+                raise ValueError(f"Unknown camera in security_alerts.tamper: {name}")
+            if self.cameras[name].onvif.host:
+                raise ValueError(
+                    f"Camera {name} can turn by itself, so security_alerts.tamper cannot watch its view"
+                )
+        if alerts.push and not (
+            self.notifications.email
+            and (
+                self.notifications.enabled
+                or any(c.notifications.enabled for c in self.cameras.values())
+            )
+        ):
+            raise ValueError(
+                "Security alerts by push require notifications to be enabled with an email"
+            )
+        for rule in alerts.rules:
+            camera = self.cameras.get(rule.camera)
+            if not camera or (rule.zone and rule.zone not in camera.zones):
+                raise ValueError("Unknown security alert camera or zone")
+            if rule.kind != "intrusion":
+                labels = (
+                    {"yell"} if rule.kind == "audio_critical" else {"glass", "shatter"}
+                )
+                if not camera.audio.enabled or not labels.intersection(
+                    camera.audio.listen
+                ):
+                    raise ValueError(
+                        "Security rule requires matching camera audio labels"
+                    )
 
     @field_validator("cameras")
     @classmethod

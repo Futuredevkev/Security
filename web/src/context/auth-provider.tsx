@@ -11,9 +11,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isAuthenticated: false,
   });
 
-  const { data: profile, error } = useSWR("/profile", {
+  // Use the same SWR key as AccountSettings and GeneralSettings so
+  // initial loads issue one deduplicated /api/profile request instead
+  // of aborting a second request during an unauthenticated login redirect.
+  const { data: profile, error } = useSWR("profile", {
     revalidateOnFocus: false,
     revalidateOnReconnect: true,
+    shouldRetryOnError: false,
     fetcher: (url) =>
       axios.get(url, { withCredentials: true }).then((res) => res.data),
   });

@@ -19,10 +19,10 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.params import Depends
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from filelock import FileLock, Timeout
-from markupsafe import escape
 from peewee import SQL, fn, operator
 from pydantic import ValidationError
 
+from frigate.api import SENSORS_INSTALLED
 from frigate.api.auth import (
     allow_any_authenticated,
     allow_public,
@@ -291,7 +291,7 @@ async def genai_probe(request: Request, body: GenAIProbeBody):
 @router.get("/config", dependencies=[Depends(allow_any_authenticated())])
 def config(request: Request):
     config_obj: FrigateConfig = request.app.frigate_config
-    config: dict[str, dict[str, Any]] = config_obj.model_dump(
+    config: dict[str, Any] = config_obj.model_dump(
         mode="json", warnings="none", exclude_none=True
     )
 
@@ -299,6 +299,22 @@ def config(request: Request):
 
     # Keep operator contacts, private endpoints and face allowlists out of the UI.
     config.pop("security_alerts", None)
+    from frigate.api.security_alerts import is_responder
+
+    if (
+        SENSORS_INSTALLED
+        and config_obj.security_alerts.enabled
+        and config_obj.auth.enabled
+    ):
+        from frigate.api.sensor_console import visible_sites
+
+        if visible_sites(request):
+            config["sensor_console"] = True
+
+    if (
+        is_admin and config_obj.security_alerts.enabled and config_obj.auth.enabled
+    ) or is_responder(config_obj, request.headers.get("remote-user", "").strip()):
+        config["security_incidents"] = True
 
     # hide environment_vars, the notification email and ffmpeg args (which
     # can carry auth headers) from non-admin users
@@ -661,9 +677,23 @@ def _restricted_go2rtc_response(
     )
 
 
-@router.post("/config/save", dependencies=[Depends(require_role(["admin"]))])
-def config_save(save_option: str, body: Any = Body(media_type="text/plain")):
-    new_config = body.decode()
+@router.post("/config/validate", dependencies=[Depends(require_role(["admin"]))])
+def config_validate(body: bytes = Body(media_type="text/plain")) -> JSONResponse:
+    """Check editor input without saving the file or restarting Frigate."""
+    checked = _check_config(body)
+    if isinstance(checked, JSONResponse):
+        return checked
+    return JSONResponse(content={"success": True})
+
+
+def _check_config(body: bytes) -> str | JSONResponse:
+    try:
+        new_config = body.decode()
+    except UnicodeDecodeError:
+        return JSONResponse(
+            content={"success": False, "message": "Configuration must use UTF-8."},
+            status_code=400,
+        )
     if not new_config:
         return JSONResponse(
             content=(
@@ -692,7 +722,9 @@ def config_save(save_option: str, body: Any = Body(media_type="text/plain")):
 
             try:
                 for i, part in enumerate(error_path):
-                    key = int(part) if part.isdigit() else part
+                    key = (
+                        int(part) if isinstance(part, str) and part.isdigit() else part
+                    )
 
                     if isinstance(current, ruamel.yaml.comments.CommentedMap):
                         current = current[key]
@@ -726,16 +758,24 @@ def config_save(save_option: str, body: Any = Body(media_type="text/plain")):
             status_code=400,
         )
 
-    except Exception:
+    except (ruamel.yaml.YAMLError, ValueError, TypeError) as exc:
+        # Parser diagnostics may include a complete stream URL or password.
+        mark = getattr(exc, "problem_mark", None)
+        location = f" at line {mark.line + 1}" if mark is not None else ""
         return JSONResponse(
-            content=(
-                {
-                    "success": False,
-                    "message": f"\nYour configuration is invalid.\nSee the official documentation at docs.frigate.video.\n\n{escape(str(traceback.format_exc()))}",
-                }
-            ),
+            content={"success": False, "message": f"Invalid configuration{location}."},
             status_code=400,
         )
+
+    return new_config
+
+
+@router.post("/config/save", dependencies=[Depends(require_role(["admin"]))])
+def config_save(save_option: str, body: Any = Body(media_type="text/plain")):
+    """Save validated editor input and optionally restart Frigate."""
+    new_config = _check_config(body)
+    if isinstance(new_config, JSONResponse):
+        return new_config
 
     config_file = find_config_file()
 

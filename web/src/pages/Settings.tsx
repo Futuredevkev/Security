@@ -68,6 +68,7 @@ import { useInitialCameraState } from "@/api/ws";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useTranslation } from "react-i18next";
 import { useAllCameraOverrides } from "@/hooks/use-config-override";
+import SecurityAlertsView from "@/views/settings/SecurityAlertsView";
 import TriggerView from "@/views/settings/TriggerView";
 import { CameraNameLabel } from "@/components/camera/FriendlyNameLabel";
 import {
@@ -299,6 +300,7 @@ const SECTION_VIEWS = {
   users: UsersView,
   roles: RolesView,
   notifications: NotificationsSettingsPage,
+  securityAlerts: SecurityAlertsView,
   frigateplus: FrigatePlusSettingsView,
   mediaSync: MediaSyncSettingsView,
   regionGrid: RegionGridSettingsView,

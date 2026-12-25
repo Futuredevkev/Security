@@ -10,7 +10,7 @@ import pandas as pd
 from fastapi import APIRouter, Request
 from fastapi.params import Depends
 from fastapi.responses import JSONResponse
-from peewee import Case, DoesNotExist, fn, operator
+from peewee import Case, DoesNotExist, Value, fn, operator
 from playhouse.shortcuts import model_to_dict
 
 from frigate.api.auth import (
@@ -31,6 +31,7 @@ from frigate.api.defs.response.generic_response import GenericResponse
 from frigate.api.defs.response.review_response import (
     ReviewActivityMotionResponse,
     ReviewSegmentResponse,
+    ReviewStatusResponse,
     ReviewSummaryResponse,
 )
 from frigate.api.defs.tags import Tags
@@ -495,9 +496,40 @@ async def review_summary(
     return JSONResponse(content=data)
 
 
+def _save_review_status(
+    user_id: str, ids: set[str], cameras: set[str], reviewed: bool
+) -> bool:
+    """Apply a single write to authorized segments and verify the stored state."""
+    scope = (ReviewSegment.id << ids) & (ReviewSegment.camera << cameras)
+    status = UserReviewStatus
+    # Select from the segments again in the write so a concurrent deletion
+    # cannot create an orphan. A competing insert must not discard our update.
+    (
+        status.insert_from(
+            ReviewSegment.select(
+                Value(user_id), ReviewSegment.id, Value(reviewed)
+            ).where(scope),
+            fields=[status.user_id, status.review_segment, status.has_been_reviewed],
+        )
+        .on_conflict(
+            conflict_target=[status.user_id, status.review_segment],
+            update={status.has_been_reviewed: reviewed},
+            where=status.has_been_reviewed != reviewed,
+        )
+        .execute()
+    )
+    stored = (
+        status.select()
+        .join(ReviewSegment)
+        .where(scope, status.user_id == user_id, status.has_been_reviewed == reviewed)
+        .count()
+    )
+    return stored == len(ids)
+
+
 @router.post(
     "/reviews/viewed",
-    response_model=GenericResponse,
+    response_model=ReviewStatusResponse,
     dependencies=[Depends(allow_any_authenticated())],
 )
 async def set_multiple_reviewed(
@@ -505,62 +537,36 @@ async def set_multiple_reviewed(
     body: ReviewModifyMultipleBody,
     current_user: dict = Depends(get_current_user),
 ):
+    """Set review status and confirm only fully persisted batches."""
     if isinstance(current_user, JSONResponse):
         return current_user
 
-    user_id = current_user["username"]
-
-    reviews = list(
+    ids = set(body.ids)
+    rows = await asyncio.to_thread(
+        list,
         ReviewSegment.select(ReviewSegment.id, ReviewSegment.camera).where(
-            ReviewSegment.id << body.ids
-        )
+            ReviewSegment.id << ids
+        ),
     )
+    cameras = {row.camera for row in rows}
+    for camera in cameras:
+        await require_camera_access(camera, request=request)
 
-    for review in reviews:
-        await require_camera_access(review.camera, request=request)
-
-    found_ids = [r.id for r in reviews]
-
-    if found_ids:
-        existing_statuses = list(
-            UserReviewStatus.select().where(
-                (UserReviewStatus.user_id == user_id)
-                & (UserReviewStatus.review_segment << found_ids)
-            )
+    # Preserve the existing success response for missing IDs. New clients
+    # require a separate confirmation before clearing their selection.
+    found = {row.id for row in rows}
+    confirmed = False
+    if found:
+        saved = await asyncio.to_thread(
+            _save_review_status, current_user["username"], found, cameras, body.reviewed
         )
-
-        status_by_review = {s.review_segment_id: s for s in existing_statuses}
-
-        to_update = []
-        to_create = []
-
-        for review_id in found_ids:
-            if review_id in status_by_review:
-                status = status_by_review[review_id]
-                if status.has_been_reviewed != body.reviewed:
-                    status.has_been_reviewed = body.reviewed
-                    to_update.append(status)
-            else:
-                to_create.append(
-                    {
-                        "user_id": user_id,
-                        "review_segment_id": review_id,
-                        "has_been_reviewed": body.reviewed,
-                    }
-                )
-
-        if to_update:
-            UserReviewStatus.bulk_update(
-                to_update, fields=[UserReviewStatus.has_been_reviewed], batch_size=100
-            )
-
-        if to_create:
-            UserReviewStatus.insert_many(to_create).on_conflict_ignore().execute()
+        confirmed = saved and found == ids
 
     return JSONResponse(
         content=(
             {
                 "success": True,
+                "confirmed": confirmed,
                 "message": f"Marked multiple items as {'reviewed' if body.reviewed else 'unreviewed'}",
             }
         ),

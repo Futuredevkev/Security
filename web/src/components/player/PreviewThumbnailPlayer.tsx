@@ -25,13 +25,16 @@ import { InProgressPreview, VideoPreview } from "../preview/ScrubbablePreview";
 import { Preview } from "@/types/preview";
 import { baseUrl } from "@/api/baseUrl";
 import { useTranslation } from "react-i18next";
-import { FaExclamationTriangle } from "react-icons/fa";
+import { FaCheck, FaExclamationTriangle, FaRegSquare } from "react-icons/fa";
 import { MdOutlinePersonSearch } from "react-icons/md";
 import { getTranslatedLabel } from "@/utils/i18n";
 import { formatList } from "@/utils/stringUtil";
+import { resolveCameraName } from "@/hooks/use-camera-friendly-name";
+import { Button } from "../ui/button";
 
 type PreviewPlayerProps = {
   review: ReviewSegment;
+  selected?: boolean;
   allPreviews?: Preview[];
   scrollLock?: boolean;
   timeRange: TimeRange;
@@ -42,6 +45,7 @@ type PreviewPlayerProps = {
 
 export default function PreviewThumbnailPlayer({
   review,
+  selected,
   allPreviews,
   scrollLock = false,
   timeRange,
@@ -68,7 +72,6 @@ export default function PreviewThumbnailPlayer({
 
   const handleSetReviewed = useCallback(() => {
     if (review.end_time && !review.has_been_reviewed) {
-      review.has_been_reviewed = true;
       setReviewed(review);
     }
   }, [review, setReviewed]);
@@ -212,6 +215,29 @@ export default function PreviewThumbnailPlayer({
       }}
       {...swipeHandlers}
     >
+      {selected !== undefined && (
+        <Button
+          type="button"
+          size="sm"
+          className={cn(
+            "absolute right-2 top-2 z-40 size-9 p-2",
+            !selected &&
+              "pointer-events-none opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100",
+          )}
+          aria-label={t("selectReview", {
+            ns: "views/events",
+            camera: resolveCameraName(config, review.camera),
+            time: formattedDate,
+          })}
+          aria-pressed={selected}
+          onClick={(event) => {
+            event.stopPropagation();
+            onClick(review, true, false);
+          }}
+        >
+          {selected ? <FaCheck aria-hidden /> : <FaRegSquare aria-hidden />}
+        </Button>
+      )}
       {playingBack && (
         <div className="absolute inset-0 animate-in fade-in">
           <PreviewContent

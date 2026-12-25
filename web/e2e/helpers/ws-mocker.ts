@@ -22,6 +22,13 @@ export class WsMocker {
 
   async install(page: Page, stats?: unknown) {
     this.stats = stats;
+    // Fixtures have still frames only. Signal an unavailable video source
+    // without attempting to contact a recorder through the preview proxy.
+    await page.routeWebSocket(
+      /\/live\/(?:jsmpeg\/[^/?]+|mse\/api\/ws)(?:\?|$)/,
+      (ws) => ws.close({ code: 1013, reason: "Synthetic stream unavailable" }),
+    );
+
     await page.routeWebSocket("**/ws", (ws) => {
       this.mockWs = ws;
 

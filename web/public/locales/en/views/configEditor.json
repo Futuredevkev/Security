@@ -6,6 +6,7 @@
   "copyConfig": "Copy Config",
   "saveAndRestart": "Save & Restart",
   "saveOnly": "Save Only",
+  "unsavedEdits": "The previous version was saved. Save your latest changes before restarting.",
   "confirm": "Exit without saving?",
   "toast": {
     "success": {

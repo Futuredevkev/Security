@@ -1,0 +1,22 @@
+[Unit]
+Description=Checked copy of the commercial data
+
+[Service]
+Type=oneshot
+ExecStart=/opt/commerce/current/.venv/bin/python -B -m commercial.backup /etc/commerce/private.json
+TimeoutStartSec=1h
+User=commerce
+Group=commerce
+WorkingDirectory=/opt/commerce/current
+StateDirectory=commerce
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IOWeight=10
+Nice=15

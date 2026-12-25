@@ -26,6 +26,19 @@ export type ErrorCollector = {
   assertClean(): void;
 };
 
+// Camera probes may embed a complete stream URL in the query string.
+// Sanitize before storage so strict errors and soft attachments agree.
+function redactUrls(text: string): string {
+  return text.replace(/\b(?:https?|wss?|rtsps?):\/\/[^\s"'<>]+/gi, (raw) => {
+    try {
+      const url = new URL(raw);
+      return url.protocol + "//" + url.host + url.pathname;
+    } catch {
+      return "[invalid URL]";
+    }
+  });
+}
+
 function isAllowlisted(message: string, allowlist: RegExp[]): boolean {
   return allowlist.some((pattern) => pattern.test(message));
 }
@@ -61,11 +74,16 @@ export function installErrorCollector(
   const onConsole = (msg: ConsoleMessage) => {
     if (msg.type() !== "error") return;
     const text = msg.text();
-    if (isAllowlisted(text, allowlist)) return;
+    const location = redactUrls(msg.location().url);
+    if (
+      isAllowlisted(text, allowlist) ||
+      isAllowlisted(text + " " + location, allowlist)
+    )
+      return;
     errors.push({
       kind: "console",
-      message: text,
-      url: msg.location().url,
+      message: redactUrls(text),
+      url: location,
     });
   };
 
@@ -74,8 +92,8 @@ export function installErrorCollector(
     if (isAllowlisted(text, allowlist)) return;
     errors.push({
       kind: "pageerror",
-      message: text,
-      stack: firstStackFrame(err.stack),
+      message: redactUrls(text),
+      stack: firstStackFrame(err.stack && redactUrls(err.stack)),
     });
   };
 
@@ -86,7 +104,11 @@ export function installErrorCollector(
     if (!isSameOrigin(url, baseURL)) return;
     const text = `${status} ${response.statusText()} ${url}`;
     if (isAllowlisted(text, allowlist)) return;
-    errors.push({ kind: "request", message: text, url });
+    errors.push({
+      kind: "request",
+      message: redactUrls(text),
+      url: redactUrls(url),
+    });
   };
 
   const onRequestFailed = (request: Request) => {
@@ -95,7 +117,11 @@ export function installErrorCollector(
     const failure = request.failure();
     const text = `failed: ${failure?.errorText ?? "unknown"} ${url}`;
     if (isAllowlisted(text, allowlist)) return;
-    errors.push({ kind: "request", message: text, url });
+    errors.push({
+      kind: "request",
+      message: redactUrls(text),
+      url: redactUrls(url),
+    });
   };
 
   page.on("console", onConsole);

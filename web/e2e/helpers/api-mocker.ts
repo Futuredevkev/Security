@@ -5,7 +5,8 @@
  * Must be installed BEFORE page.goto() to prevent auth redirects.
  */
 
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
+import type { ReviewSegment } from "../../src/types/review";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +24,40 @@ const MOCK_DATA_DIR = resolve(__dirname, "../fixtures/mock-data");
 
 function loadMockJson(filename: string): unknown {
   return JSON.parse(readFileSync(resolve(MOCK_DATA_DIR, filename), "utf-8"));
+}
+
+// Synthetic SMPTE color bars, 640x360, encoded as lossless WebP.
+const CAMERA_WEBP = readFileSync(resolve(MOCK_DATA_DIR, "camera.webp"));
+
+type GeneratedReview = Omit<ReviewSegment, "start_time" | "end_time"> & {
+  start_time: string;
+  end_time: string | null;
+};
+
+// Pydantic fixtures serialize datetimes as ISO text. The review route returns
+// raw database timestamps in seconds. Treat unzoned fixture dates as UTC so
+// the machine's time zone cannot change the spacing between sample segments.
+function fixtureSeconds(value: string): number {
+  const zoned = /(?:Z|[+-]\d{2}:\d{2})$/.test(value);
+  const seconds = Date.parse(zoned ? value : value + "Z") / 1000;
+  if (!Number.isFinite(seconds)) throw new Error("Invalid review fixture date");
+  return seconds;
+}
+
+function recentReviews(): ReviewSegment[] {
+  const rows = loadMockJson("reviews.json") as GeneratedReview[];
+  if (!rows.length) return [];
+  // Keep the newest alert two hours old, as in generate_reviews(). One
+  // offset preserves elapsed times and keeps repeated requests consistent.
+  const latest = Math.max(...rows.map((row) => fixtureSeconds(row.start_time)));
+  const offset = Math.floor(Date.now() / 1000) - 2 * 3600 - latest;
+  return rows.map(({ start_time, end_time, ...row }) => ({
+    ...row,
+    start_time: fixtureSeconds(start_time) + offset,
+    ...(end_time === null
+      ? {}
+      : { end_time: fixtureSeconds(end_time) + offset }),
+  }));
 }
 
 // 1x1 transparent PNG
@@ -84,15 +119,21 @@ export class ApiMocker {
     const config = configFactory(overrides?.config);
     const profile = overrides?.profile ?? adminProfile();
     const stats = statsFactory(overrides?.stats);
-    const reviews =
-      overrides?.reviews ?? (loadMockJson("reviews.json") as unknown[]);
+    const adminOnly = (json: object) => (route: Route) =>
+      profile.role === "admin"
+        ? route.fulfill({ json })
+        : route.fulfill({ status: 403 });
+    const canView = (camera: string) =>
+      profile.allowed_cameras === null ||
+      profile.allowed_cameras.includes(camera);
+    const reviews = structuredClone(
+      overrides?.reviews ?? recentReviews(),
+    ) as ReviewSegment[];
     const events =
       overrides?.events ?? (loadMockJson("events.json") as unknown[]);
     const exports =
       overrides?.exports ?? (loadMockJson("exports.json") as unknown[]);
     const cases = overrides?.cases ?? (loadMockJson("cases.json") as unknown[]);
-    const reviewSummary = loadMockJson("review-summary.json");
-
     // Config endpoint
     await this.page.route("**/api/config", (route) => {
       if (route.request().method() === "GET") {
@@ -112,18 +153,106 @@ export class ApiMocker {
       route.fulfill({ json: stats }),
     );
 
-    // Reviews. The real backend exposes /review (singular) for the main
-    // list and /review/summary for the summary — the previous plural glob
-    // (**/api/reviews**) never matched either endpoint, so review-dependent
-    // tests silently ran without data. The POST mutations at /reviews/viewed
-    // and /reviews/delete (plural) still fall through to the generic
-    // mutation catch-all further down the file.
-    await this.page.route(/\/api\/review\/summary/, (route) =>
-      route.fulfill({ json: reviewSummary }),
+    await this.page.route(/\/api\/stats\/history(\?|$)/, adminOnly([stats]));
+    await this.page.route("**/api/genai/models", adminOnly({}));
+    await this.page.route(
+      "**/api/config/raw_paths",
+      adminOnly({ cameras: {}, go2rtc: { streams: {} } }),
     );
-    await this.page.route(/\/api\/review(\?|$)/, (route) =>
-      route.fulfill({ json: reviews }),
+    await this.page.route(/\/api\/event_ids\?/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const ids = new Set(params.get("ids")?.split(","));
+      const matches = events.filter((item) => {
+        const event = item as { id: string; camera: string };
+        return ids.has(event.id) && canView(event.camera);
+      });
+      return route.fulfill({ json: matches });
+    });
+    await this.page.route("**/api/review/event/*", (route) => {
+      const id = decodeURIComponent(
+        new URL(route.request().url()).pathname.split("/").pop()!,
+      );
+      const review = reviews.find(
+        (row) => canView(row.camera) && row.data.detections.includes(id),
+      );
+      return review
+        ? route.fulfill({ json: review })
+        : route.fulfill({
+            status: 404,
+            json: { success: false, message: "Review item not found" },
+          });
+    });
+
+    await this.page.route("**/api/recordings/storage", adminOnly({}));
+    await this.page.route("**/api/audio_labels", adminOnly({ 0: "speech" }));
+    await this.page.route(
+      "**/api/ffmpeg/presets",
+      adminOnly({
+        hwaccel_args: ["preset-vaapi"],
+        input_args: ["preset-rtsp-generic", "preset-rtsp-restream"],
+        output_args: { record: ["preset-record-generic"], detect: [] },
+      }),
     );
+
+    // Calendar and rolling counts must reflect the same writes as the list.
+    await this.page.route(/\/api\/review\/summary/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const calendar = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: params.get("timezone") || "UTC",
+      });
+      const cameras = params.get("cameras");
+      const cutoff = Date.now() / 1000 - 24 * 3600;
+      const counts = () => ({
+        total_alert: 0,
+        reviewed_alert: 0,
+        total_detection: 0,
+        reviewed_detection: 0,
+      });
+      const last24Hours = counts();
+      const days: Record<string, ReturnType<typeof counts> & { day: string }> =
+        {};
+      for (const row of reviews) {
+        if (
+          cameras &&
+          cameras !== "all" &&
+          !cameras.split(",").includes(row.camera)
+        )
+          continue;
+        if (!canView(row.camera)) continue;
+        const day = calendar.format(row.start_time * 1000);
+        const daily = (days[day] ??= { day, ...counts() });
+        const buckets =
+          row.start_time > cutoff ? [daily, last24Hours] : [daily];
+        for (const bucket of buckets) {
+          if (row.severity === "alert") {
+            bucket.total_alert++;
+            if (row.has_been_reviewed) bucket.reviewed_alert++;
+          } else if (row.severity === "detection") {
+            bucket.total_detection++;
+            if (row.has_been_reviewed) bucket.reviewed_detection++;
+          }
+        }
+      }
+      return route.fulfill({ json: { ...days, last24Hours } });
+    });
+    await this.page.route(/\/api\/review(\?|$)/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const reviewed = params.get("reviewed");
+      const severity = params.get("severity");
+      const cameras = params.get("cameras");
+      const rows = reviews.filter(
+        (row) =>
+          canView(row.camera) &&
+          (!severity || row.severity === severity) &&
+          (!cameras ||
+            cameras === "all" ||
+            cameras.split(",").includes(row.camera)) &&
+          (reviewed === null || row.has_been_reviewed === (reviewed === "1")),
+      );
+      return route.fulfill({
+        json: rows.slice(0, Number(params.get("limit") ?? rows.length)),
+      });
+    });
 
     // Export jobs. The Exports page polls this every 2s while any export
     // is in_progress; without a mock route it falls through to the preview
@@ -132,6 +261,45 @@ export class ApiMocker {
     await this.page.route("**/api/jobs/export", (route) =>
       route.fulfill({ json: [] }),
     );
+
+    await this.page.route(/\/api\/genai\/roles(\?|$)/, (route) =>
+      route.fulfill({ json: {} }),
+    );
+    await this.page.route(/\/api\/review\/activity\/motion(\?|$)/, (route) =>
+      route.fulfill({ json: [] }),
+    );
+
+    // The default fixture has no recorded segments. A gap must span the
+    // entire requested window, even if a synthetic review thumbnail exists.
+    await this.page.route(
+      /\/api\/[^/]+\/recordings\/coverage(\?|$)/,
+      (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const timelines = params.get("timelines");
+        return route.fulfill({
+          json: {
+            spans: [],
+            codecs_compatible: true,
+            streams: {},
+            ...(["true", "1"].includes(timelines ?? "")
+              ? { timelines: { auto: [], main: [], sub: [] } }
+              : {}),
+          },
+        });
+      },
+    );
+    await this.page.route(/\/api\/recordings\/unavailable(\?|$)/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const now = Date.now() / 1000;
+      const after = Number(params.get("after") ?? now - 3600);
+      const before = Number(params.get("before") ?? now);
+      return route.fulfill({
+        json:
+          before > after
+            ? [{ start_time: Math.trunc(after), end_time: Math.trunc(before) }]
+            : [],
+      });
+    });
 
     // Recordings summary
     await this.page.route("**/api/recordings/summary**", (route) =>
@@ -296,6 +464,34 @@ export class ApiMocker {
       // Fall through to more specific routes for GET requests
       return route.fallback();
     });
+    // Playwright tries the last registration first. Keep this above the
+    // generic acknowledgement in priority, and preserve per-test overrides.
+    await this.page.route("**/api/reviews/viewed", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      // ReviewModifyMultipleBody defaults to marking items reviewed.
+      // Both the live and recording cards send only the list of IDs.
+      const { ids, reviewed = true } = route.request().postDataJSON() ?? {};
+      if (
+        !Array.isArray(ids) ||
+        ids.length === 0 ||
+        ids.some((id) => typeof id !== "string" || !id.length) ||
+        typeof reviewed !== "boolean"
+      ) {
+        return route.fulfill({ status: 422, json: { success: false } });
+      }
+      const submitted = new Set(ids);
+      if (
+        reviews.some((row) => submitted.has(row.id) && !canView(row.camera))
+      ) {
+        return route.fulfill({ status: 403, json: { success: false } });
+      }
+      for (const row of reviews) {
+        if (submitted.delete(row.id)) row.has_been_reviewed = reviewed;
+      }
+      return route.fulfill({
+        json: { success: true, confirmed: submitted.size === 0 },
+      });
+    });
   }
 }
 
@@ -307,7 +503,21 @@ export class MediaMocker {
   }
 
   async install() {
-    // Camera snapshots
+    // Synthetic 320x180 clip with a moving square, eight frames at 4 fps.
+    await this.page.route(
+      /\/api\/review\/[^/]+\/preview\?format=mp4$/,
+      (route) =>
+        route.fulfill({
+          contentType: "video/mp4",
+          path: resolve(MOCK_DATA_DIR, "alert.mp4"),
+        }),
+    );
+
+    // CameraImage uses WebP even when JPEG snapshots are available.
+    await this.page.route("**/api/*/latest.webp**", (route) =>
+      route.fulfill({ contentType: "image/webp", body: CAMERA_WEBP }),
+    );
+
     await this.page.route("**/api/*/latest.jpg**", (route) =>
       route.fulfill({
         contentType: "image/png",

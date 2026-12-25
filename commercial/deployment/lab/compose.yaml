@@ -1,0 +1,47 @@
+services:
+  broker:
+    networks: [default, bridge]
+    image: eclipse-mosquitto@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        printf 'listener 1883\nallow_anonymous true\npersistence false\n' > /tmp/demo.conf
+        exec mosquitto -c /tmp/demo.conf
+    ports: ["127.0.0.1:31883:1883"]
+    mem_limit: 128m
+  nvr:
+    image: ghcr.io/blakeblackshear/frigate@sha256:1a39ffe1f834761458252945eea914b4a50fed6226981f94c7f7a62d652066bb
+    depends_on: [broker]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        case "$$LAB_PROFILE" in
+          openvino|economy|control|single) ;;
+          *) echo "Unknown lab profile" >&2; exit 1 ;;
+        esac
+        case "$$LAB_CAMERAS" in
+          1) sed '/^  b:$$/,$$d' /lab/config.yml > /config/config.yml ;;
+          2) cat /lab/config.yml > /config/config.yml ;;
+          *) exit 1 ;;
+        esac
+        cat "/lab/profiles/$$LAB_PROFILE.yml" >> /config/config.yml
+        /usr/lib/ffmpeg/7.0/bin/ffmpeg -loglevel error -f lavfi \
+          -i "color=gray:s=640x480:r=10[bg];testsrc2=s=96x144:r=10[obj];[bg][obj]overlay=x=260+220*sin(t):y=160" \
+          -t 30 -y -c:v libx264 -threads 2 -preset ultrafast -g 10 -bf 0 /tmp/a.mp4
+        ln -sf /tmp/a.mp4 /tmp/b.mp4
+        exec /init
+    environment:
+      LAB_PROFILE: ${LAB_PROFILE:-openvino}
+      LAB_CAMERAS: ${LAB_CAMERAS:-2}
+    volumes:
+      - ./config.yml:/lab/config.yml:ro
+      - ./profiles:/lab/profiles:ro
+    tmpfs: ["/config:size=128m", "/media/frigate:size=512m", "/tmp/cache:size=128m"]
+    shm_size: 256m
+    mem_limit: 3g
+    cpus: 2
+    security_opt: ["no-new-privileges:true"]
+networks:
+  bridge: {}
+  default:
+    internal: true

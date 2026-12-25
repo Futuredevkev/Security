@@ -110,6 +110,8 @@ def require_admin_by_default():
 
     # Path prefixes that should be exempt (for paths with parameters)
     EXEMPT_PREFIXES = (
+        "/sensor-console/",  # Named account plus installation ACL
+        "/security-alerts/",  # Named administrator or configured responder
         "/logs/",  # /logs/{service}
         "/review",  # /review, /review/{id}, /review/summary, /review_ids, etc.
         "/reviews/",  # /reviews/viewed, /reviews/delete

@@ -56,6 +56,7 @@ test.describe("Auth — viewer restrictions @high", () => {
     await expect(
       frigateApp.page.locator("[data-camera='front_door']"),
     ).toBeVisible({ timeout: 10_000 });
+    await frigateApp.page.waitForLoadState("networkidle");
   });
 
   test("viewer sees severity tabs on /review", async ({ frigateApp }) => {
@@ -80,6 +81,7 @@ test.describe("Auth — viewer restrictions @high", () => {
           name: /access denied/i,
         }),
       ).toHaveCount(0);
+      await frigateApp.page.waitForLoadState("networkidle");
     }
   });
 });
@@ -106,6 +108,7 @@ test.describe("Auth — all routes smoke @high @mobile", () => {
       await expect(frigateApp.page.locator("#pageRoot")).toBeVisible({
         timeout: 10_000,
       });
+      await frigateApp.page.waitForLoadState("networkidle");
     }
   });
 });
@@ -116,11 +119,14 @@ test.describe("Auth: login redirect @high", () => {
 
   async function requireLogin(frigateApp: FrigateApp) {
     let loggedIn = false;
-    await frigateApp.page.route("**/api/profile", (route) =>
-      loggedIn
-        ? route.fulfill({ json: adminProfile() })
-        : route.fulfill({ status: 401, body: "" }),
-    );
+    let postLoginProfiles = 0;
+    await frigateApp.page.route("**/api/profile", (route) => {
+      if (!loggedIn) {
+        return route.fulfill({ status: 401, body: "" });
+      }
+      postLoginProfiles += 1;
+      return route.fulfill({ json: adminProfile() });
+    });
     await frigateApp.page.route("**/api/login", (route) => {
       loggedIn = true;
       return route.fulfill({ json: {} });
@@ -128,6 +134,11 @@ test.describe("Auth: login redirect @high", () => {
     await frigateApp.page.route("**/api/auth/first_time_login", (route) =>
       route.fulfill({ json: { admin_first_time_login: false } }),
     );
+    return {
+      get postLoginProfiles() {
+        return postLoginProfiles;
+      },
+    };
   }
 
   async function logIn(frigateApp: FrigateApp) {
@@ -136,44 +147,63 @@ test.describe("Auth: login redirect @high", () => {
     await frigateApp.page.getByRole("button", { name: "Login" }).click();
   }
 
+  async function waitForDestination(
+    frigateApp: FrigateApp,
+    auth: { postLoginProfiles: number },
+    expectedUrl: string,
+  ) {
+    await expect(frigateApp.page).toHaveURL(expectedUrl);
+    await expect(frigateApp.page.locator("#pageRoot")).toBeVisible({
+      timeout: 10_000,
+    });
+    // Wait for AuthProvider on the post-redirect document to finish /api/profile
+    // so strict teardown does not abort an in-flight profile fetch.
+    await expect
+      .poll(() => auth.postLoginProfiles, { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(2);
+    if (expectedUrl === "/") {
+      await expect(
+        frigateApp.page.locator("[data-camera='front_door']"),
+      ).toBeVisible({ timeout: 10_000 });
+    }
+    await frigateApp.page.waitForLoadState("networkidle");
+  }
+
   test("returns to the requested url after logging in", async ({
     frigateApp,
   }) => {
-    await requireLogin(frigateApp);
+    const auth = await requireLogin(frigateApp);
     await frigateApp.page.goto("/explore?labels=person");
     await expect(frigateApp.page).toHaveURL(
       `/login?redirect=${encodeURIComponent("/explore?labels=person")}`,
     );
 
     await logIn(frigateApp);
-    await expect(frigateApp.page).toHaveURL("/explore?labels=person");
-    await expect(frigateApp.page.locator("#pageRoot")).toBeVisible({
-      timeout: 10_000,
-    });
+    await waitForDestination(frigateApp, auth, "/explore?labels=person");
   });
 
   test("goes home after logging in from the home page", async ({
     frigateApp,
   }) => {
-    await requireLogin(frigateApp);
+    const auth = await requireLogin(frigateApp);
     await frigateApp.page.goto("/");
     await expect(frigateApp.page).toHaveURL("/login");
 
     await logIn(frigateApp);
-    await expect(frigateApp.page).toHaveURL("/");
+    await waitForDestination(frigateApp, auth, "/");
   });
 
   for (const target of ["https://example.com/", "//example.com/"]) {
     test(`ignores a redirect to another site (${target})`, async ({
       frigateApp,
     }) => {
-      await requireLogin(frigateApp);
+      const auth = await requireLogin(frigateApp);
       await frigateApp.page.goto(
         `/login?redirect=${encodeURIComponent(target)}`,
       );
 
       await logIn(frigateApp);
-      await expect(frigateApp.page).toHaveURL("/");
+      await waitForDestination(frigateApp, auth, "/");
     });
   }
 });

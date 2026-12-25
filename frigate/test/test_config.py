@@ -2522,6 +2522,18 @@ class TestDetectResolutionSource(unittest.TestCase):
         assert camera.detect_resolution_source == "default"
         assert (camera.detect.width, camera.detect.height) == (1280, 720)
 
+    def test_security_push_requires_notifications(self):
+        config = {
+            **self.config,
+            "security_alerts": {"enabled": True, "push": {"users": ["owner"]}},
+        }
+        for incomplete in ({}, {"enabled": True}, {"email": "owner@example.org"}):
+            with self.assertRaises(ValidationError):
+                FrigateConfig(**config, notifications=incomplete)
+        FrigateConfig(
+            **config, notifications={"enabled": True, "email": "owner@example.org"}
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

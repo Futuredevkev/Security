@@ -1,0 +1,28 @@
+[Unit]
+Description=Heartbeat receiver
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=heartbeat
+Group=heartbeat
+WorkingDirectory=/opt/heartbeat
+ExecStart=/usr/bin/python3 -B -m heartbeat.receiver /etc/heartbeat/config.json
+StateDirectory=heartbeat
+StateDirectoryMode=0700
+UMask=0077
+Restart=always
+RestartSec=10s
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=128M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

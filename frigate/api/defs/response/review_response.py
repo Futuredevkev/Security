@@ -2,7 +2,14 @@ from datetime import datetime
 
 from pydantic import BaseModel, Json
 
+from frigate.api.defs.response.generic_response import GenericResponse
 from frigate.review.types import SeverityEnum
+
+
+class ReviewStatusResponse(GenericResponse):
+    """Per-user confirmation for the entire batch."""
+
+    confirmed: bool
 
 
 class ReviewSegmentResponse(BaseModel):

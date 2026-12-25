@@ -35,7 +35,11 @@ import {
 } from "@/types/review";
 import { getChunkedTimeRange } from "@/utils/timelineUtil";
 import { isReplayCamera } from "@/utils/cameraUtil";
-import { getEndOfDayTimestamp } from "@/utils/dateUtil";
+import {
+  formatUnixTimestampToDateTime,
+  getEndOfDayTimestamp,
+} from "@/utils/dateUtil";
+import { useTimezone } from "@/hooks/use-date-utils";
 import axios from "axios";
 import {
   MutableRefObject,
@@ -115,9 +119,9 @@ type EventViewProps = {
   setSeverity: (severity: ReviewSeverity) => void;
   markItemAsReviewed: (review: ReviewSegment) => void;
   markItemsAsReviewed: (
-    currentItems: ReviewSegment[],
-    itemsToMarkReviewed?: ReviewSegment[] | undefined,
-  ) => void;
+    items: ReviewSegment[],
+    reviewed?: boolean,
+  ) => Promise<boolean>;
   onOpenRecording: (recordingInfo: RecordingStartingPoint) => void;
   motionPreviewsCamera: string | null;
   setMotionPreviewsCamera: (camera: string | null) => void;
@@ -151,6 +155,8 @@ export default function EventView({
   const { data: config } = useSWR<FrigateConfig>("config");
   const contentRef = useRef<HTMLDivElement | null>(null);
 
+  const timezone = useTimezone(config);
+
   // review counts
 
   const reviewCounts = useMemo(() => {
@@ -162,8 +168,10 @@ export default function EventView({
     if (filter?.before == undefined) {
       summary = reviewSummary[LAST_24_HOURS_KEY];
     } else {
-      const day = new Date(filter.before * 1000);
-      const key = `${day.getFullYear()}-${("0" + (day.getMonth() + 1)).slice(-2)}-${("0" + day.getDate()).slice(-2)}`;
+      const key = formatUnixTimestampToDateTime(filter.before, {
+        timezone,
+        date_format: "yyyy-MM-dd",
+      });
       summary = reviewSummary[key];
     }
 
@@ -182,7 +190,7 @@ export default function EventView({
         detection: summary.total_detection - summary.reviewed_detection,
       };
     }
-  }, [filter, showReviewed, reviewSummary]);
+  }, [filter, showReviewed, reviewSummary, timezone]);
 
   const emptyCardData: EmptyCardData = useMemo(() => {
     if (
@@ -205,6 +213,20 @@ export default function EventView({
   // review interaction
 
   const [selectedReviews, setSelectedReviews] = useState<ReviewSegment[]>([]);
+  const saveSelection = useCallback(
+    async (reviewed: boolean, items = selectedReviews) => {
+      if (await markItemsAsReviewed(items, reviewed)) {
+        // A late response can overlap a newer selection. Remove only the
+        // submitted IDs so hidden cards cannot be included in the next action.
+        const submitted = new Set(items.map((item) => item.id));
+        setSelectedReviews((current) =>
+          current.filter((item) => !submitted.has(item.id)),
+        );
+      }
+    },
+    [markItemsAsReviewed, selectedReviews],
+  );
+
   const onSelectReview = useCallback(
     (review: ReviewSegment, ctrl: boolean, detail: boolean) => {
       if (selectedReviews.length > 0 || ctrl) {
@@ -240,7 +262,6 @@ export default function EventView({
           timelineType: detail ? "detail" : undefined,
         });
 
-        review.has_been_reviewed = true;
         markItemAsReviewed(review);
       }
     },
@@ -365,12 +386,15 @@ export default function EventView({
     <div className="flex size-full flex-col pt-2 md:py-2">
       <Toaster closeButton={true} />
       {!motionPreviewsOpen && (
-        <div className="relative mb-2 flex h-11 items-center justify-between pl-2 pr-2 md:pl-3">
-          {isMobile && (
+        <div className="relative mb-2 flex min-h-11 shrink-0 items-center justify-between pl-2 pr-2 md:pl-3">
+          {isMobile && !selectedReviews.length && (
             <Logo className="absolute inset-x-1/2 h-8 -translate-x-1/2" />
           )}
           <ToggleGroup
-            className="*:rounded-md *:px-3 *:py-4"
+            className={cn(
+              "*:rounded-md *:px-3 *:py-4",
+              selectedReviews.length > 0 && "hidden",
+            )}
             type="single"
             size="sm"
             value={severityToggle}
@@ -481,9 +505,18 @@ export default function EventView({
             <ReviewActionGroup
               selectedReviews={selectedReviews}
               setSelectedReviews={setSelectedReviews}
+              onUnselect={() => {
+                contentRef.current
+                  ?.querySelector<HTMLButtonElement>(
+                    '.review-item button[aria-pressed="true"]',
+                  )
+                  ?.focus();
+                setSelectedReviews([]);
+              }}
               totalItems={currentReviewItems?.length ?? 0}
               onSelectAllReviews={onSelectAllReviews}
               onExport={exportReview}
+              saveSelection={saveSelection}
               pullLatestData={pullLatestData}
             />
           )}
@@ -511,7 +544,7 @@ export default function EventView({
             loading={severity != severityToggle}
             emptyCardData={emptyCardData}
             markItemAsReviewed={markItemAsReviewed}
-            markItemsAsReviewed={markItemsAsReviewed}
+            saveSelection={saveSelection}
             onSelectReview={onSelectReview}
             onSelectAllReviews={onSelectAllReviews}
             setSelectedReviews={setSelectedReviews}
@@ -562,10 +595,6 @@ type DetectionReviewProps = {
   loading: boolean;
   emptyCardData: EmptyCardData;
   markItemAsReviewed: (review: ReviewSegment) => void;
-  markItemsAsReviewed: (
-    currentItems: ReviewSegment[],
-    itemsToMarkReviewed?: ReviewSegment[] | undefined,
-  ) => void;
   onSelectReview: (
     review: ReviewSegment,
     ctrl: boolean,
@@ -573,6 +602,7 @@ type DetectionReviewProps = {
   ) => void;
   onSelectAllReviews: () => void;
   setSelectedReviews: (reviews: ReviewSegment[]) => void;
+  saveSelection: (reviewed: boolean, items?: ReviewSegment[]) => Promise<void>;
   pullLatestData: () => void;
 };
 function DetectionReview({
@@ -589,10 +619,10 @@ function DetectionReview({
   loading,
   emptyCardData,
   markItemAsReviewed,
-  markItemsAsReviewed,
   onSelectReview,
   onSelectAllReviews,
   setSelectedReviews,
+  saveSelection,
   pullLatestData,
 }: DetectionReviewProps) {
   const { t } = useTranslation(["views/events"]);
@@ -804,8 +834,7 @@ function DetectionReview({
           break;
         case "r":
           if (selectedReviews.length > 0 && !modifiers.repeat) {
-            markItemsAsReviewed(currentItems || [], selectedReviews);
-            setSelectedReviews([]);
+            void saveSelection(true);
             return true;
           }
           break;
@@ -873,6 +902,7 @@ function DetectionReview({
                     <div className="aspect-video overflow-hidden rounded-lg">
                       <PreviewThumbnailPlayer
                         review={value}
+                        selected={selected}
                         allPreviews={relevantPreviews}
                         timeRange={timeRange}
                         setReviewed={markItemAsReviewed}
@@ -913,8 +943,10 @@ function DetectionReview({
                   aria-label={t("markTheseItemsAsReviewed")}
                   variant="select"
                   onClick={() => {
-                    setSelectedReviews([]);
-                    markItemsAsReviewed(currentItems ?? []);
+                    void saveSelection(
+                      true,
+                      (currentItems ?? []).filter((item) => item.end_time),
+                    );
                   }}
                 >
                   {t("markTheseItemsAsReviewed")}

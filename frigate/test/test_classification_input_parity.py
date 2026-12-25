@@ -119,7 +119,12 @@ def _training_batch(dataset_crop_bgr: np.ndarray) -> np.ndarray:
             os.makedirs(class_dir)
             cv2.imwrite(os.path.join(class_dir, "crop.png"), dataset_crop_bgr)
 
-        import tensorflow as tf
+        # Patch the same modules as the trainer, before Keras lazy loading.
+        from importlib import import_module
+
+        from tensorflow.keras import models
+
+        applications = import_module("tensorflow.keras.applications")
 
         captured = []
 
@@ -137,8 +142,8 @@ def _training_batch(dataset_crop_bgr: np.ndarray) -> np.ndarray:
         with (
             patch.object(classification, "CLIPS_DIR", clips_dir),
             patch.object(classification, "MODEL_CACHE_DIR", model_cache),
-            patch.object(tf.keras.applications, "MobileNetV2"),
-            patch.object(tf.keras.models, "Sequential", return_value=model),
+            patch.object(applications, "MobileNetV2"),
+            patch.object(models, "Sequential", return_value=model),
         ):
             process._ClassificationTrainingProcess__train_classification_model()
 
