@@ -1292,7 +1292,8 @@ test("portal self-closure surfaces benefit summary and direct finalize in Approv
       )
         await menu.click();
       await mBtn("Sales and loyalty").click();
-      await mBtn("Approvals").click();
+      // The tab gains a pending count in its name once the count loads.
+      await manager.getByRole("button", { name: /^Approvals\s*\d*$/ }).click();
       await expect(manager.getByText(/Closing Member/)).toBeVisible();
       await expect(
         manager.getByText(

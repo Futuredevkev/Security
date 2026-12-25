@@ -111,6 +111,10 @@ async function setup(page: Page) {
 function button(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true });
 }
+// A sales tab gains a pending count in its name once the count loads.
+function salesTab(page: Page, name: "Approvals" | "Orders") {
+  return page.getByRole("button", { name: new RegExp(`^${name}\\s*\\d*$`) });
+}
 async function navigate(page: Page, name: string, redirected = false) {
   const menu = page.locator("#section-menu");
   await expect(page.getByRole("navigation")).toBeVisible();
@@ -925,7 +929,7 @@ test("sales: cashier requests partial refund and owner approves original channel
   await page
     .getByRole("combobox", { name: "Register", exact: true })
     .selectOption({ index: 1 });
-  await expect(button(page, "Approvals")).toHaveCount(0);
+  await expect(salesTab(page, "Approvals")).toHaveCount(0);
   await page.getByLabel("Opening cash").fill("100");
   await button(page, "Open shift").click();
   await page.getByLabel("Amount", { exact: true }).first().fill("35");
@@ -941,7 +945,7 @@ test("sales: cashier requests partial refund and owner approves original channel
   await expect(page.getByText(/Partial return/)).toBeVisible();
   await change("operator");
   await selectTill(page);
-  await button(page, "Approvals").click();
+  await salesTab(page, "Approvals").click();
   await expect(page.getByText(/Cash ·/)).toContainText("10.00");
   await button(page, "Approve").click();
   await expect(page.getByText(/Changes saved ·/)).toBeVisible();
@@ -1071,7 +1075,7 @@ test("orders: separate seller and register recover a lost confirmation", async (
   }
   await selectTill(page);
 
-  await button(page, "Orders").click();
+  await salesTab(page, "Orders").click();
   await page.getByText("Order and credit settings").click();
   await page.locator('[name="orders"]').selectOption("on");
   await page.locator('[name="attribution"]').selectOption("on");
@@ -1108,7 +1112,7 @@ test("orders: separate seller and register recover a lost confirmation", async (
     await cashier.getByLabel("Opening cash").fill("50");
     await button(cashier, "Open shift").click();
     await expect(cashier.getByText(/Expected cash ·/)).toBeVisible();
-    await button(cashier, "Orders").click();
+    await salesTab(cashier, "Orders").click();
     await seller.route("**/*", bridges.get(page)!);
     await seller.goto("https://admin.test");
     await seller
@@ -1234,7 +1238,7 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await expect(page.getByText(username, { exact: true })).toBeVisible();
   }
   await selectTill(page);
-  await button(page, "Orders").click();
+  await salesTab(page, "Orders").click();
   await page.getByText("Order and credit settings").click();
   await page.locator('[name="orders"]').selectOption("on");
   await page.locator('[name="attribution"]').selectOption("on");
