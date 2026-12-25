@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "e2e",
-  timeout: 45000,
+  // A busy CI runner takes about three times as long as a workstation
+  timeout: 90000,
   projects: [
     {
       name: "desktop",

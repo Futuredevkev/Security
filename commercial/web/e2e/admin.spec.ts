@@ -16,6 +16,7 @@ const test = base.extend<{ admin: Page }>({
       Symbol.asyncIterator
     ]();
     let sequence = Promise.resolve();
+    let closing = false;
     const unexpected: string[] = [];
     page.on("pageerror", (error) => unexpected.push(error.message));
     const bridge = async (route: Route) => {
@@ -75,7 +76,10 @@ const test = base.extend<{ admin: Page }>({
       };
       const pending = sequence.then(runRequest, runRequest);
       sequence = pending.catch(() => undefined);
-      await pending;
+      // The page polls, so a reply can arrive after the test finished
+      await pending.catch((error: unknown) => {
+        if (!closing) throw error;
+      });
     };
     bridges.set(page, bridge);
     await page.route("**/*", bridge);
@@ -88,7 +92,9 @@ const test = base.extend<{ admin: Page }>({
       await run(page);
       expect(unexpected).toEqual([]);
     } finally {
-      await page.unrouteAll({ behavior: "wait" });
+      closing = true;
+      // Waiting here can hang on a request the browser already dropped
+      await page.unrouteAll({ behavior: "ignoreErrors" });
       processApi.stdin.end();
       await new Promise<void>((resolveExit) => {
         if (processApi.exitCode !== null) resolveExit();

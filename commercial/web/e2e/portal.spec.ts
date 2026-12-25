@@ -26,6 +26,7 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
   let sequence = Promise.resolve();
+  let closing = false;
   try {
     const first = await lines.next();
     if (first.done) throw Error("Bridge failed to initialize");
@@ -68,6 +69,7 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
       const runRequest = async () => {
         bridge.stdin.write(JSON.stringify(payload) + "\n");
         const line = await lines.next();
+        if (line.done && closing) return;
         if (line.done) throw Error("Bridge stopped");
         await route.fulfill(JSON.parse(line.value));
       };
@@ -211,7 +213,8 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
     ).not.toContain(number);
     expect(errors).toEqual([]);
   } finally {
-    await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);
+    closing = true;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     bridge.stdin.end();
     if (bridge.exitCode === null)
       await new Promise<void>((done) => bridge.once("exit", () => done()));
@@ -293,11 +296,13 @@ test("member experience: private data, photo, verification, opt-out, reward inbo
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
   let sequence = Promise.resolve();
+  let closing = false;
   const callBridge = async (payload: Record<string, unknown>) => {
     let out: Record<string, unknown> = {};
     const run = async () => {
       bridge.stdin.write(JSON.stringify(payload) + "\n");
       const line = await lines.next();
+      if (line.done && closing) return;
       if (line.done) throw Error("Bridge stopped");
       out = JSON.parse(line.value) as Record<string, unknown>;
     };
@@ -697,7 +702,8 @@ test("member experience: private data, photo, verification, opt-out, reward inbo
     expect(storageDump).not.toContain(numberA);
     expect(errors).toEqual([]);
   } finally {
-    await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);
+    closing = true;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     bridge.stdin.end();
     if (bridge.exitCode === null)
       await new Promise<void>((done) => bridge.once("exit", () => done()));
@@ -720,11 +726,13 @@ test("portal web push: link device, explicit consent, shared-device sync revocat
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
   let sequence = Promise.resolve();
+  let closing = false;
   const callBridge = async (payload: Record<string, unknown>) => {
     let out: Record<string, unknown> = {};
     const run = async () => {
       bridge.stdin.write(JSON.stringify(payload) + "\n");
       const line = await lines.next();
+      if (line.done && closing) return;
       if (line.done) throw Error("Bridge stopped");
       out = JSON.parse(line.value) as Record<string, unknown>;
     };
@@ -1023,7 +1031,8 @@ test("portal web push: link device, explicit consent, shared-device sync revocat
     expect(storageDump).not.toContain(syntheticAuth);
     expect(errors).toEqual([]);
   } finally {
-    await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);
+    closing = true;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     bridge.stdin.end();
     if (bridge.exitCode === null)
       await new Promise<void>((done) => bridge.once("exit", () => done()));
@@ -1045,6 +1054,7 @@ test("cardless invite customer recovers portal access directly from Customers de
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
   let sequence = Promise.resolve();
+  let closing = false;
   try {
     const first = await lines.next();
     if (first.done) throw Error("Bridge failed to initialize");
@@ -1087,6 +1097,7 @@ test("cardless invite customer recovers portal access directly from Customers de
       const runRequest = async () => {
         bridge.stdin.write(JSON.stringify(payload) + "\n");
         const line = await lines.next();
+        if (line.done && closing) return;
         if (line.done) throw Error("Bridge stopped");
         await route.fulfill(JSON.parse(line.value));
       };
@@ -1169,7 +1180,8 @@ test("cardless invite customer recovers portal access directly from Customers de
     await expect(page.getByText("Cardless Member")).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
-    await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);
+    closing = true;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     bridge.stdin.end();
     if (bridge.exitCode === null)
       await new Promise<void>((done) => bridge.once("exit", () => done()));
@@ -1191,6 +1203,7 @@ test("portal self-closure surfaces benefit summary and direct finalize in Approv
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
   let sequence = Promise.resolve();
+  let closing = false;
   try {
     const first = await lines.next();
     if (first.done) throw Error("Bridge failed to initialize");
@@ -1233,6 +1246,7 @@ test("portal self-closure surfaces benefit summary and direct finalize in Approv
       const runRequest = async () => {
         bridge.stdin.write(JSON.stringify(payload) + "\n");
         const line = await lines.next();
+        if (line.done && closing) return;
         if (line.done) throw Error("Bridge stopped");
         await route.fulfill(JSON.parse(line.value));
       };
@@ -1290,7 +1304,9 @@ test("portal self-closure surfaces benefit summary and direct finalize in Approv
         await menu.click();
       await mBtn("Sales and loyalty").click();
       // The tab gains a pending count in its name once the count loads.
-      await manager.getByRole("button", { name: /^Approvals\s*\d*$/ }).click();
+      await manager
+        .getByRole("button", { name: /^Approvals( \d+ pending)?$/ })
+        .click();
       await expect(manager.getByText(/Closing Member/)).toBeVisible();
       await expect(
         manager.getByText(
@@ -1315,7 +1331,8 @@ test("portal self-closure surfaces benefit summary and direct finalize in Approv
     }
     expect(errors).toEqual([]);
   } finally {
-    await page.unrouteAll({ behavior: "wait" }).catch(() => undefined);
+    closing = true;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     bridge.stdin.end();
     if (bridge.exitCode === null)
       await new Promise<void>((done) => bridge.once("exit", () => done()));
