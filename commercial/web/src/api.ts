@@ -61,9 +61,20 @@ export interface Page<T> {
   items: T[];
   next_cursor: string | null;
 }
+export interface BackupState {
+  state: "ok" | "late" | "failed";
+  last_success: number | null;
+  error: string | null;
+}
 export interface Health {
   storage?: { free_mb: number; reserve_mb: number; database_mb: number };
   ready: boolean;
+  backup: {
+    configured: boolean;
+    external?: boolean;
+    commercial?: BackupState;
+    video?: BackupState;
+  };
   mqtt: {
     state: string;
     configured: boolean;

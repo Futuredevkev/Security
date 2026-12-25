@@ -253,6 +253,9 @@ test("setup, business hierarchy, staff grants and session boundaries", async ({
   await expect(page.getByText(/Cashier · Active/)).toBeVisible();
   await navigate(page, "System health");
   await expect(page.getByText("Service ready")).toBeVisible();
+  await expect(
+    page.getByText(/Automatic backups are not set up/),
+  ).toBeVisible();
   await expect(button(page, "Enable integration")).toHaveCount(0);
   await navigate(page, "Audit log");
   await expect(page.getByText("Register updated")).toBeVisible();
@@ -359,11 +362,21 @@ test("retry after a lost response and expire a session", async ({
 });
 test("configured source requires explicit confirmation", async ({
   admin: page,
-}) => {
+}, info) => {
   await setup(page);
   let enabled = false;
   const state = () => ({
     ready: true,
+    backup: {
+      configured: true,
+      external: true,
+      commercial: {
+        state: "failed",
+        last_success: 1798000000,
+        error: "external_missing",
+      },
+      video: { state: "ok", last_success: 1798000000, error: null },
+    },
     mqtt: {
       configured: true,
       state: enabled ? "online" : "stopped",
@@ -381,6 +394,11 @@ test("configured source requires explicit confirmation", async ({
     return route.fulfill({ json: state() });
   });
   await navigate(page, "System health");
+  const copies = page.getByRole("region", { name: "Backups" });
+  await expect(copies).toContainText("The last attempt failed");
+  await expect(copies).toContainText("The external disk is not connected.");
+  await expect(copies).toContainText("incidents and events · Up to date");
+  await page.screenshot({ path: info.outputPath("health.png") });
   await button(page, "Enable integration").click();
   await button(page, "Cancel").click();
   expect(enabled).toBeFalsy();

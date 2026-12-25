@@ -548,6 +548,26 @@ class SmsCredentials(Input):
         return value
 
 
+class BackupSettings(Input):
+    """Where the scheduled copies go and when a missing one is worth a notice."""
+
+    folder: Path
+    copy_to: Path | None = None
+    video_folder: Path | None = None
+    keep: int = Field(default=14, ge=1, le=365)
+    max_age_hours: int = Field(default=30, ge=2, le=720)
+
+    @model_validator(mode="after")
+    def check_folders(self) -> "BackupSettings":
+        """Keep the three folders absolute and distinct."""
+        paths = [p for p in (self.folder, self.copy_to, self.video_folder) if p]
+        if not all(path.is_absolute() for path in paths):
+            raise ValueError("Absolute backup folders required")
+        if len({path.resolve() for path in paths}) != len(paths):
+            raise ValueError("Backup folders must differ")
+        return self
+
+
 class TelegramSettings(Input):
     """One Telegram chat per branch, reserved for its staff."""
 
@@ -1009,6 +1029,7 @@ class Settings(Input):
     portal_origin: str | None = None
     callback_origin: str | None = None
     telegram: TelegramSettings | None = None
+    backup: BackupSettings | None = None
 
     @model_validator(mode="after")
     def boundaries(self) -> "Settings":
@@ -1028,6 +1049,14 @@ class Settings(Input):
             self.validate_origin(self.callback_origin)
             if self.callback_origin in (self.origin, self.portal_origin):
                 raise ValueError("A separate callback hostname is required")
+        if self.backup is not None:
+            folder = self.backup.folder.resolve()
+            web_root = (Path(__file__).resolve().parent / "web").resolve()
+            photos = self.private_photos_dir
+            if folder.is_relative_to(web_root) or (
+                photos is not None and folder.is_relative_to(photos.resolve())
+            ):
+                raise ValueError("Backup folder must stay outside photos and web roots")
         if self.private_profiles and not self.customers:
             raise ValueError("Enabled customers are required for private profiles")
         if self.private_keyring is not None and self.private_keyring_file is not None:

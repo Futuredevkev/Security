@@ -4,16 +4,18 @@ After=network.target
 
 [Service]
 Type=simple
+ExecStart=/opt/commerce/current/.venv/bin/python -B -m commercial /etc/commerce/private.json
+Restart=on-failure
+# Invalid settings do not improve by trying again
+RestartPreventExitStatus=2
+RestartSec=10s
+TimeoutStopSec=20s
 User=commerce
 Group=commerce
-WorkingDirectory=/opt/commerce
-ExecStart=/opt/commerce/.venv/bin/python -B -m commercial /etc/commerce/private.json
+WorkingDirectory=/opt/commerce/current
 StateDirectory=commerce
 StateDirectoryMode=0700
 UMask=0077
-Restart=on-failure
-RestartSec=10s
-TimeoutStopSec=20s
 NoNewPrivileges=true
 PrivateTmp=true
 PrivateDevices=true

@@ -1,0 +1,19 @@
+[Unit]
+Description=Checked copy of the recorder databases
+
+[Service]
+Type=oneshot
+# The recorder's files belong to root. This job reads them and has no network.
+EnvironmentFile=/etc/commerce/video-backup.env
+WorkingDirectory=/opt/commerce/current
+ExecStart=/opt/commerce/current/.venv/bin/python -B -m commercial.backup $VIDEO_BACKUP_ARGS
+TimeoutStartSec=1h
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectSystem=full
+ProtectKernelTunables=true
+IOWeight=10
+Nice=15

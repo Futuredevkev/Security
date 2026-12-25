@@ -8,7 +8,11 @@ import { useTime } from "./Monitoring";
 interface Notice {
   id: string;
   branch_name: string;
-  event: "order.returned" | "sale.disputed" | "reward.attention";
+  event:
+    | "order.returned"
+    | "sale.disputed"
+    | "reward.attention"
+    | "backup.attention";
   reason: string;
   ts: number;
   unread: boolean;

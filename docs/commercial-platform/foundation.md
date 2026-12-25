@@ -25,7 +25,7 @@ Use an existing trusted certificate for a private DNS name. Replace example path
 
 Default bind is 127.0.0.1. For an authorized private LAN, choose a specific interface with --host, a trusted certificate matching the origin, and an appropriate firewall. Plain loopback operation is only for an HTTPS reverse proxy on the same host. Preserve Host and Origin, forward only to this dedicated upstream, and set body, rate, and connection limits. Do not trust identity headers. Exclude the standard port 443 from the public origin and omit trailing slashes. Keep the host separate from Frigate and the public Internet.
 
-The optional [systemd example](../../commercial/deployment/commercial.service) assumes a dedicated commerce user, checkout at /opt/commerce, virtual environment at /opt/commerce/.venv, configuration at /etc/commerce/private.json, writable data under /var/lib/commerce, and a local TLS gateway. Its CPU, memory, task, and I/O limits are starting points to validate on the target host. Confirm cgroup support and service permissions before enabling it. This unit has not been deployed or tested on Linux.
+On Debian or Ubuntu, the [installer](deployment.md) does all of this, registers the services with resource limits and schedules verified copies. Validate those limits on the target host.
 
 ## Enroll and operate
 

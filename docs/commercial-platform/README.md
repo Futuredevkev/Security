@@ -8,7 +8,8 @@ Phase 3 Customers is optional and off by default. See the [staff guide and API](
 
 Phase 4 is on a separate local branch. See [checkout and recovery](sales.md),
 [loyalty accounting](loyalty.md), [customer portal](portal.md), [provider callbacks](callbacks.md), [staff notices](staff-notices.md),
-[rehearsal and real use](readiness.md) and
+[rehearsal and real use](readiness.md),
+[installation, updates and copies](deployment.md) and
 [synthetic evidence](phase-04.md). Read the latest [handoff](handoff.md)
 before starting the next phase.
 

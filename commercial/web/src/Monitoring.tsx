@@ -52,6 +52,50 @@ export function useTime(session: Session) {
   });
   return (timestamp: number) => format.format(timestamp * 1000);
 }
+
+function Backups({
+  backup,
+  time,
+}: {
+  backup: Health["backup"];
+  time: (timestamp: number) => string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <section className="panel space-y-3" aria-label={t("backup.title")}>
+      <h2 className="font-semibold">{t("backup.title")}</h2>
+      {!backup.configured && <p>{t("backup.off")}</p>}
+      {(["commercial", "video"] as const).map((name) => {
+        const copy = backup[name];
+        if (!copy) return null;
+        return (
+          <div key={name} className="border-t pt-3">
+            <p className="flex items-center gap-2 font-medium">
+              <span
+                aria-hidden
+                className={
+                  "size-2 rounded-full " +
+                  (copy.state === "ok" ? "bg-green-500" : "bg-red-500")
+                }
+              />
+              {t("backup." + name)} · {t("backup.state." + copy.state)}
+            </p>
+            <p className="text-secondary-foreground">
+              {copy.last_success
+                ? t("backup.last", { when: time(copy.last_success) })
+                : t("backup.never")}
+            </p>
+            {copy.error && (
+              <p>{t(["backup.error." + copy.error, "backup.error.failed"])}</p>
+            )}
+          </div>
+        );
+      })}
+      {backup.configured && !backup.external && <p>{t("backup.sameDisk")}</p>}
+    </section>
+  );
+}
+
 export function HealthView({ session }: { session: Session }) {
   const { t, i18n } = useTranslation();
   const query = useRead<Health>("health");
@@ -89,6 +133,7 @@ export function HealthView({ session }: { session: Session }) {
           ))}
         </dl>
       )}
+      <Backups backup={query.data.backup} time={time} />
       <div className="panel space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">

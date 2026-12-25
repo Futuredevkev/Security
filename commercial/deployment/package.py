@@ -89,8 +89,12 @@ def collect(build: Path) -> dict[str, bytes]:
                 in {
                     "local_ai.py",
                     "commercial/requirements.txt",
-                    "commercial/deployment/commercial.service",
+                    "commercial/deployment/install.py",
                 }
+                or (
+                    path.parent.as_posix() == "commercial/deployment"
+                    and path.suffix in {".service", ".timer"}
+                )
             ):
                 files[name] = source.read(name)
     for folder in ("commercial/web/dist", "commercial/web/portal/dist"):

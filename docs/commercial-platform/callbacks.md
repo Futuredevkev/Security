@@ -24,7 +24,8 @@ their portal or at the counter.
    the staff and portal origins.
 2. Start it next to the other two processes, under the same account:
    `python -m commercial.callbacks /private/commercial.json --port 8767`.
-   It listens on 127.0.0.1 only.
+   It listens on 127.0.0.1 only. The [installer](deployment.md) registers it as
+   `commercial-callbacks.service`.
 3. Point an HTTPS gateway at it and forward only `/callbacks/`.
 4. Register the addresses with each provider.
 

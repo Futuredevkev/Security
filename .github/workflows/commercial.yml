@@ -124,6 +124,32 @@ jobs:
           path: commercial/web/test-results/
           retention-days: 7
 
+  install:
+    name: Commercial - Install Rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+      - run: npm ci
+        working-directory: ./commercial/web
+      - name: Build staff app and customer portal
+        run: npm run build
+        working-directory: ./commercial/web
+      # The runner is discarded afterward, so the rehearsal may use it
+      - name: Install, update and undo with real services
+        run: |
+          python3 commercial/deployment/package.py . "$RUNNER_TEMP/release.zip"
+          sudo mkdir /mnt/rehearsal
+          sudo mount -t tmpfs -o mode=1777 tmpfs /mnt/rehearsal
+          sudo DISPOSABLE_MACHINE=yes /usr/bin/python3 \
+            commercial/deployment/rehearse_install.py \
+            "$RUNNER_TEMP/release.zip" /mnt/rehearsal
+
   sensor_tests:
     name: Sensors - Python Tests
     runs-on: ubuntu-latest

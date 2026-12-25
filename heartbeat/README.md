@@ -41,8 +41,18 @@ python3 -m heartbeat.receiver /etc/heartbeat/config.json
 ```
 
 The program listens on 127.0.0.1, port 8790. Put a reverse proxy with a valid
-certificate in front of it and forward only `/heartbeat`. Keep it running with
-the service manager of the system, under an account without other privileges.
+certificate in front of it and forward only `/heartbeat`.
+
+To keep it running with systemd, copy this folder to `/opt/heartbeat/heartbeat`:
+
+```sh
+sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin heartbeat
+sudo chown -R root:heartbeat /etc/heartbeat
+sudo chmod 750 /etc/heartbeat
+sudo chmod 640 /etc/heartbeat/config.json
+sudo cp /opt/heartbeat/heartbeat/heartbeat.service /etc/systemd/system/
+sudo systemctl enable --now heartbeat
+```
 
 ## Configure the recorder
 

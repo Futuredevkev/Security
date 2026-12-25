@@ -19,6 +19,7 @@ from uuid import uuid4
 
 from pydantic import Field
 
+from . import backup
 from .db import DatabaseBusy, InvalidDatabase
 from .models import Identifier, Input, TelegramSettings
 from .service import Service, Session
@@ -27,7 +28,9 @@ from .transport import build_ssl_context, decode_json_object, maturity_refusal
 
 logger = logging.getLogger(__name__)
 
-EventName = Literal["order.returned", "sale.disputed", "reward.attention"]
+EventName = Literal[
+    "order.returned", "sale.disputed", "reward.attention", "backup.attention"
+]
 Outcome = Literal["sent", "retry", "failed", "uncertain"]
 
 RESPONSIBLE = "responsible"
@@ -45,11 +48,13 @@ _TEXT: dict[str, dict[str, str]] = {
         "order.returned": "Se devolvió un pedido al vendedor. Revisalo en Ventas, Pedidos.",
         "sale.disputed": "Un vendedor no está de acuerdo con una venta asignada. Revisalo en Ventas, Pedidos.",
         "reward.attention": "No se pudo confirmar el aviso de un premio. Revisalo en Ventas, Campañas.",
+        "backup.attention": "Falta una copia de seguridad reciente. Revisalo en Estado del sistema.",
     },
     "en": {
         "order.returned": "An order was returned to its seller. Check it in Sales, Orders.",
         "sale.disputed": "A seller disputes an assigned sale. Check it in Sales, Orders.",
         "reward.attention": "A reward notice could not be confirmed. Check it in Sales, Campaigns.",
+        "backup.attention": "A recent backup is missing. Check it in System health.",
     },
 }
 
@@ -122,6 +127,41 @@ def collect_rewards(service: Service, now: int) -> None:
                 reason=row["state"],
                 now=now,
             )
+
+
+def collect_backups(service: Service, now: int) -> None:
+    """Tell each owner once when scheduled copies fail or stop arriving."""
+    report = backup.health(service.settings.backup, now)
+    for name in ("commercial", "video"):
+        state = report.get(name)
+        if state is None or state["state"] == "ok":
+            continue
+        # The same missing copy is one problem until another copy succeeds
+        occurrence = str(state["last_success"] or 0)
+        query = """SELECT o.id AS org, min(b.id) AS branch FROM organizations o
+            JOIN branches b ON b.organization_id=o.id
+            WHERE NOT EXISTS(SELECT 1 FROM staff_notice s
+                WHERE s.event='backup.attention' AND s.organization_id=o.id
+                AND s.subject=o.id||? AND s.occurrence=?)
+            GROUP BY o.id"""
+        params = (":" + name, occurrence)
+        with service.store() as store:
+            if store.conn.execute(query, params).fetchone() is None:
+                continue
+        with service.store(write=True) as store:
+            for row in store.conn.execute(query, params).fetchall():
+                record(
+                    store.conn,
+                    chats=service.settings.telegram,
+                    org=row["org"],
+                    branch=row["branch"],
+                    event="backup.attention",
+                    audience=OWNER,
+                    subject=f"{row['org']}:{name}",
+                    occurrence=occurrence,
+                    reason=state["error"] or state["state"],
+                    now=now,
+                )
 
 
 def execute(service: Service, session: Session, cmd: Command) -> Row:
@@ -302,8 +342,8 @@ class Notifier:
         self._thread = Thread(target=self._run, name="staff-notices", daemon=True)
 
     def start(self) -> None:
-        """Run only where the store sells."""
-        if self._service.settings.sales:
+        """Run only where the store sells or schedules copies."""
+        if self._service.settings.sales or self._service.settings.backup:
             self._thread.start()
 
     def stop(self) -> None:
@@ -322,6 +362,7 @@ class Notifier:
                     continue
                 now = int(time.time())
                 collect_rewards(self._service, now)
+                collect_backups(self._service, now)
                 # Telegram allows about one message per second in a chat
                 if deliver(self._service, now=now):
                     delay = 1.5

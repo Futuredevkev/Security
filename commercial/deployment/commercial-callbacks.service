@@ -1,0 +1,34 @@
+[Unit]
+Description=Message provider callbacks
+After=network.target commercial.service
+
+[Service]
+Type=simple
+ExecStart=/opt/commerce/current/.venv/bin/python -B -m commercial.callbacks /etc/commerce/private.json
+Restart=on-failure
+# Invalid settings do not improve by trying again
+RestartPreventExitStatus=2
+RestartSec=10s
+TimeoutStopSec=20s
+User=commerce
+Group=commerce
+WorkingDirectory=/opt/commerce/current
+StateDirectory=commerce
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CPUQuota=25%
+MemoryHigh=192M
+MemoryMax=256M
+TasksMax=64
+IOWeight=20
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

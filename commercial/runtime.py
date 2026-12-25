@@ -3,8 +3,10 @@
 import logging
 import shutil
 import sqlite3
+import time
 from threading import Lock
 
+from . import backup
 from .db import DatabaseBusy, InvalidDatabase
 from .insights.engine import Engine
 from .mqtt import Adapter
@@ -120,6 +122,7 @@ class Runtime:
             settings = self.service.settings
             return {
                 "ready": self.space_available(),
+                "backup": backup.health(settings.backup, int(time.time())),
                 "mqtt": status,
                 "storage": {
                     "free_mb": self._available_mb(),

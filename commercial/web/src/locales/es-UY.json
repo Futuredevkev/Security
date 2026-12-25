@@ -169,6 +169,31 @@
   "configured": "El operador administra las credenciales de la fuente en la configuración del servidor.",
   "notConfigured": "Pedile al operador que configure una fuente MQTT en el servidor antes de activar la recepción de eventos.",
   "installation": "Instalación",
+  "backup": {
+    "title": "Copias de seguridad",
+    "off": "Las copias automáticas no están configuradas en esta computadora. Si falla el disco, se pierde todo.",
+    "commercial": "Ventas, clientes y configuración del comercio",
+    "video": "Cámaras: incidentes y eventos",
+    "last": "Última copia comprobada: {{when}}",
+    "never": "Todavía no hay una copia completa",
+    "sameDisk": "Las copias quedan solo en esta computadora. Un robo o una falla del disco también se las llevaría. Agregá otro disco.",
+    "state": {
+      "ok": "Al día",
+      "late": "Atrasada",
+      "failed": "Falló el último intento"
+    },
+    "error": {
+      "failed": "No se pudo hacer la copia. Pedile a tu técnico que revise el registro del servicio.",
+      "space": "No hay espacio libre suficiente para la copia.",
+      "damaged": "La base o su copia no pasó la comprobación. No borres copias anteriores y llamá a tu técnico.",
+      "source_missing": "No se encontró un archivo para copiar.",
+      "repeated": "Dos copias empezaron al mismo tiempo.",
+      "external_missing": "El disco externo no está conectado. La copia en esta computadora se hizo.",
+      "external_space": "El disco externo está lleno. La copia en esta computadora se hizo.",
+      "external_damaged": "La copia en el disco externo salió distinta. Cambiá ese disco.",
+      "external_failed": "No se pudo escribir en el disco externo. La copia en esta computadora se hizo."
+    }
+  },
   "storage": {
     "free_mb": "Espacio disponible (MiB)",
     "reserve_mb": "Reserva de escritura (MiB)",
@@ -977,6 +1002,7 @@
     "event": {
       "order_returned": "Te devolvieron un pedido",
       "sale_disputed": "Un vendedor no está de acuerdo con una venta asignada",
+      "backup_attention": "Falta una copia de seguridad reciente. Revisá Estado del sistema",
       "reward_attention": "No se pudo confirmar el aviso de un premio"
     }
   },

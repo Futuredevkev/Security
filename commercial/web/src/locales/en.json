@@ -169,6 +169,31 @@
   "configured": "The operator manages source credentials in the server configuration.",
   "notConfigured": "Ask the operator to configure an MQTT source on the server before enabling event collection.",
   "installation": "Installation",
+  "backup": {
+    "title": "Backups",
+    "off": "Automatic backups are not set up on this computer. If the disk fails, everything is lost.",
+    "commercial": "Sales, customers and settings of the store",
+    "video": "Cameras: incidents and events",
+    "last": "Last checked copy: {{when}}",
+    "never": "No complete copy yet",
+    "sameDisk": "The copies stay on this computer only. A theft or a disk failure would also take them. Add another disk.",
+    "state": {
+      "ok": "Up to date",
+      "late": "Overdue",
+      "failed": "The last attempt failed"
+    },
+    "error": {
+      "failed": "The copy could not be made. Ask your technician to check the service log.",
+      "space": "There is not enough free space for the copy.",
+      "damaged": "The database or its copy did not pass the check. Do not delete older copies and call your technician.",
+      "source_missing": "A file to copy was not found.",
+      "repeated": "Two copies started at the same time.",
+      "external_missing": "The external disk is not connected. The copy on this computer was made.",
+      "external_space": "The external disk is full. The copy on this computer was made.",
+      "external_damaged": "The copy on the external disk came out different. Replace that disk.",
+      "external_failed": "The external disk could not be written. The copy on this computer was made."
+    }
+  },
   "storage": {
     "free_mb": "Free space (MiB)",
     "reserve_mb": "Write reserve (MiB)",
@@ -977,6 +1002,7 @@
     "event": {
       "order_returned": "An order was returned to you",
       "sale_disputed": "A seller disputes an assigned sale",
+      "backup_attention": "A recent backup is missing. Check System health",
       "reward_attention": "A reward notice could not be confirmed"
     }
   },
