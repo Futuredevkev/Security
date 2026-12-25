@@ -1,12 +1,7 @@
-"""One notice each morning with the previous day of every branch, for owners."""
+"""Figures and text of the previous day of a branch, for its owner."""
 
-import json
 import sqlite3
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
 
-from . import staff_notices
-from .service import Service
 from .store import Row
 
 _TEXT = {
@@ -96,58 +91,6 @@ def figures(
     if not (sales or cash or left_open or pending):
         return None
     return dict(day=day, sales=sales, cash=cash, open=left_open, pending=pending)
-
-
-def collect(service: Service, now: int) -> None:
-    """Leave one notice for each branch once the chosen hour has passed."""
-    settings = service.settings
-    if settings.owner_summary is None or not settings.sales:
-        return
-    with service.store() as store:
-        organizations = store.conn.execute(
-            "SELECT id,timezone FROM organizations"
-        ).fetchall()
-    for org in organizations:
-        zone = ZoneInfo(org["timezone"])
-        local = datetime.fromtimestamp(now, zone)
-        if local.hour < settings.owner_summary.hour:
-            continue
-        today = local.replace(hour=0, minute=0, second=0, microsecond=0)
-        # Midnight by midnight, because some days do not last 24 hours
-        start = today - timedelta(days=1)
-        day = start.date().isoformat()
-        query = """SELECT b.id FROM branches b WHERE b.organization_id=?
-            AND NOT EXISTS(SELECT 1 FROM staff_notice s WHERE s.event='summary.daily'
-                AND s.subject=b.id AND s.occurrence=?) ORDER BY b.id"""
-        found = []
-        with service.store() as store:
-            for (branch,) in store.conn.execute(query, (org["id"], day)).fetchall():
-                data = figures(
-                    store.conn,
-                    (org["id"], branch),
-                    day,
-                    int(start.timestamp()),
-                    int(today.timestamp()),
-                    bool(settings.portal_origin),
-                )
-                if data:
-                    found.append((branch, data))
-        if not found:
-            continue
-        with service.store(write=True) as store:
-            for branch, data in found:
-                staff_notices.record(
-                    store.conn,
-                    chats=settings.telegram,
-                    org=org["id"],
-                    branch=branch,
-                    event="summary.daily",
-                    audience=staff_notices.OWNER,
-                    subject=branch,
-                    occurrence=day,
-                    reason=json.dumps(data),
-                    now=now,
-                )
 
 
 def text(branch: str, data: Row, language: str) -> str:

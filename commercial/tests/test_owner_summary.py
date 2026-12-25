@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
-from commercial import owner_summary, staff_notices
+from commercial import staff_notices
 from commercial.models import OwnerSummary, TelegramSettings
 from commercial.service import Service
 from commercial.staff_notices import Reply
@@ -53,10 +53,10 @@ class TestOwnerSummary(SalesFixture):
         self.call("purchase", **TICKET)
         # 500 to open plus 150 in cash, and 10 are missing
         self.call("close", declared=64000, reason="Count")
-        owner_summary.collect(self.service, self.morning - 3600)
+        staff_notices.collect_summaries(self.service, self.morning - 3600)
         self.assertEqual(self.notices(), [])
         for _ in range(2):
-            owner_summary.collect(self.service, self.morning)
+            staff_notices.collect_summaries(self.service, self.morning)
         (notice,) = self.notices()
         data = json.loads(notice["reason"])
         self.assertEqual(
@@ -85,7 +85,7 @@ class TestOwnerSummary(SalesFixture):
 
     def test_only_the_owner_reads_it_and_an_open_register_shows(self) -> None:
         now = int(time.time())
-        owner_summary.collect(self.service, self.morning)
+        staff_notices.collect_summaries(self.service, self.morning)
         (notice,) = self.notices()
         self.assertEqual(json.loads(notice["reason"])["open"], 1)
         self.assertGreater(self.morning, now)
@@ -96,8 +96,8 @@ class TestOwnerSummary(SalesFixture):
     def test_quiet_branches_and_stores_without_it_stay_silent(self) -> None:
         self.call("close", declared=50000)
         two_days = self.morning + 86400
-        owner_summary.collect(self.service, two_days)
-        owner_summary.collect(Service(self.config), self.morning)
+        staff_notices.collect_summaries(self.service, two_days)
+        staff_notices.collect_summaries(Service(self.config), self.morning)
         self.assertEqual(self.notices(), [])
 
     def test_the_figures_never_reach_the_store_chat(self) -> None:
