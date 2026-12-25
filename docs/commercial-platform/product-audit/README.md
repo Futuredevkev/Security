@@ -1,0 +1,154 @@
+# Product audit record
+
+Durable state of the audit. Resume from this file, not from chat history.
+Owner-facing proposals, in Spanish: [propuestas.md](propuestas.md).
+Last updated December 25, 2026.
+
+## Resume procedure
+
+1. Read this file, then `git status --short --branch` and `git log --oneline -5`.
+2. Compare the branch table with `git branch -vv`. Git wins over this file.
+3. Continue from [Next tasks](#next-tasks). Do not repeat areas marked read
+   unless their files changed since the recorded commit.
+4. Mark work complete only with a command result or a file reference.
+5. Update this file before ending a session, after each branch and before
+   context runs low.
+
+This record lives on `docs/product-audit`. From another branch, read it with
+`git show docs/product-audit:docs/commercial-platform/product-audit/README.md`.
+Do not push this branch without the owner's approval. The remote is public and
+this record lists unresolved weaknesses.
+
+## Purpose and objectives
+
+A locally operated product for small stores, starting in Salto, Uruguay. It is
+installed company by company and has two independent halves.
+
+| Half | Problem | Success |
+| --- | --- | --- |
+| Security (Frigate fork plus `frigate/security_alerts`, `sensors`) | Video is recorded but nobody reacts in time | An authorized person takes each incident, with a traceable outcome |
+| Commerce (`commercial`) | The owner lacks a private view of sales, visits, loyalty and staff incentives | Complete, understandable and recoverable journeys around a real sale |
+
+Principles stated by the owner: no mandatory cloud, each half works without the
+other and without AI, separate permissions and data, people decide, and every
+improvement is reversible. Success is measured by complete journeys, not by the
+number of modules.
+
+Intended maturity: a professional, installable product. Demonstrated maturity:
+broad automated coverage on synthetic data. No field trial, real provider
+delivery, real POS or physical sensor has been demonstrated.
+
+Documented exclusions: replacement POS, tax invoicing, ERP, payroll, SaaS,
+payments, biometric tracking, calls to emergency services, and autonomous
+physical or employment decisions.
+
+Sources: `continuation-pack/mandato-original.txt`, [roadmap](../roadmap.md),
+[architecture](../architecture.md), [privacy](../privacy.md),
+[pilot rehearsal](../phase-13.md), and two owner briefs kept outside this
+repository (`PROMPT_ANTIGRAVITY_*.md` in the parent folder).
+
+## Repository and history
+
+| Point | Commit | Meaning |
+| --- | --- | --- |
+| Upstream base | `aa063a28d` | Frigate dev, 644 commits past v0.18.4 |
+| Stable alerts | `b0c13d07b` | First security automation |
+| Audited base | `d6ad3c915` | Includes AUDIT-01 to AUDIT-11 |
+
+Main branch: `feat/security-automation-suite`. At audit time every local branch
+was contained in the working branch. Only Dependabot remotes were unmerged.
+
+## Architecture found
+
+- Frigate dispatcher -> `SecurityService` -> private SQLite (incidents, jobs,
+  append-only journal) -> channel workers.
+- `commercial` staff app (8765) and customer portal (8766) are separate
+  processes over one SQLite file, schema 21. They never import `frigate`.
+- MQTT is the only path from cameras to commercial Insights.
+- `local_ai.py` is the only shared module.
+
+## Coverage
+
+Depth: **R** relevant code read, **S** searched or sampled, **D** documentation
+only, **T** existing tests executed. T does not imply that code was reviewed.
+
+| Area | Depth | Notes |
+| --- | --- | --- |
+| `frigate/security_alerts/{config,store,service,policy,channels}.py` | R, T | 33 tests |
+| `frigate/api/security_alerts.py` | R, T | Every route requires a named administrator |
+| `frigate/security_alerts/{coverage,learning,habits,review_policy}.py` | S, T | Learning accepts dry-run cases only |
+| `frigate/comms/webpush.py`, `frigate/notices` | S, T | Push topics confirmed |
+| `sensors/` | S, D, T | Bridge input confirmed |
+| `commercial/reward_*`, `contact_preferences.py` | S, T | Main audit covered delivery paths |
+| `commercial/{sales,orders,campaigns,incentives,team,loyalty}.py` | S, T | Not reviewed line by line |
+| `commercial/insights/` | S, D, T | Forecast mathematics not reviewed |
+| `commercial/web/src`, `web/src` additions | S, T | Browser runs on the audited base |
+| Upstream Frigate outside the fork | T | Not audited |
+| Live providers, hardware, Linux service install | None | Not verifiable here |
+
+## Confirmed findings
+
+IDs match [propuestas.md](propuestas.md), which holds impact, dependencies,
+effort and consequences. Technical findings keep their original IDs.
+
+| ID | Class | Evidence |
+| --- | --- | --- |
+| F01 | Critical | `web/src` calls only `security-alerts/learning`. The chat can list incidents when asked. No screen acknowledges them or changes the mode. The Sensors page serves the lab only. |
+| F02 | Critical | `store.py:notify` sets `notified` before sending (A5). Partial fix on its own branch. |
+| F03 | Critical | `unexpected_restart` is created only after the host returns. No outbound heartbeat found. |
+| F04 | Important | `api/security_alerts.py:operator` requires admin. One email recipient. Voice contacts are global. |
+| F05 | Important | No settings screen references `security_alerts`. |
+| F06 | Important | `webpush.py:publish` handles reviews, triggers, camera monitoring and tests, not incidents. |
+| F07 | Important | No retention hold or export link in `frigate/security_alerts`. Media follows normal recording retention. |
+| F08 | Important | `sabotage` is rejected by `config.py:validate_rule`. `ImageCheck` is used only by the learning API. |
+| F09 | Important | Campaign, team and import text says synthetic only. No per-feature readiness state exists. |
+| F10 | Important | `import_inputs.py` accepts csv, xlsx, ocr and simulated `pos-v1`. |
+| F11 | Important | Commercial backup is a manual command. Alert storage has documentation only. |
+| F12 | Important | Private JSON written by hand. One systemd unit, none for the portal (M11). |
+| F13 | Important | A3, A4, M1 to M4. Provider callbacks have no production caller. |
+| F14 | Recommended | `commercial/web/portal/index.html` has no web app manifest. |
+| F15 | Recommended | `api/learning.py` rejects cases that are not dry run. |
+| F16 | Recommended | `sensors/bridge.py` receives camera motion only. No network intake found. |
+| F17 | Recommended | No scheduled owner summary found. |
+| F18 | Recommended | `local-ai.md` records no approved runtime or weights. |
+| F19 to F21 | Optional | Suggestions without a documented requirement. |
+
+Technical findings A3, A5, M1 to M11 remain open unless a branch below resolves
+them. A6 is resolved on `fix/login-rate-limit`.
+
+## Decisions and criteria
+
+- Labels separate documented requirements, justified needs and suggestions.
+- Critical is reserved for breaking the chain detect, notify, attend, resolve.
+- Two outboxes stay separate. Only provider transport is shared.
+- Commerce must not inherit camera access. Any link to video opens under the
+  recorder's own session.
+- Real channels stay off until an authorized pilot.
+- No merges, force pushes, resets, cleans or branch deletion.
+
+## Progress
+
+| Branch | State |
+| --- | --- |
+| `test/commercial-ci` | Complete, pushed. Remote CI result not checked. |
+| `fix/login-rate-limit` | Complete, pushed at `99c706346`. 388 tests, mypy and Ruff passed. Browser tests not run on this change. |
+| `fix/security-alert-delivery` | Partial, local only at `124cd930b`. Existing 33 alert and 18 lab tests pass. New states are not wired to the service, API, notices or docs, and have no tests of their own. |
+| `docs/product-audit` | This record, local only. |
+
+Implementation is paused until the owner approves the updated plan.
+
+## Still to investigate
+
+- Correlation between native reviews and incidents, required before F06.
+- iPhone behavior of the customer portal, on a physical device.
+- Which POS and export formats candidate stores use.
+- Remote CI result for the pushed branches.
+- Uruguayan retention and registration duties, with local counsel. A web search
+  returned no Uruguayan source.
+
+## Next tasks
+
+1. Owner reviews [propuestas.md](propuestas.md) and approves, removes or
+   reorders items.
+2. Record the decision here.
+3. Finish `fix/security-alert-delivery`, then follow the approved order.

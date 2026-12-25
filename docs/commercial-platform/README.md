@@ -40,3 +40,6 @@ and the [fictional store pilot](phase-13.md). Field validation remains open.
 See the [desktop CPU and NVIDIA comparison](desktop-rtx4060.md).
 
 For rewards, private profiles, optional contact channels, schema 20 recovery validation, and the transversal operational flow audit, see [rewards-contact-design.md](rewards-contact-design.md), [private-profiles.md](private-profiles.md), [reward-notices.md](reward-notices.md), [rewards-operations-guide.md](rewards-operations-guide.md), and [operational-flow-audit.md](operational-flow-audit.md).
+
+See the [product audit record](product-audit/README.md) for purpose, coverage,
+open findings and the next task.
