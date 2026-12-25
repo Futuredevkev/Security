@@ -216,7 +216,11 @@ class SecurityService(Communicator):
         raise_notice(
             f"security_alert_{problem}",
             scope=incident,
-            params={"camera": item["camera"], "category": item["category"]},
+            params={
+                "camera": item["camera"],
+                "category": item["category"],
+                "incident": incident,
+            },
         )
 
     def evaluate(self, rule: Rule, event: Record) -> None:

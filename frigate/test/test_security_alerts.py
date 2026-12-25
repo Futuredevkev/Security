@@ -434,6 +434,45 @@ class TestSecurityAlerts(TestCase):
                 self.assertEqual(resp.status_code, 200)
                 self.assertNotIn("123:fixture", resp.text)
 
+    def test_api_lists_open_incidents_and_clears_override(self) -> None:
+        svc = self.svc
+        closed = self.alarm(svc)
+        svc.repo.action(closed, "resolve", "admin/owner")
+        opened = svc.repo.detect("cam", "door", "intrusion", "high")
+        app = FastAPI()
+        app.include_router(router)
+        app.frigate_config = SimpleNamespace(auth=SimpleNamespace(enabled=True))
+        app.dispatcher = SimpleNamespace(comms=[svc])
+        client = TestClient(app, headers=ADMIN)
+        base = "/security-alerts"
+        listed = {
+            status: [
+                item["id"]
+                for item in client.get(f"{base}/incidents?status={status}").json()
+            ]
+            for status in ("all", "open", "closed")
+        }
+        self.assertEqual(
+            listed, {"all": [opened, closed], "open": [opened], "closed": [closed]}
+        )
+        item = client.get(f"{base}/incidents?status=open").json()[0]
+        self.assertEqual(
+            [item[k] for k in ("camera", "zone", "category", "severity", "delivery")],
+            ["cam", "door", "intrusion", "high", "none"],
+        )
+        self.assertEqual(client.get(f"{base}/health").json()["open"], 1)
+        client.post(f"{base}/mode", json={"mode": "armed_away", "ttl_seconds": 60})
+        self.assertEqual(client.get(f"{base}/mode").json()["mode"], "armed_away")
+        for _ in range(2):
+            reply = client.delete(f"{base}/mode").json()
+            self.assertEqual((reply["mode"], reply["override"]), ("disarmed", None))
+        self.assertEqual(
+            len(
+                svc.repo.rows("SELECT 1 FROM journal WHERE action='override_cleared'")
+            ),
+            1,
+        )
+
     def test_api_rejects_disabled_auth_and_missing_service(self) -> None:
         app = FastAPI()
         app.include_router(router)
@@ -692,7 +731,7 @@ class TestSecurityAlerts(TestCase):
         notice.assert_called_once_with(
             "security_alert_undelivered",
             scope=i,
-            params={"camera": "cam", "category": "intrusion"},
+            params={"camera": "cam", "category": "intrusion", "incident": i},
         )
         self.assertFalse(svc.work("webhook"))
         self.assertEqual(svc.repo.delivery(i), "failed")

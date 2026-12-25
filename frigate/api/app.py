@@ -309,6 +309,9 @@ def config(request: Request):
         if visible_sites(request):
             config["sensor_console"] = True
 
+    if is_admin and config_obj.security_alerts.enabled and config_obj.auth.enabled:
+        config["security_incidents"] = True
+
     # hide environment_vars, the notification email and ffmpeg args (which
     # can carry auth headers) from non-admin users
     if not is_admin:

@@ -182,6 +182,15 @@ An optional public_url must point at authenticated Frigate. Keep 5000 private.
 A Telegram clip button is added by editing the original message after recording
 is available. The retry window is finite. Long events may outlast it.
 
+## Incident inbox
+
+Named administrators open Incidents from the main navigation when security
+alerts and authentication are enabled. The page refreshes every five seconds
+and says so when the connection is lost. It shows the current mode, open
+incidents, delivery results, the next scheduled call and the history. It
+records decisions and changes the mode for a limited time. It never activates
+a relay. Everything is served by the recorder, so it works without internet.
+
 ## API and transport contracts
 
 Use the authenticated admin session on 8971 with the normal Frigate CSRF
@@ -191,9 +200,10 @@ headers. Internal anonymous admins are rejected. All paths below use
 | Method and suffix | Contract |
 | --- | --- |
 | GET /mode | Effective mode, active override and dry_run |
+| DELETE /mode | End the override and follow the schedule |
 | POST /mode | JSON {"mode":"armed_home","ttl_seconds":900}, TTL 1 to 86400 |
 | GET /health | Latest signals, sustained failures, queue depth, dropped updates and open incidents that are undelivered or unattended |
-| GET /incidents and GET /audit | limit 1 to 100 and offset, newest first |
+| GET /incidents and GET /audit | limit 1 to 100 and offset, newest first. Incidents also accept status all, open or closed |
 | GET /incidents/{id} | Evidence, delivery summary, journal entries and outbox |
 | POST /incidents/{id}/{action} | ack, false_alarm, confirm_threat, resolve, silence or deterrence |
 | POST /test-notification | Rate-limited test with no automatic call |

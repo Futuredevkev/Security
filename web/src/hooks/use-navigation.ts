@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { isDesktop } from "react-device-detect";
 import { FaCompactDisc, FaVideo } from "react-icons/fa";
 import { IoSearch } from "react-icons/io5";
-import { LuConstruction } from "react-icons/lu";
+import { LuConstruction, LuSiren } from "react-icons/lu";
 import { MdCategory, MdChat, MdVideoLibrary } from "react-icons/md";
 import { TbFaceId } from "react-icons/tb";
 import useSWR from "swr";
@@ -20,6 +20,7 @@ export const ID_PLAYGROUND = 5;
 export const ID_FACE_LIBRARY = 6;
 export const ID_CLASSIFICATION = 7;
 export const ID_CHAT = 8;
+export const ID_INCIDENTS = 9;
 
 export default function useNavigation(
   variant: "primary" | "secondary" = "primary",
@@ -47,6 +48,14 @@ export default function useNavigation(
           icon: MdVideoLibrary,
           title: "menu.review",
           url: "/review",
+        },
+        {
+          id: ID_INCIDENTS,
+          variant,
+          icon: LuSiren,
+          title: "menu.incidents",
+          url: "/incidents",
+          enabled: isAdmin && config?.security_incidents === true,
         },
         {
           id: ID_EXPLORE,
@@ -95,6 +104,12 @@ export default function useNavigation(
           enabled: isDesktop && isAdmin && chatAvailable,
         },
       ] as NavData[],
-    [config?.face_recognition?.enabled, chatAvailable, variant, isAdmin],
+    [
+      config?.face_recognition?.enabled,
+      config?.security_incidents,
+      chatAvailable,
+      variant,
+      isAdmin,
+    ],
   );
 }

@@ -70,6 +70,7 @@ def security_mode(svc: Service) -> Record:
         "mode": svc.policy.mode(override),
         "override": override,
         "dry_run": svc.config.dry_run,
+        "now": svc.clock(),
     }
 
 
@@ -83,12 +84,25 @@ def override_mode(body: Override, svc: Service, actor: Actor) -> Record:
     return security_mode(svc)
 
 
+@router.delete("/mode")
+def clear_mode(svc: Service, actor: Actor) -> Record:
+    """End a temporary override and follow the schedule again."""
+    with svc.repo.transaction():
+        if svc.repo.load("override"):
+            svc.repo.save("override", None)
+            svc.repo.audit("", "override_cleared", actor)
+    return security_mode(svc)
+
+
 @router.get("/health")
 def security_health(svc: Service) -> Record:
     """Return latest health readings and debounced failures."""
     return {
         "signals": svc.watch.status.copy(),
         "failed": sorted(svc.watch.failed.copy()),
+        "open": svc.repo.rows(
+            "SELECT count(*) AS n FROM incidents WHERE state NOT IN ('resolved','false_alarm')"
+        )[0]["n"],
         "queued": svc.inbox.qsize(),
         "dropped": svc.dropped,
         "undelivered": svc.repo.unresolved("undelivered"),
@@ -97,10 +111,25 @@ def security_health(svc: Service) -> Record:
 
 
 @router.get("/incidents")
-def incidents(svc: Service, limit: Limit = 25, offset: Offset = 0) -> list[Record]:
+def incidents(
+    svc: Service,
+    limit: Limit = 25,
+    offset: Offset = 0,
+    status: Literal["all", "open", "closed"] = "all",
+) -> list[Record]:
     """List incidents in reverse chronological order."""
+    where = {
+        "all": "",
+        "open": "WHERE state NOT IN ('resolved','false_alarm')",
+        "closed": "WHERE state IN ('resolved','false_alarm')",
+    }[status]
     items = svc.repo.rows(
-        "SELECT id,scope,state,created FROM incidents ORDER BY created DESC,rowid DESC LIMIT ? OFFSET ?",
+        "SELECT id,scope,state,created,"
+        "json_extract(data,'$.camera') AS camera,"
+        "json_extract(data,'$.zone') AS zone,"
+        "json_extract(data,'$.category') AS category,"
+        "json_extract(data,'$.severity') AS severity "
+        f"FROM incidents {where} ORDER BY created DESC,rowid DESC LIMIT ? OFFSET ?",
         limit,
         offset,
     )
@@ -126,6 +155,7 @@ def incident_detail(incident_id: IncidentId, svc: Service) -> Record:
         except KeyError as exc:
             raise HTTPException(404, "Incident not found") from exc
         item["delivery"] = svc.repo.delivery(incident_id)
+        item["now"] = svc.clock()
         item["history"] = svc.repo.rows(
             "SELECT * FROM journal WHERE incident=? ORDER BY seq", incident_id
         )

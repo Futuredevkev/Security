@@ -3711,6 +3711,27 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+    delete:
+      tags:
+        - Notifications
+      summary: Clear Mode
+      description: |-
+        **Access:** Admin role required.
+
+        End a temporary override and follow the schedule again.
+      operationId: clear_mode_security_alerts_mode_delete
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Clear Mode Security Alerts Mode Delete
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /security-alerts/health:
     get:
       tags:
@@ -3762,6 +3783,17 @@ paths:
             minimum: 0
             default: 0
             title: Offset
+        - name: status
+          in: query
+          required: false
+          schema:
+            enum:
+              - all
+              - open
+              - closed
+            type: string
+            default: all
+            title: Status
       responses:
         '200':
           description: Successful Response
