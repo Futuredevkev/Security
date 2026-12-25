@@ -113,8 +113,9 @@ effort and consequences. Technical findings keep their original IDs.
 | F18 | Recommended | `local-ai.md` records no approved runtime or weights. |
 | F19 to F21 | Optional | Suggestions without a documented requirement. |
 
-Technical findings A3, A4, M1 to M9 and M11 remain open unless a branch below
-resolves them. A6 is resolved on `fix/login-rate-limit`.
+This table describes the audited base. The branches under Progress resolve every
+finding except F10, F16 and F18, which wait for something external, and F19 to
+F21, which were not requested. For F13, customers still get no Telegram notices.
 
 ## Decisions and criteria
 
@@ -142,7 +143,11 @@ resolves them. A6 is resolved on `fix/login-rate-limit`.
 | `feature/security-responders` | Complete, pushed at `f80cc69b2`. Resolves F04. 86 alert, chat and console tests passed. |
 | `feature/security-incident-channels` | Complete, pushed at `ec13ca60b`. Resolves F06. Alert, web push and configuration tests passed. No real provider or device used. |
 | `feature/security-rule-editor` | Complete, pushed at `5abd6d08d`. Resolves F05. Settings, navigation and command menu browser tests passed. |
-| `feature/commercial-navigation` | In progress, uncommitted. Covers M5 to M8, F09, F14 and the native confirmations. |
+| `feature/commercial-navigation` | Complete, pushed at `9c3f66936`. Resolves M5 to M8, F09 and F14. |
+| `chore/operations-docs` | Complete, pushed at `4496362ab`. Resolves M11, F11 and F12. Installation rehearsed with systemd on Debian 12 and on GitHub's Ubuntu runner. |
+| `feature/camera-tamper` | Complete, pushed at `2d7701621`. Resolves F08. Measured on simulated changes only. |
+| `feature/alarm-feedback` | Complete, pushed at `6684a4c49`. Resolves F15. Also fixes browser tests that failed on Linux. First green remote CI run. |
+| `feature/owner-summary` | Complete, pushed at `f89385001`. Resolves F17. Final validation in progress. |
 | `docs/product-audit` | This record, local only. |
 
 The owner approved the updated plan in full on December 25, 2026, with an
@@ -152,16 +157,22 @@ owner-operated receiver outside the store as the default for F03.
 
 - iPhone behavior of the customer portal, on a physical device.
 - Which POS and export formats candidate stores use.
-- Remote CI result for the pushed branches.
 - Uruguayan retention and registration duties, with local counsel. A web search
   returned no Uruguayan source.
 
+## Known limits
+
+- Remote CI failed from `test/commercial-ci` to `feature/camera-tamper` on the
+  commercial browser tests. The causes were a missing test dependency and races
+  in the tests, both fixed in later branches, not in those.
+- `test_staff_chat.StaffChat.test_privacy` failed once on a slow Linux
+  container. The cause is unknown.
+- The callback service was never seen answering with a valid configuration, and
+  `--video-compose` of the installer was not run.
+- No real provider, USB disk, iPhone, sensor, POS or camera over several days.
+
 ## Next tasks
 
-1. Finish the commercial navigation branch: browser tests, documents, push.
-2. Continue with stages 14 to 17 of [propuestas.md](propuestas.md#plan-actualizado),
-   each on a new branch from the previous one.
-3. Run the full recorder suite and both full browser suites. Neither has run
-   since stage 3.
-4. Deliver the final report. State that customers get no Telegram notices, and
-   that no real provider, iPhone, sensor or POS was tested.
+1. Finish the validation of `feature/owner-summary`: both full browser suites
+   and the full recorder suite.
+2. Deliver the final report.
