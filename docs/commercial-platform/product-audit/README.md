@@ -135,7 +135,8 @@ them. A6 is resolved on `fix/login-rate-limit`.
 | `fix/security-alert-delivery` | Partial, local only at `124cd930b`. Existing 33 alert and 18 lab tests pass. New states are not wired to the service, API, notices or docs, and have no tests of their own. |
 | `docs/product-audit` | This record, local only. |
 
-Implementation is paused until the owner approves the updated plan.
+The owner approved the updated plan in full on December 25, 2026, with an
+owner-operated receiver outside the store as the default for F03.
 
 ## Still to investigate
 
@@ -148,7 +149,7 @@ Implementation is paused until the owner approves the updated plan.
 
 ## Next tasks
 
-1. Owner reviews [propuestas.md](propuestas.md) and approves, removes or
-   reorders items.
-2. Record the decision here.
-3. Finish `fix/security-alert-delivery`, then follow the approved order.
+1. Finish `fix/security-alert-delivery`: wire delivery states into the service,
+   API, notices, tests and docs.
+2. Follow the approved order in [propuestas.md](propuestas.md#plan-actualizado).
+   Update the progress table after each branch.
