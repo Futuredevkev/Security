@@ -29,8 +29,10 @@ from .portal_auth import Auth, Login, Register
 from .portal_service import Command, Proof, execute
 from .service import Refusal, Session
 from .store import Row
+from .throttle import DEVICE_SECONDS
 
 _COOKIE = "__Host-customer"
+_DEVICE = "__Host-customer-device"
 _DIST = Path(__file__).parent / "web" / "portal" / "dist"
 _PUBLIC_SW = Path(__file__).parent / "web" / "portal" / "public" / "sw.js"
 
@@ -174,8 +176,10 @@ def create_app(
     for error in (sqlite3.Error, DatabaseBusy, InvalidDatabase, OSError):
         app.add_exception_handler(error, unavailable)
 
-    def start(body: Login, response: Response) -> Row:
-        token, identity = auth.authenticate(body)
+    def start(body: Login, request: Request, response: Response) -> Row:
+        token, identity, device = auth.authenticate(
+            body, request.cookies.get(_DEVICE, "")
+        )
         response.set_cookie(
             _COOKIE,
             token,
@@ -184,17 +188,25 @@ def create_app(
             samesite="strict",
             max_age=auth.ttl,
         )
+        response.set_cookie(
+            _DEVICE,
+            device,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+            max_age=DEVICE_SECONDS,
+        )
         return identity
 
     @app.post("/api/v1/login")
-    def login(body: Login, response: Response) -> Row:
+    def login(body: Login, request: Request, response: Response) -> Row:
         """Issue a customer-only session."""
-        return start(body, response)
+        return start(body, request, response)
 
     @app.post("/api/v1/register")
-    def register(body: Register, response: Response) -> Row:
+    def register(body: Register, request: Request, response: Response) -> Row:
         """Exchange one invitation or in-person recovery proof."""
-        return start(body, response)
+        return start(body, request, response)
 
     @app.get("/api/v1/session")
     def session(request: Request) -> Row:

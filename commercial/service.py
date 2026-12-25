@@ -4,9 +4,6 @@ import hashlib
 import hmac
 import json
 import secrets
-import threading
-import time
-from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -21,6 +18,7 @@ from .insights.access import Access, revise
 from .insights.occupancy import Anchor, reconcile
 from .models import EditUser, Input, Integration, Login, NewUser, Settings, Setup
 from .store import Row, Store
+from .throttle import PasswordGate
 
 read_interrupted: ContextVar[Callable[[], bool] | None] = ContextVar(
     "read_interrupted", default=None
@@ -54,9 +52,7 @@ class Service:
             if settings.mqtt
             else ""
         )
-        self._gate = threading.BoundedSemaphore(2)
-        self._attempts: deque[float] = deque()
-        self._lock = threading.Lock()
+        self.gate = PasswordGate(self._secret, "staff-device", settings.auth_per_minute)
 
     @contextmanager
     def store(self, write: bool = False) -> Iterator[Store]:
@@ -85,24 +81,6 @@ class Service:
         # Preserve pre-order purchase fingerprints for retries after upgrade.
         omit = {k for k in ("order", "credit") if getattr(body, k, None) is None}
         return self._sign(b"customer:" + body.model_dump_json(exclude=omit).encode())
-
-    @contextmanager
-    def _password_work(self) -> Iterator[None]:
-        with self._lock:
-            now = time.monotonic()
-            while self._attempts and self._attempts[0] <= now - 60:
-                self._attempts.popleft()
-            if len(
-                self._attempts
-            ) >= self.settings.auth_per_minute or not self._gate.acquire(
-                blocking=False
-            ):
-                raise Refusal(429, "rate_limited")
-            self._attempts.append(now)
-        try:
-            yield
-        finally:
-            self._gate.release()
 
     def actor(
         self,
@@ -165,10 +143,15 @@ class Service:
         with self.store() as store:
             return self._identity(store, session)
 
-    def authenticate(self, body: Setup | Login) -> tuple[str, Row]:
-        """Provision once or verify credentials, then issue a fresh session."""
-        with self._password_work():
-            return self._authenticate(body)
+    def authenticate(
+        self, body: Setup | Login, device: str = ""
+    ) -> tuple[str, Row, str]:
+        """Provision once or verify credentials, then issue a session and device cookie."""
+        org = body.organization_id if isinstance(body, Login) else "setup"
+        with self.gate.login(f"{org}:{body.username}", device):
+            token, identity = self._authenticate(body)
+        account = f"{identity['organization_id']}:{body.username}"
+        return token, identity, self.gate.remember(account, device)
 
     def _authenticate(self, body: Setup | Login) -> tuple[str, Row]:
         user = None
@@ -306,8 +289,8 @@ class Service:
         fingerprint = self._sign(b"command:" + data.encode())
         if password:
             with self.store() as store:
-                self._authorize(store, session, table, body, target)
-            with self._password_work():
+                editor = self._authorize(store, session, table, body, target)
+            with self.gate.session(str(editor["id"])):
                 password_hash = self._hasher.hash(password.get_secret_value())
         with self.store(write=True) as store:
             actor = self._authorize(store, session, table, body, target)

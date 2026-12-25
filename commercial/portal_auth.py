@@ -3,10 +3,7 @@
 import hmac
 import secrets
 import sqlite3
-import threading
-import time
 import unicodedata
-from collections import deque
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -19,6 +16,7 @@ from .db import Database
 from .models import Input, Password, Settings
 from .service import Refusal, Session, password_hasher
 from .store import Row
+from .throttle import PasswordGate
 
 Number = Annotated[str, StringConstraints(pattern="^[A-Fa-f0-9]{16}$", to_upper=True)]
 
@@ -65,12 +63,9 @@ class Auth:
         self.db = Database(settings.database)
         self.secret = settings.secret.get_secret_value().encode()
         self.ttl = min(settings.session_seconds, 1800)
-        self.limit = settings.auth_per_minute
         self._hasher = password_hasher()
         self._dummy = self._hasher.hash(secrets.token_urlsafe())
-        self._workers = threading.BoundedSemaphore(2)
-        self._lock = threading.Lock()
-        self._attempts: deque[float] = deque()
+        self.gate = PasswordGate(self.secret, "portal-device", settings.auth_per_minute)
 
     def csrf(self, token: str) -> str:
         """Bind a proof to the browser session using a portal-specific domain."""
@@ -109,15 +104,6 @@ class Auth:
     def _password(
         self, password: Password, expected: str | None, *, create: bool = False
     ) -> str:
-        with self._lock:
-            now = time.monotonic()
-            while self._attempts and self._attempts[0] <= now - 60:
-                self._attempts.popleft()
-            if len(self._attempts) >= self.limit or not self._workers.acquire(
-                blocking=False
-            ):
-                raise Refusal(429, "rate_limited")
-            self._attempts.append(now)
         try:
             if create:
                 return self._hasher.hash(password.get_secret_value())
@@ -127,8 +113,6 @@ class Auth:
             return expected
         except VerificationError:
             raise Refusal(401, "invalid_credentials") from None
-        finally:
-            self._workers.release()
 
     def recheck(self, session: Session, password: Password) -> None:
         """Check a fresh password before granting spend or closure permission."""
@@ -138,7 +122,8 @@ class Auth:
                 "SELECT password_hash FROM portal_account WHERE customer_id=?",
                 (subject.customer,),
             ).fetchone()[0]
-        self._password(password, expected)
+        with self.gate.session(subject.customer):
+            self._password(password, expected)
 
     def _register(
         self, conn: sqlite3.Connection, body: Register, password_hash: str
@@ -180,17 +165,19 @@ class Auth:
         access.log(conn, target, "register", "portal-v1", True)
         return str(target)
 
-    def authenticate(self, body: Login) -> tuple[str, Row]:
+    def authenticate(self, body: Login, device: str = "") -> tuple[str, Row, str]:
         """Perform expensive password work outside the lock, then check for races."""
         if isinstance(body, Register):
-            password_hash = self._password(body.password, None, create=True)
+            with self.gate.login(body.number, device):
+                password_hash = self._password(body.password, None, create=True)
         else:
             with self.db.transaction() as conn:
                 row = conn.execute(
                     "SELECT password_hash FROM portal_account WHERE number=?",
                     (body.number,),
                 ).fetchone()
-            password_hash = self._password(body.password, row[0] if row else None)
+            with self.gate.login(body.number, device):
+                password_hash = self._password(body.password, row[0] if row else None)
         token = secrets.token_urlsafe(32)
         with self.db.transaction(write=True) as conn:
             if isinstance(body, Register):
@@ -213,7 +200,11 @@ class Auth:
                 (row[0],),
             )
             access.log(conn, row[0], "login")
-        return token, dict(csrf=self.csrf(token))
+        return (
+            token,
+            dict(csrf=self.csrf(token)),
+            self.gate.remember(body.number, device),
+        )
 
 
 def clear_session_codes(conn: sqlite3.Connection, customer: str) -> None:

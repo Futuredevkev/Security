@@ -68,6 +68,7 @@ from .runtime import Runtime
 from .sales_verification import Verification
 from .service import Refusal, Service, Session
 from .store import Row
+from .throttle import DEVICE_SECONDS
 
 if TYPE_CHECKING:
     from local_ai import Planner
@@ -75,6 +76,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 _COOKIE = "__Host-commercial"
+_DEVICE = "__Host-commercial-device"
 _Key = Annotated[UUID, Header(alias="Idempotency-Key")]
 
 
@@ -264,8 +266,10 @@ def create_app(
         with service.store() as store:
             return {"setup_required": store.empty()}
 
-    def issue(body: Setup | Login, response: Response) -> Row:
-        token, identity = service.authenticate(body)
+    def issue(body: Setup | Login, request: Request, response: Response) -> Row:
+        token, identity, device = service.authenticate(
+            body, request.cookies.get(_DEVICE, "")
+        )
         response.set_cookie(
             _COOKIE,
             token,
@@ -274,17 +278,25 @@ def create_app(
             samesite="strict",
             max_age=settings.session_seconds,
         )
+        response.set_cookie(
+            _DEVICE,
+            device,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+            max_age=DEVICE_SECONDS,
+        )
         return identity
 
     @api.post("/setup")
-    def setup(body: Setup, response: Response) -> Row:
+    def setup(body: Setup, request: Request, response: Response) -> Row:
         """Enroll the first owner with a private installation token."""
-        return issue(body, response)
+        return issue(body, request, response)
 
     @api.post("/login")
-    def login(body: Login, response: Response) -> Row:
+    def login(body: Login, request: Request, response: Response) -> Row:
         """Open an organization-scoped staff session."""
-        return issue(body, response)
+        return issue(body, request, response)
 
     @api.post("/logout", status_code=204)
     def logout(session: _Auth) -> Response:
