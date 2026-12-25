@@ -3980,6 +3980,64 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /security-alerts/settings:
+    get:
+      tags:
+        - Notifications
+      summary: Saved Settings
+      description: |-
+        **Access:** Admin role required.
+
+        Return the saved settings, which apply after the next restart.
+
+        Secrets are references to environment variables, never their values.
+      operationId: saved_settings_security_alerts_settings_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Saved Settings Security Alerts Settings Get
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /security-alerts/simulate:
+    post:
+      tags:
+        - Notifications
+      summary: Simulation
+      description: |-
+        **Access:** Admin role required.
+
+        Check a draft and explain who it would tell. Nothing is saved or sent.
+      operationId: securitySimulate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Draft'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Securitysimulate
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /sensor-console/sites:
     get:
       tags:
@@ -9067,6 +9125,23 @@ components:
       title: DetectionHardware
       description: A kind of detection hardware, and every unit of it that was 
         found.
+    Draft:
+      properties:
+        settings:
+          additionalProperties: true
+          type: object
+          title: Settings
+        case:
+          anyOf:
+            - $ref: '#/components/schemas/Situation'
+            - type: 'null'
+      additionalProperties: false
+      type: object
+      required:
+        - settings
+      title: Draft
+      description: Settings that may be unfinished, and a situation to try them 
+        on.
     EventCreateResponse:
       properties:
         success:
@@ -10515,6 +10590,44 @@ components:
         - utc
         - quality
       title: Signal
+    Situation:
+      properties:
+        camera:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,64}$
+          title: Camera
+        zone:
+          anyOf:
+            - type: string
+              pattern: ^[a-zA-Z0-9_-]{1,64}$
+            - type: 'null'
+          title: Zone
+        kind:
+          type: string
+          enum:
+            - intrusion
+            - glass_shatter
+            - audio_critical
+            - sabotage
+          title: Kind
+          default: intrusion
+        seconds:
+          type: integer
+          maximum: 3600.0
+          minimum: 0.0
+          title: Seconds
+          default: 0
+        at:
+          type: string
+          format: date-time
+          title: At
+      additionalProperties: false
+      type: object
+      required:
+        - camera
+        - at
+      title: Situation
+      description: Something that a camera could notice at a given local time.
     StartExportResponse:
       properties:
         success:

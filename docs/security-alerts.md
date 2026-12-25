@@ -184,6 +184,24 @@ An optional public_url must point at authenticated Frigate. Keep 5000 private.
 A Telegram clip button is added by editing the original message after recording
 is available. The retry window is finite. Long events may outlast it.
 
+## Settings page
+
+A named administrator can change most of these settings in Settings, Security
+alerts: schedule, rules, channels, responders and shifts. The page writes only
+the settings that changed, then asks for a restart. Until then the previous ones
+keep running. The recorder checks the whole configuration before accepting it,
+so a refused change leaves the file as it was.
+
+Try it describes a situation, such as a person in a zone on Sunday at 23:00, and
+shows which rules apply, who would be told, when and by which channel. It runs
+the real rules on the draft over a temporary store. It does not save or send
+anything, and does not prove that a message will be delivered. Use Send a test
+for that, after the restart.
+
+The page asks for the names of environment variables, never for passwords.
+Holidays, authorized faces, the deterrent, the image model, the outside monitor
+and retention are still set in the configuration file.
+
 ## Incident inbox
 
 Named administrators and responders open Incidents from the main navigation
@@ -279,7 +297,7 @@ simulates them, and a failed message is retried for about three minutes.
 - When a provider does not answer in time the message is sent again, so a person
   may receive it twice.
 
-Send a test notification from the API before leaving dry_run off. WhatsApp and
+Send a test from the settings page before relying on them. WhatsApp and
 text messages have been tested against simulated providers only.
 
 ## Signal to an outside monitor
@@ -322,6 +340,8 @@ named administrator. All paths below use
 | Method and suffix | Contract |
 | --- | --- |
 | GET /mode | Effective mode, active override, dry_run and who is on duty |
+| GET /settings | Saved settings, whether they wait for a restart, cameras and zones |
+| POST /simulate | Mistakes in a draft and who it would tell. Saves and sends nothing |
 | DELETE /mode | End the override and follow the schedule |
 | POST /mode | JSON {"mode":"armed_home","ttl_seconds":900}, TTL 1 to 86400 |
 | GET /health | Latest signals, sustained failures, queue depth, dropped updates and open incidents that are undelivered or unattended |

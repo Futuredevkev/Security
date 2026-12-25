@@ -18,6 +18,7 @@
     "detectorsAndModel": "Detectores y modelo - Frigate"
   },
   "menu": {
+    "securityAlerts": "Alertas de seguridad",
     "cameras": "Configuración de Cámara",
     "debug": "Depuración",
     "ui": "Interfaz de Usuario",

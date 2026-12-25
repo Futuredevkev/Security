@@ -106,6 +106,47 @@ class TestConfigSetLiveStreams(BaseTestHttp):
         self.assertEqual(list(streams), ["Sub", "Main"])
 
     @patch("frigate.api.app.find_config_file")
+    def test_security_channel_is_removed_and_the_rest_survives(self, mock_find_config):
+        self.minimal_config["security_alerts"] = {
+            "enabled": True,
+            "holidays": {"2027-01-01": "armed_away"},
+            "push": {"users": ["owner"]},
+            "rules": [{"camera": "front_door", "zone": "gone"}],
+        }
+        path = self._write_config_file()
+        mock_find_config.return_value = path
+        self.minimal_config["security_alerts"] = {}
+        app = self._app()
+
+        def save(settings: dict, *replaced: str):
+            with AuthTestClient(app) as client:
+                return client.put(
+                    "/config/set",
+                    json={
+                        "requires_restart": 1,
+                        "config_data": {"security_alerts": settings},
+                        "replace_paths": [f"security_alerts.{key}" for key in replaced],
+                    },
+                )
+
+        rules = [{"camera": "front_door", "modes": ["armed_home"]}]
+        before = self._read_config_file(path)
+        refused = save({"enabled": True, "dry_run": False}, "push", "rules")
+        self.assertEqual(refused.status_code, 400, refused.text)
+        self.assertEqual(self._read_config_file(path), before)
+
+        saved = save({"enabled": True, "rules": rules}, "push", "rules")
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(
+            self._read_config_file(path)["security_alerts"],
+            {
+                "enabled": True,
+                "holidays": {"2027-01-01": "armed_away"},
+                "rules": rules,
+            },
+        )
+
+    @patch("frigate.api.app.find_config_file")
     def test_without_replace_paths_order_is_kept(self, mock_find_config):
         path = self._write_config_file()
         mock_find_config.return_value = path

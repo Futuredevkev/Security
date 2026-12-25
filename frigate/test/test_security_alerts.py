@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
@@ -703,6 +704,100 @@ class TestSecurityAlerts(TestCase):
         ):
             with self.assertRaises(ValidationError):
                 self.create(**bad)
+
+    def test_simulation_explains_every_rule_without_side_effects(self) -> None:
+        svc = self.on_shift(
+            timezone="America/Montevideo",
+            base_mode="armed_away",
+            schedules=[
+                dict(days=[0], start="09:00", end="18:00", mode="disarmed"),
+            ],
+            rules=[
+                dict(camera="cam", min_duration_seconds=5),
+                dict(camera="cam", zone="wall", severity="critical"),
+                dict(camera="cam"),
+                dict(camera="garage"),
+            ],
+        )
+        app = self.app(svc)
+        app.frigate_config.check_security_alerts = Mock(
+            side_effect=ValueError("Unknown security alert camera or zone")
+        )
+        client = TestClient(app, headers=ADMIN)
+        draft = svc.config.model_dump(mode="json")
+        draft["telegram"]["token"] = "{FRIGATE_NOT_SET_YET}"
+        case = dict(camera="cam", seconds=1, at="2024-12-30T20:00")
+
+        def ask(**changes: object) -> dict:
+            response = client.post(
+                "/security-alerts/simulate",
+                json={"settings": draft, "case": {**case, **changes}},
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            return dict(response.json())
+
+        night = ask()
+        self.assertIn("FRIGATE_NOT_SET_YET", night["problems"][0]["message"])
+        rules = night["outcome"]["rules"]
+        self.assertEqual(
+            [r["result"] for r in rules], ["duration", "zone", "alert"], rules
+        )
+        self.assertEqual(
+            rules[2]["messages"],
+            [
+                dict(after=0, channel="email", who="ana", backup=False),
+                dict(after=60, channel="telegram", who="luis", backup=True),
+            ],
+        )
+        self.assertEqual(
+            rules[2]["calls"]["contacts"], ["operator_lee", "operator_alex"]
+        )
+        both = ask(zone="wall", seconds=9)["outcome"]["rules"]
+        self.assertEqual([r["result"] for r in both], ["alert", "alert", "grouped"])
+        day = ask(at="2024-12-30T12:00")["outcome"]
+        self.assertEqual(day["mode"], "disarmed")
+        self.assertEqual(day["rules"][2]["result"], "mode")
+
+        draft["telegram"]["token"] = "{FRIGATE_TEST_BOT}"
+        self.assertEqual(
+            ask()["problems"][0]["message"], "Unknown security alert camera or zone"
+        )
+        draft["rules"][0]["severity"] = "huge"
+        broken = ask()
+        self.assertEqual(broken["problems"][0]["field"], "rules.0.severity")
+        self.assertNotIn("huge", json.dumps(broken))
+        self.assertIsNone(broken["outcome"])
+        self.assertFalse(svc.repo.rows("SELECT id FROM incidents"))
+        viewer = {"remote-user": "ana", "remote-role": "viewer"}
+        for call in (
+            client.post(
+                "/security-alerts/simulate", json={"settings": {}}, headers=viewer
+            ),
+            client.get("/security-alerts/settings", headers=viewer),
+        ):
+            self.assertEqual(call.status_code, 403)
+
+    def test_saved_settings_wait_for_a_restart(self) -> None:
+        svc = self.create(base_mode="armed_home")
+        app = self.app(svc)
+        app.frigate_config.cameras = {"cam": SimpleNamespace(zones={"wall": None})}
+        client = TestClient(app, headers=ADMIN)
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        file = Path(root) / "config.yml"
+        with patch(
+            "frigate.api.security_alerts.find_config_file", return_value=str(file)
+        ):
+            for text, restart in (
+                ("security_alerts: {enabled: true, base_mode: armed_home}", False),
+                ("security_alerts: {enabled: true, base_mode: disarmed}", True),
+                ("security_alerts: {enabled: maybe}", False),
+                ("security_alerts: [", False),
+            ):
+                file.write_text(text)
+                result = client.get("/security-alerts/settings").json()
+                self.assertEqual(result["restart_required"], restart, text)
+        self.assertEqual(result["settings"]["base_mode"], "armed_home")
+        self.assertEqual(result["cameras"], [{"name": "cam", "zones": ["wall"]}])
 
     def jobs(self, svc: SecurityService, i: str) -> dict[str, tuple[str, float]]:
         """List the messages and calls of an incident with their waits."""

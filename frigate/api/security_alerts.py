@@ -1,19 +1,30 @@
 """Named administrator operations for the optional security service."""
 
+import logging
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from pydantic import ValidationError
+from ruamel.yaml import YAML, YAMLError
 
 from frigate.api.auth import get_allowed_cameras_for_filter, require_role
 from frigate.api.defs.tags import Tags
 from frigate.api.learning import ReviewCommand, operate
 from frigate.config import FrigateConfig
-from frigate.security_alerts.config import Mode, Seconds, Settings
+from frigate.security_alerts.config import (
+    Mode,
+    Seconds,
+    SecurityAlertsConfig,
+    Settings,
+)
 from frigate.security_alerts.policy import on_duty
 from frigate.security_alerts.service import HEARTBEAT_FAILURES, SecurityService
+from frigate.security_alerts.simulation import Situation, simulate
 from frigate.security_alerts.store import Record
+from frigate.util.config import find_config_file
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/security-alerts", tags=[Tags.notifications])
 
 
@@ -318,4 +329,73 @@ def test_notification(svc: Service, actor: Actor) -> Record:
     return {
         "id": svc.repo.detect("system", "", "test", "low", verify=False, actor=actor),
         "dry_run": svc.config.dry_run,
+    }
+
+
+class Draft(Settings):
+    """Settings that may be unfinished, and a situation to try them on."""
+
+    settings: dict[str, Any]
+    case: Situation | None = None
+
+
+def problems(exc: ValidationError) -> list[Record]:
+    """Describe mistakes without echoing the rejected values."""
+    return [
+        {
+            "field": ".".join(map(str, error["loc"])),
+            "message": error["msg"].removeprefix("Value error, "),
+        }
+        for error in exc.errors(include_input=False, include_url=False)
+    ]
+
+
+@router.get("/settings", dependencies=ADMIN)
+def saved_settings(request: Request, _: Actor) -> Record:
+    """Return the saved settings, which apply after the next restart.
+
+    Secrets are references to environment variables, never their values.
+    """
+    config: FrigateConfig = request.app.frigate_config
+    current = config.security_alerts
+    saved = current
+    try:
+        with open(find_config_file()) as file:
+            raw = YAML(typ="safe").load(file) or {}
+        saved = SecurityAlertsConfig.model_validate(raw.get("security_alerts") or {})
+    except (OSError, YAMLError, ValidationError) as exc:
+        logger.warning("Saved security settings unavailable (%s)", type(exc).__name__)
+    return {
+        "settings": saved.model_dump(mode="json"),
+        "restart_required": saved != current,
+        "running": current.enabled,
+        "cameras": [
+            {"name": name, "zones": list(camera.zones)}
+            for name, camera in config.cameras.items()
+        ],
+    }
+
+
+@router.post("/simulate", operation_id="securitySimulate", dependencies=ADMIN)
+def simulation(request: Request, body: Draft, _: Actor) -> Record:
+    """Check a draft and explain who it would tell. Nothing is saved or sent."""
+    try:
+        # A draft without its secrets can still be tried
+        config = SecurityAlertsConfig.model_validate(
+            {**body.settings, "enabled": False}
+        )
+    except ValidationError as exc:
+        return {"problems": problems(exc), "outcome": None}
+    found: list[Record] = []
+    if body.settings.get("enabled"):
+        try:
+            ready = SecurityAlertsConfig.model_validate(body.settings)
+            request.app.frigate_config.check_security_alerts(ready)
+        except ValidationError as exc:
+            found = problems(exc)
+        except ValueError as exc:
+            found = [{"field": "", "message": str(exc)}]
+    return {
+        "problems": found,
+        "outcome": simulate(config, body.case) if body.case else None,
     }
