@@ -9,7 +9,7 @@ import threading
 from pathlib import Path
 from unittest import TestCase
 
-from .receiver import SIGNATURE, ConfigError, Monitor, Server, load
+from .receiver import SIGNATURE, ConfigError, Json, Monitor, Server, load
 
 SECRET = "example-secret-with-32-characters"
 
@@ -19,7 +19,7 @@ class TestReceiver(TestCase):
         folder = self.enterContext(tempfile.TemporaryDirectory())
         self.now = 1_700_000_000.0
         self.told: list[str] = []
-        self.config = {
+        self.config: Json = {
             "language": "en",
             "state_file": str(Path(folder) / "state.json"),
             "sites": {"shop": SECRET},
@@ -109,7 +109,9 @@ class TestReceiver(TestCase):
         body, signature = self.beat()
 
         def post(path: str, data: bytes, value: str) -> int:
-            conn = http.client.HTTPConnection(*server.server_address[:2], timeout=5)
+            conn = http.client.HTTPConnection(
+                "127.0.0.1", server.server_port, timeout=5
+            )
             try:
                 conn.request("POST", path, data, {SIGNATURE: value})
                 return conn.getresponse().status
@@ -122,12 +124,13 @@ class TestReceiver(TestCase):
         self.assertEqual(post("/heartbeat", body, signature), 204)
 
     def test_configuration_is_checked(self) -> None:
-        for bad in (
+        cases: tuple[Json, ...] = (
             {"sites": {}},
             {"sites": {"shop": "short"}},
             {"sites": {"a b": SECRET}},
             {"silent_after_seconds": 30},
-        ):
+        )
+        for bad in cases:
             with self.assertRaises(ConfigError):
                 self.create(**bad)
         path = Path(self.config["state_file"]).with_name("config.json")
