@@ -148,6 +148,6 @@ Without systemd, schedule the same command, for example with Task Scheduler:
 
 `commercial/deployment/rehearse_install.py` installs, updates to a release that
 damages its data, goes back, repeats the installation and removes the second
-disk, with real services. It passed on Debian 12 in a container. A
+disk, with real services. It passed on Debian 12 in a container and on the Ubuntu runner of CI. A
 physical store computer, a real USB disk, a power cut during an update and the
 `--video-compose` option have not been tested.
