@@ -147,7 +147,7 @@ F21, which were not requested. For F13, customers still get no Telegram notices.
 | `chore/operations-docs` | Complete, pushed at `4496362ab`. Resolves M11, F11 and F12. Installation rehearsed with systemd on Debian 12 and on GitHub's Ubuntu runner. |
 | `feature/camera-tamper` | Complete, pushed at `2d7701621`. Resolves F08. Measured on simulated changes only. |
 | `feature/alarm-feedback` | Complete, pushed at `6684a4c49`. Resolves F15. Also fixes browser tests that failed on Linux. First green remote CI run. |
-| `feature/owner-summary` | Complete, pushed at `f89385001`. Resolves F17. Final validation in progress. |
+| `feature/owner-summary` | Complete, pushed at `6955edfb0`. Resolves F17. Remote CI green. 397 commercial tests, 99 commercial and 870 recorder browser tests passed (160 skipped). The recorder suite ran 2,945 tests with 38 import errors, all commercial modules whose packages that image lacks. |
 | `docs/product-audit` | This record, local only. |
 
 The owner approved the updated plan in full on December 25, 2026, with an
@@ -173,6 +173,6 @@ owner-operated receiver outside the store as the default for F03.
 
 ## Next tasks
 
-1. Finish the validation of `feature/owner-summary`: both full browser suites
-   and the full recorder suite.
-2. Deliver the final report.
+1. The owner decides when to merge, starting from `test/commercial-ci`, or only
+   `feature/owner-summary`, which contains every other branch.
+2. Pilot with real channels, cameras and devices.
