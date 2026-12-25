@@ -14,6 +14,8 @@ import {
   cents,
   useMoney,
 } from "./salesApi";
+import { confirmAction } from "./Confirm";
+import { ShortId, shortId } from "./ShortId";
 
 export function Field({
   name,
@@ -52,7 +54,7 @@ export function ShiftForm({
   return (
     <form
       className="panel grid max-w-lg content-start gap-3"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         let value: number;
@@ -63,7 +65,9 @@ export function ShiftForm({
           desk.op.fail("invalid_input");
           return;
         }
-        if (window.confirm(t("pos." + action) + " · " + String(f.get(name))))
+        if (
+          await confirmAction(t("pos." + action) + " · " + String(f.get(name)))
+        )
           desk.op.send({
             action,
             [name]: value,
@@ -528,10 +532,10 @@ export function RequestForm(desk: Desk) {
             </strong>
             <time>{time(r.ts)}</time>
           </div>
-          <code>{r.id}</code>
+          <ShortId id={r.id} />
           {r.shift_id && (
             <p>
-              {t("pos.shift")} · {r.shift_id}
+              {t("pos.shift")} · {shortId(r.shift_id)}
             </p>
           )}
           {r.declared != null && r.expected != null && (
@@ -576,7 +580,7 @@ export function RequestForm(desk: Desk) {
             </p>
           )}
           <p>
-            {r.reason} {r.target}
+            {r.reason} {r.target && <ShortId id={r.target} />}
           </p>
           {desk.register_id && ["purchase", "redeem"].includes(r.action) && (
             <details>
@@ -625,7 +629,7 @@ export function Correction({
   return (
     <form
       className="mt-3 grid gap-3"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         let value: number;
@@ -644,7 +648,7 @@ export function Correction({
           desk.op.fail("invalid_input");
           return;
         }
-        if (window.confirm(t("pos." + kind) + " · " + target))
+        if (await confirmAction(t("pos." + kind) + " · " + shortId(target)))
           desk.op.send({
             action: "request",
             kind,
@@ -776,13 +780,13 @@ export function Decisions({
             <Allocation desk={desk} row={r} />
             <p>{r.reason}</p>
             <p>
-              {t("pos.operation")} · {r.target}
+              {t("pos.operation")} · <ShortId id={r.target} />
             </p>
             <p>
               {t("pos.actor")} ·{" "}
               {staffNames?.[r.actor_id]
                 ? `${staffNames[r.actor_id]} (${r.actor_id.slice(0, 8)})`
-                : r.actor_id}
+                : shortId(r.actor_id)}
             </p>
             {shiftClosed && <p role="alert">{t("pos.shiftClosedRequest")}</p>}
             {(r.target_pending_count ?? 1) > 1 && (
@@ -797,8 +801,12 @@ export function Decisions({
                 <Button
                   key={action}
                   disabled={action === "approve" && shiftClosed}
-                  onClick={() => {
-                    if (window.confirm(t("pos." + action) + " · " + r.target))
+                  onClick={async () => {
+                    if (
+                      await confirmAction(
+                        t("pos." + action) + " · " + shortId(r.target),
+                      )
+                    )
                       desk.op.send({ action, target: r.id });
                   }}
                 >
@@ -833,7 +841,7 @@ export function Decisions({
                 {t("imports.progress")} {alert.posted}/{alert.count}
               </p>
               <p className="text-xs text-secondary-foreground">
-                {alert.register_id} · {alert.batch_id}
+                {shortId(alert.register_id)} · {shortId(alert.batch_id)}
               </p>
               {alert.conflict_reference && (
                 <p className="text-sm">
@@ -877,7 +885,8 @@ export function Decisions({
                     key={v.customer_id}
                   >
                     <p className="break-all font-medium">
-                      {v.name} · {v.customer_id} · {time(v.requested)}
+                      {v.name} · <ShortId id={v.customer_id} /> ·{" "}
+                      {time(v.requested)}
                     </p>
                     <p className="text-sm text-secondary-foreground">
                       {t("pos.closureBenefits", {
@@ -895,7 +904,7 @@ export function Decisions({
                       <Button
                         type="button"
                         disabled={closureWrite.busy}
-                        onClick={() => {
+                        onClick={async () => {
                           const confirmText = hasOutstanding
                             ? t("pos.finalizeClosureConfirmOutstanding", {
                                 name: v.name,
@@ -904,7 +913,7 @@ export function Decisions({
                                 awards: v.available_awards,
                               })
                             : t("pos.finalizeClosureConfirm", { name: v.name });
-                          if (!window.confirm(confirmText)) return;
+                          if (!(await confirmAction(confirmText))) return;
                           setClosureStatus("");
                           void closureWrite.write(
                             "customers/write",
@@ -931,16 +940,16 @@ export function Decisions({
                         </summary>
                         <form
                           className="mt-2 grid gap-2"
-                          onSubmit={(e) => {
+                          onSubmit={async (e) => {
                             e.preventDefault();
                             const reason = String(
                               new FormData(e.currentTarget).get("reason") ?? "",
                             ).trim();
                             if (!reason) return;
                             if (
-                              !window.confirm(
+                              !(await confirmAction(
                                 t("pos.reopenClosureConfirm", { name: v.name }),
-                              )
+                              ))
                             )
                               return;
                             setClosureStatus("");

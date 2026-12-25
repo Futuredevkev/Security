@@ -36,6 +36,9 @@ export interface Session extends Pick<
   customers?: boolean;
   sales?: boolean;
   team?: boolean;
+  branch_name?: string | null;
+  /** Features that must keep using made-up data. */
+  rehearsal?: string[];
   synthetic_assistance?: boolean;
   portal?: boolean;
   private_profiles?: boolean;

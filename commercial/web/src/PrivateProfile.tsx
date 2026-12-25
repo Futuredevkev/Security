@@ -22,6 +22,7 @@ import {
 } from "./api";
 import { ErrorNotice, Loading } from "./Common";
 import { useTime } from "./Monitoring";
+import { confirmAction } from "./Confirm";
 
 export type ReadPurpose = "award_contact" | "customer_request";
 type Channel = "portal" | "whatsapp" | "push" | "sms" | "email";
@@ -344,8 +345,11 @@ export function PrivateProfilePanel({
     onUpdated?.();
   }
 
-  function revealFields(fields: ("phone" | "email")[], populateEdit = false) {
-    if (!window.confirm(t("privateProfile.revealConfirm"))) return;
+  async function revealFields(
+    fields: ("phone" | "email")[],
+    populateEdit = false,
+  ) {
+    if (!(await confirmAction(t("privateProfile.revealConfirm")))) return;
     setStatusMessage("");
     op.write<RevealedContact>(
       "customers/private/read",
@@ -511,8 +515,8 @@ export function PrivateProfilePanel({
     }
   }
 
-  function exportPrivateRights() {
-    if (!window.confirm(t("privateProfile.exportConfirm"))) return;
+  async function exportPrivateRights() {
+    if (!(await confirmAction(t("privateProfile.exportConfirm")))) return;
     op.write<Record<string, unknown>>(
       "customers/private/read",
       {
@@ -1315,8 +1319,12 @@ export function PrivateProfilePanel({
               <div className="border-t pt-3">
                 <Button
                   type="button"
-                  onClick={() => {
-                    if (!window.confirm(t("privateProfile.deletePhotoConfirm")))
+                  onClick={async () => {
+                    if (
+                      !(await confirmAction(
+                        t("privateProfile.deletePhotoConfirm"),
+                      ))
+                    )
                       return;
                     op.write(
                       "customers/private/write",

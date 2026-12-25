@@ -16,6 +16,14 @@ export function isPushSupported(): boolean {
   );
 }
 
+/** On iPhone and iPad, only a page opened from the home screen receives push. */
+export function needsHomeScreen(): boolean {
+  const apple =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  return apple && !matchMedia("(display-mode: standalone)").matches;
+}
+
 export function currentNotificationPermission():
   NotificationPermission | "unsupported" {
   if (!isPushSupported()) return "unsupported";

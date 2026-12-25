@@ -4,6 +4,8 @@ import { Button } from "@ui/button";
 import { Field } from "./Till";
 import { Loading, ErrorNotice } from "./Common";
 import { type Desk, useSaleRead, scopeOf, cents } from "./salesApi";
+import { confirmAction } from "./Confirm";
+import { ShortId } from "./ShortId";
 
 const LOW_STOCK_THRESHOLD = 5;
 
@@ -53,8 +55,8 @@ export default function Program(desk: Desk) {
   return (
     <>
       <p className="break-all">
-        {t("pos.host_branch_id")} · {q.data.host_branch_id} · {q.data.currency}{" "}
-        · {q.data.timezone}
+        {t("pos.host_branch_id")} · <ShortId id={q.data.host_branch_id} /> ·{" "}
+        {q.data.currency} · {q.data.timezone}
       </p>
       {q.data.held && <p role="status">{t("pos.held")}</p>}
       {stockAlerts.length > 0 && (
@@ -85,14 +87,15 @@ export default function Program(desk: Desk) {
         q.data.version > 0 && (
           <form
             className="panel grid gap-3"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               const enabled = !q.data?.held;
-              if (window.confirm(t(enabled ? "pos.hold" : "pos.release")))
+              const reason = new FormData(e.currentTarget).get("reason");
+              if (await confirmAction(t(enabled ? "pos.hold" : "pos.release")))
                 desk.op.send({
                   action: "hold",
                   enabled,
-                  reason: new FormData(e.currentTarget).get("reason"),
+                  reason,
                 });
             }}
           >
@@ -108,14 +111,15 @@ export default function Program(desk: Desk) {
       )}
       <form
         className="panel grid gap-3"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (window.confirm(t("pos.shareHint")))
+          const host_branch_id = new FormData(e.currentTarget).get(
+            "host_branch_id",
+          );
+          if (await confirmAction(t("pos.shareHint")))
             desk.op.send({
               action: "share",
-              host_branch_id: new FormData(e.currentTarget).get(
-                "host_branch_id",
-              ),
+              host_branch_id,
             });
         }}
       >
@@ -320,7 +324,7 @@ function Editor({ desk, policy }: { desk: Desk; policy: Policy }) {
         simulate(undefined);
         setFormError("");
       }}
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         setFormError("");
         const f = new FormData(e.currentTarget);
@@ -341,7 +345,7 @@ function Editor({ desk, policy }: { desk: Desk; policy: Policy }) {
           return;
         }
         if (intent === "publish" || intent === "draft") {
-          if (intent === "draft" || window.confirm(t("pos.publishHint")))
+          if (intent === "draft" || (await confirmAction(t("pos.publishHint"))))
             desk.op.send({
               action: "publish",
               draft: intent === "draft",

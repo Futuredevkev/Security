@@ -5,6 +5,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@ui/button";
 import { type Session, type User, type Page, useRead } from "./api";
 import { ErrorNotice, Loading, Pager, useCursor } from "./Common";
+import { confirmAction } from "./Confirm";
+import { ShortId, shortId } from "./ShortId";
 import { ParentPicker } from "./Resources";
 import { useTime } from "./Monitoring";
 import {
@@ -47,8 +49,8 @@ export default function Sales({ session }: { session: Session }) {
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 print:hidden">
         {session.branch_id ? (
-          <p className="break-all">
-            {t("branch")} · {branch}
+          <p className="[overflow-wrap:anywhere]">
+            {t("branch")} · {session.branch_name ?? shortId(session.branch_id)}
           </p>
         ) : (
           <ParentPicker
@@ -90,6 +92,26 @@ export default function Sales({ session }: { session: Session }) {
         <p>{t("client.scope")}</p>
       )}
     </div>
+  );
+}
+
+/** Screens by task. The first allowed screen opens when choosing a group. */
+const GROUPS = {
+  counter: ["till", "orders", "history", "review", "imports"],
+  club: ["member", "campaigns"],
+  manage: ["report", "check", "incentives", "team", "ask"],
+  setup: ["program", "assign"],
+};
+type Group = keyof typeof GROUPS;
+
+function Pending({ count }: { count: number }) {
+  const { t } = useTranslation();
+  if (!count) return null;
+  return (
+    <span className="ml-1.5 rounded-full bg-background px-1.5 py-0.5 text-xs font-semibold text-foreground">
+      {count}
+      <span className="sr-only"> {t("pos.pendingBadge")}</span>
+    </span>
   );
 }
 
@@ -164,6 +186,29 @@ function Station({
     ...(admin && session.customers ? ["program"] : []),
     ...(session.role === "owner" ? ["assign"] : []),
   ];
+  const [last, setLast] = useState<Partial<Record<Group, string>>>({});
+  const groups = (Object.keys(GROUPS) as Group[])
+    .map((name) => ({
+      name,
+      tabs: GROUPS[name].filter((k) => tabs.includes(k)),
+    }))
+    .filter((group) => group.tabs.length);
+  const group = groups.find((g) => g.tabs.includes(page)) ?? groups[0];
+  const waiting = (k: string) =>
+    k === "review"
+      ? (pending?.pending_reviews ?? 0)
+      : k === "orders"
+        ? (pending?.pending_orders ?? 0)
+        : 0;
+  function show(k: string) {
+    setInitial(undefined);
+    setOrderSale(undefined);
+    setPage(k);
+    q.refresh();
+    live.refresh();
+    op.fail("");
+    op.dismiss();
+  }
   const result = op.result;
   if (op.unknown)
     return (
@@ -186,8 +231,8 @@ function Station({
         {op.error === "not_found" && (
           <Button
             disabled={op.busy}
-            onClick={() => {
-              if (window.confirm(t("pos.checked"))) op.clear();
+            onClick={async () => {
+              if (await confirmAction(t("pos.checked"))) op.clear();
             }}
           >
             {t("pos.checked")}
@@ -197,40 +242,49 @@ function Station({
     );
   return (
     <>
-      <div className="flex flex-wrap gap-2 print:hidden">
-        {tabs.map((k) => {
-          const badge =
-            k === "review"
-              ? (pending?.pending_reviews ?? 0)
-              : k === "orders"
-                ? (pending?.pending_orders ?? 0)
-                : 0;
-          return (
+      <div className="grid gap-3 border-b pb-4 print:hidden">
+        <div
+          role="group"
+          aria-label={t("pos.groups.label")}
+          className="grid grid-cols-2 gap-1 rounded-lg bg-secondary p-1 sm:flex"
+        >
+          {groups.map(({ name, tabs: inside }) => (
+            <Button
+              key={name}
+              className="flex-1"
+              variant={name === group.name ? "select" : "ghost"}
+              aria-pressed={name === group.name}
+              disabled={op.busy}
+              onClick={() => {
+                if (name !== group.name) show(last[name] ?? inside[0]);
+              }}
+            >
+              {t("pos.groups." + name)}
+              <Pending count={inside.reduce((sum, k) => sum + waiting(k), 0)} />
+            </Button>
+          ))}
+        </div>
+        <div
+          role="group"
+          aria-label={t("pos.groups." + group.name)}
+          className="flex flex-wrap gap-2"
+        >
+          {group.tabs.map((k) => (
             <Button
               key={k}
               variant={k === page ? "select" : "default"}
               aria-pressed={k === page}
               disabled={op.busy}
               onClick={() => {
-                setInitial(undefined);
-                setOrderSale(undefined);
-                setPage(k);
-                q.refresh();
-                live.refresh();
-                op.fail("");
-                op.dismiss();
+                setLast({ ...last, [group.name]: k });
+                show(k);
               }}
             >
               {t("pos." + k)}
-              {badge > 0 && (
-                <span className="ml-1.5 rounded-full bg-background px-1.5 py-0.5 text-xs font-semibold text-foreground">
-                  {badge}
-                  <span className="sr-only"> {t("pos.pendingBadge")}</span>
-                </span>
-              )}
+              <Pending count={waiting(k)} />
             </Button>
-          );
-        })}
+          ))}
+        </div>
       </div>
       {result && (
         <div
@@ -238,7 +292,7 @@ function Station({
           className="panel space-y-2 [overflow-wrap:anywhere] print:hidden"
         >
           <strong>
-            {t("saved")} · {result.id}
+            {t("saved")} · <ShortId id={result.id} />
           </strong>
           {result.points != null && (
             <p>
@@ -449,14 +503,14 @@ function Assignments({
             {[true, false].map((enabled) => (
               <Button
                 key={String(enabled)}
-                onClick={() => {
+                onClick={async () => {
                   if (
-                    window.confirm(
+                    await confirmAction(
                       [
                         t("pos.validated"),
                         t(enabled ? "pos.grant" : "pos.withdraw"),
                         u.username,
-                        [t("branch"), branchName, branch_id]
+                        [t("branch"), branchName || shortId(branch_id)]
                           .filter(Boolean)
                           .join(" · "),
                       ].join("\n"),
@@ -527,13 +581,11 @@ function Check({ op, session, branch_id }: Desk) {
           {session.role === "owner" && !q.data.mismatches && (
             <form
               className="grid gap-3"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                if (window.confirm(t("pos.checked")))
-                  op.send({
-                    action: "resume",
-                    reason: new FormData(e.currentTarget).get("reason"),
-                  });
+                const reason = new FormData(e.currentTarget).get("reason");
+                if (await confirmAction(t("pos.checked")))
+                  op.send({ action: "resume", reason });
               }}
             >
               <Field name="reason" />

@@ -6,6 +6,8 @@ import { type Desk, useSaleRead, scopeOf, useMoney } from "./salesApi";
 import { Field, Correction } from "./Till";
 import { ErrorNotice, Loading } from "./Common";
 import { useTime } from "./Monitoring";
+import { confirmAction } from "./Confirm";
+import { shortId } from "./ShortId";
 
 interface Account {
   member_id: string;
@@ -222,8 +224,8 @@ function Summary({ desk, code }: { desk: Desk; code: string }) {
               (action) => (
                 <Button
                   key={action}
-                  onClick={() => {
-                    if (window.confirm(t("pos.verified") + " · " + name))
+                  onClick={async () => {
+                    if (await confirmAction(t("pos.verified") + " · " + name))
                       op.send({ action, customer_id });
                   }}
                 >
@@ -287,8 +289,8 @@ function Summary({ desk, code }: { desk: Desk; code: string }) {
                   {t("pos.tickets")}
                 </p>
                 <Button
-                  onClick={() => {
-                    if (window.confirm(t("pos.verified") + " · " + name))
+                  onClick={async () => {
+                    if (await confirmAction(t("pos.verified") + " · " + name))
                       op.send({
                         action: "segment",
                         code,
@@ -317,14 +319,16 @@ function Summary({ desk, code }: { desk: Desk; code: string }) {
                     </summary>
                     <form
                       className="mt-3 grid gap-3"
-                      onSubmit={(e) => {
+                      onSubmit={async (e) => {
                         e.preventDefault();
                         const reason = String(
                           new FormData(e.currentTarget).get("reason") ?? "",
                         ).trim();
                         if (
                           !reason ||
-                          !window.confirm(t("pos.unlinkConfirm") + " · " + name)
+                          !(await confirmAction(
+                            t("pos.unlinkConfirm") + " · " + name,
+                          ))
                         )
                           return;
                         op.send({ action: "unlink", code, reason });
@@ -346,10 +350,13 @@ function Summary({ desk, code }: { desk: Desk; code: string }) {
                 <form
                   key={item.id}
                   className="panel grid gap-3"
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
+                    const authorization = new FormData(e.currentTarget).get(
+                      "authorization",
+                    );
                     if (
-                      window.confirm(
+                      await confirmAction(
                         name +
                           " · " +
                           item.name +
@@ -362,9 +369,7 @@ function Summary({ desk, code }: { desk: Desk; code: string }) {
                       op.send({
                         action: reward ? "redeem" : "use",
                         code,
-                        authorization: new FormData(e.currentTarget).get(
-                          "authorization",
-                        ),
+                        authorization,
                         ...(reward
                           ? {
                               reward_id: item.id,
@@ -382,7 +387,8 @@ function Summary({ desk, code }: { desk: Desk; code: string }) {
                       : time(item.expires)}
                   </strong>
                   <p className="break-all">
-                    {t("client.register")} · {register_id}
+                    {t("client.register")} ·{" "}
+                    {register_id && shortId(register_id)}
                   </p>
                   <Field
                     name="authorization"

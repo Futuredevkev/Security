@@ -26,6 +26,7 @@ import { api, code, type Session, useWrite } from "./api";
 import { ErrorNotice, Modal } from "./Common";
 import { useTime } from "./Monitoring";
 import { PrivateProfilePanel } from "./PrivateProfile";
+import { confirmAction } from "./Confirm";
 
 export type AwardNoticeSummary = {
   id: string;
@@ -1815,11 +1816,11 @@ export function NoticeOperationsDeck({
                 {/* Policy configuration form */}
                 <form
                   className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2"
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
                     if (
                       !draftPolicy.rehearsal &&
-                      !window.confirm(t("rewardUi.liveModeConfirm"))
+                      !(await confirmAction(t("rewardUi.liveModeConfirm")))
                     )
                       return;
                     setPolicyStatus("");

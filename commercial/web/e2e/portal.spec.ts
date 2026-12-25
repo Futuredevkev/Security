@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
@@ -93,6 +95,8 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
     await expect(button(en.campaign.participate)).toBeVisible();
     await expect(page.getByText(en.available)).toBeVisible();
     async function checkPages(list: string) {
+      if (list !== en.registerLabel)
+        await button(en.showAll + " · " + list).click();
       const group = page.getByRole("group", { name: list, exact: true });
       const control = (action: string) =>
         group.getByRole("button", { name: action + " · " + list, exact: true });
@@ -174,6 +178,7 @@ test("independent customer registration, loyalty, QR, permissions and logout", a
       )
         await menu.click();
       await control("Sales and loyalty").click();
+      await control("Customer club").click();
       await control("Campaigns").click();
       await expect(manager.getByText("Campaign editor")).toHaveCount(0);
       await control("Review ranking").click();
@@ -477,9 +482,6 @@ test("member experience: private data, photo, verification, opt-out, reward inbo
       .first();
     await expect(waAwardCheck).not.toBeChecked();
     await waAwardCheck.check();
-    await consentForm
-      .getByLabel(en.myData.reauthPassword)
-      .fill("Example.club.42");
     await button(en.noticePrefs.saveConsents).click();
     await expect(page.getByText(en.noticePrefs.consentsSaved)).toBeVisible();
 
@@ -611,6 +613,7 @@ test("member experience: private data, photo, verification, opt-out, reward inbo
       )
         await menu.click();
       await mBtn("Sales and loyalty").click();
+      await mBtn("Customer club").click();
       await mBtn("Campaigns").click();
       await mBtn("Review ranking").click();
       // Manager must never see private profile buttons or phone/email.
@@ -933,9 +936,6 @@ test("portal web push: link device, explicit consent, shared-device sync revocat
       .first();
     await expect(pushCheck).not.toBeChecked();
     await pushCheck.check();
-    await consentForm
-      .getByLabel(en.myData.reauthPassword)
-      .fill("Example.club.42");
     await button(en.noticePrefs.saveConsents).click();
     await expect(page.getByText(en.noticePrefs.consentsSaved)).toBeVisible();
     await expect(
@@ -1000,9 +1000,6 @@ test("portal web push: link device, explicit consent, shared-device sync revocat
     await linkForm2
       .getByLabel(en.noticePrefs.pushDeviceLabel)
       .fill("Personal Browser");
-    await linkForm2
-      .getByLabel(en.myData.reauthPassword)
-      .fill("Example.club.42");
     await button(en.noticePrefs.pushLinkButton).click();
     await expect(page.getByText("Personal Browser")).toBeVisible();
 
@@ -1141,8 +1138,8 @@ test("cardless invite customer recovers portal access directly from Customers de
       // Direct recovery buttons exist without minting a printed card.
       await expect(mBtn("Activate or recover portal access")).toBeVisible();
       await expect(mBtn("Issue physical authorization")).toBeVisible();
-      manager.once("dialog", (d) => d.accept());
       await mBtn("Activate or recover portal access").click();
+      await mBtn("Confirm").click();
       const codeEl = manager.locator("code");
       await expect(codeEl).toHaveText(/^[A-F0-9]{32}$/);
       recoveryCode = (await codeEl.innerText()).trim();
@@ -1307,8 +1304,8 @@ test("portal self-closure surfaces benefit summary and direct finalize in Approv
       ).toBeVisible();
       // Manager cannot see owner-only reopen control.
       await expect(manager.getByText("Cancel closure request")).toHaveCount(0);
-      manager.once("dialog", (d) => d.accept());
       await mBtn("Finalize closure").click();
+      await mBtn("Confirm").click();
       await expect(
         manager.getByText("Customer closure finalized."),
       ).toBeVisible();
@@ -1322,5 +1319,22 @@ test("portal self-closure surfaces benefit summary and direct finalize in Approv
     bridge.stdin.end();
     if (bridge.exitCode === null)
       await new Promise<void>((done) => bridge.once("exit", () => done()));
+  }
+});
+
+test("home screen: the manifest and its icons are complete", async () => {
+  const folder = join(process.cwd(), "portal", "public");
+  const manifest = JSON.parse(
+    readFileSync(join(folder, "manifest.webmanifest"), "utf8"),
+  ) as {
+    display: string;
+    start_url: string;
+    icons: { src: string; sizes: string }[];
+  };
+  expect(manifest).toMatchObject({ display: "standalone", start_url: "/" });
+  for (const icon of manifest.icons) {
+    const image = readFileSync(join(folder, icon.src));
+    const size = `${image.readUInt32BE(16)}x${image.readUInt32BE(20)}`;
+    expect(size).toBe(icon.sizes);
   }
 });

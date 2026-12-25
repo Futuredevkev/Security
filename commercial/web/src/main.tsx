@@ -18,11 +18,13 @@ import {
   Sun,
   Moon,
   Languages,
+  ClipboardCheck,
   Warehouse,
 } from "lucide-react";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import "./i18n";
+import { ConfirmHost } from "./Confirm";
 import StaffNotices from "./StaffNotices";
 import "./index.css";
 import { api, code, type Session, useWrite } from "./api";
@@ -34,6 +36,7 @@ import { cn } from "./utils";
 
 const Sales = lazy(() => import("./Sales"));
 const Customers = lazy(() => import("./Customers"));
+const Readiness = lazy(() => import("./Readiness"));
 function Options() {
   const { t, i18n } = useTranslation();
   const [dark, setDark] = useState(() =>
@@ -171,6 +174,7 @@ const sections = {
   registers: Monitor,
   users: Users,
   health: Activity,
+  rollout: ClipboardCheck,
   audit: ScrollText,
   insights: ChartColumn,
   customers: ContactRound,
@@ -201,7 +205,7 @@ function Workspace({
             : role === "cashier"
               ? ["businesses", "branches", "registers"].includes(key)
               : role === "manager"
-                ? !["users", "health"].includes(key)
+                ? !["users", "health", "rollout"].includes(key)
                 : true,
   );
   const primary = visible.filter((key) =>
@@ -220,6 +224,7 @@ function Workspace({
   }
   return (
     <div className="lg:pl-64">
+      <ConfirmHost />
       <header className="flex min-h-16 items-center justify-between gap-2 border-b px-3 md:px-6">
         <div className="min-w-0">
           <p className="truncate font-semibold">{organization.name}</p>
@@ -353,6 +358,10 @@ function Workspace({
           <OrganizationEditor session={session} update={update} />
         ) : current === "health" ? (
           <HealthView session={session} />
+        ) : current === "rollout" ? (
+          <Suspense fallback={<p role="status">{t("loading")}</p>}>
+            <Readiness session={session} />
+          </Suspense>
         ) : current === "audit" ? (
           <AuditView session={session} />
         ) : (

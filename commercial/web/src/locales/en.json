@@ -1,4 +1,58 @@
 {
+  "confirmDialog": {
+    "title": "Confirm this action",
+    "accept": "Confirm"
+  },
+  "shortId": {
+    "copy": "Copy identifier {{id}}"
+  },
+  "rollout": "Rehearsal and real use",
+  "readiness": {
+    "hint": "Every feature starts in rehearsal. This page shows what each one still needs before you use it with real customers and staff. Recording a review keeps who did it and when. It does not turn anything on or off.",
+    "notice": "Rehearsal: use made-up data only. The owner has not recorded the labor review yet.",
+    "off": "Off in this installation:",
+    "done": "Done",
+    "missing": "Missing",
+    "record": "Record review",
+    "recordHint": "Record it only after a qualified person finished this review outside the application. Your username and the date are saved.",
+    "note": "Who reviewed it and where the result is",
+    "withdraw": "Withdraw",
+    "withdrawConfirm": "Withdraw this review: {{name}}. The feature goes back to rehearsal on this page. The audit log keeps both entries.",
+    "state": {
+      "off": "Off",
+      "rehearsal": "Rehearsal",
+      "ready": "Ready for real use"
+    },
+    "feature": {
+      "sales": "Sales and register",
+      "customers": "Customer records",
+      "private_profiles": "Private customer profiles",
+      "portal": "Customer portal",
+      "campaigns": "Campaigns and prizes",
+      "team": "Shift goals",
+      "incentives": "Staff incentives",
+      "reward_email": "Prize notices by email",
+      "reward_sms": "Prize notices by SMS",
+      "reward_whatsapp": "Prize notices by WhatsApp",
+      "reward_push": "Prize notices by push",
+      "staff_chat": "Staff chat on Telegram",
+      "imports": "Point of sale imports",
+      "assistance": "Voluntary assistance exercise"
+    },
+    "condition": {
+      "fiscal_review": "Fiscal review: these receipts do not replace your tax invoices",
+      "legal_review": "Legal review of the terms and of how personal data is used",
+      "privacy_notice": "Privacy notice given to customers",
+      "key_custody": "Encryption keys stored safely, with a copy outside this computer",
+      "labor_review": "Labor review of the goals and incentives",
+      "provider_tested": "Channel tested with the real provider",
+      "provider_live": "Channel declared ready for use in the configuration",
+      "sending": "Automatic sending on, with this channel enabled",
+      "real_recipients": "Rehearsal recipients turned off in the dispatch policy",
+      "pos_connector": "Connection to a real point of sale. Only the local simulation exists today",
+      "exercise_only": "Real use. This exercise only works with made-up data"
+    }
+  },
   "brief": {
     "title": "Sales comparison",
     "limit": "Partial records. Compare only when both periods have postings every day and end before today. Refresh this snapshot separately after corrections.",
@@ -286,6 +340,10 @@
       "console_reset": "Owner password reset from console"
     },
     "logout": "Signed out",
+    "readiness": {
+      "approve": "Review recorded",
+      "withdraw": "Review withdrawn"
+    },
     "login": "Signed in",
     "setup": "Owner created",
     "organization": {
@@ -638,7 +696,7 @@
       "grant": "Exception granted",
       "uphold": "Calculation upheld"
     },
-    "notice": "Synthetic only. One star after closing for reaching the target. Only claim your own manual purchases posted after acceptance (up to 100). Any refund removes that ticket. You can appeal once after closing. No payroll or discipline.",
+    "notice": "One star after closing for reaching the target. Only claim your own manual purchases posted after acceptance (up to 100). Any refund removes that ticket. You can appeal once after closing. No payroll or discipline.",
     "refresh": "Refresh goals",
     "review": "For a cashier shift, check remaining opportunity, breaks and equal treatment. Multiply remaining productive hours by a comparable hourly rate. Skip if unsuitable.",
     "hours": "Productive hours (1–12)",
@@ -792,7 +850,7 @@
     "interest": "Potential conflict of interest",
     "split": "Nearby sales",
     "correction": "Corrected credit",
-    "notice": "Synthetic only. No payroll, payments or employment decisions. Participation is optional.",
+    "notice": "No payroll, payments or employment decisions. Participation is optional.",
     "refresh": "Refresh periods",
     "restrict": "Save restrictions",
     "deny": "Blocked features apply to new editions. Parent restrictions always apply.",
@@ -923,6 +981,13 @@
     }
   },
   "pos": {
+    "groups": {
+      "label": "Sales areas",
+      "counter": "Counter",
+      "club": "Customer club",
+      "manage": "Management",
+      "setup": "Setup"
+    },
     "pendingBadge": "pending",
     "incentives": "Incentives",
     "orders": "Orders",

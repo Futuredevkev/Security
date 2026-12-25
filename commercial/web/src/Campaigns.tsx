@@ -27,6 +27,8 @@ import {
   NoticeOperationsDeck,
   type ReviewAwardRow,
 } from "./RewardNotices";
+import { confirmAction } from "./Confirm";
+import { ShortId } from "./ShortId";
 
 type Prize = { reward: string; kind: string; threshold: number; cost: number };
 type NoticeMode = "local_only" | "manual" | "automatic";
@@ -449,7 +451,7 @@ export default function Campaigns({ session, branch_id }: Scope) {
         .slice(0, 100)
         .map((id) => (
           <p key={id} className="break-all">
-            {p.ranks[id]} · {id} · {p.scores[id]} ·{" "}
+            {p.ranks[id]} · <ShortId id={id} /> · {p.scores[id]} ·{" "}
             {p.awards[id]?.map((i) => i + 1).join(", ")}
           </p>
         ))}
@@ -496,7 +498,7 @@ export default function Campaigns({ session, branch_id }: Scope) {
             <form
               className="grid gap-2 sm:grid-cols-2"
               key={level + layer.version}
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
                 const restrictions = Object.fromEntries(
@@ -506,7 +508,9 @@ export default function Campaigns({ session, branch_id }: Scope) {
                   ]),
                 );
                 if (
-                  window.confirm(label("restrictions") + " · " + label(level))
+                  await confirmAction(
+                    label("restrictions") + " · " + label(level),
+                  )
                 )
                   void run("restrict", undefined, {
                     level,
@@ -846,10 +850,10 @@ export default function Campaigns({ session, branch_id }: Scope) {
                 (action) => (
                   <Button
                     key={action}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
                         ["close", "approve"].includes(action) &&
-                        !window.confirm(label(action) + " · " + r.name)
+                        !(await confirmAction(label(action) + " · " + r.name))
                       )
                         return;
                       void run(
@@ -905,7 +909,7 @@ export default function Campaigns({ session, branch_id }: Scope) {
                 ))}
                 {current.signals?.map((s) => (
                   <p key={s.id}>
-                    {label("split")} · {s.id} · {s.tickets + 1}
+                    {label("split")} · <ShortId id={s.id} /> · {s.tickets + 1}
                   </p>
                 ))}
                 {current.changed && <p>{label("changed")}</p>}
@@ -1179,9 +1183,11 @@ export default function Campaigns({ session, branch_id }: Scope) {
                                       a.state !== "corrected" && (
                                         <Button
                                           type="button"
-                                          onClick={() => {
+                                          onClick={async () => {
                                             if (
-                                              window.confirm(label("correct"))
+                                              await confirmAction(
+                                                label("correct"),
+                                              )
                                             )
                                               void run("correct", item, {
                                                 award: a.id,

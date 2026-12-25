@@ -23,6 +23,7 @@ import {
 import {
   currentNotificationPermission,
   isPushSupported,
+  needsHomeScreen,
   subscribeBrowserPush,
   unsubscribeBrowserPush,
 } from "./push";
@@ -47,6 +48,8 @@ const OPT_OUT_CHANNELS = [
   "sms",
   "email",
 ] as const;
+
+const PASSWORD_MS = 5 * 60 * 1000;
 
 type ConsentDraft = Record<string, boolean>;
 
@@ -95,7 +98,6 @@ export function NoticePreferences({
     NotificationPermission | "unsupported"
   >(() => currentNotificationPermission());
   const [pushDeviceLabel, setPushDeviceLabel] = useState("");
-  const [pushPassword, setPushPassword] = useState("");
   const [unlinkConfirmId, setUnlinkConfirmId] = useState<string | null>(null);
   const [unlinkAllConfirm, setUnlinkAllConfirm] = useState(false);
   const [loading, setLoading] = useState(
@@ -109,11 +111,9 @@ export function NoticePreferences({
   const [phoneVerifyChannel, setPhoneVerifyChannel] = useState<
     "sms" | "whatsapp"
   >("sms");
-  const [phoneReqPassword, setPhoneReqPassword] = useState("");
   const [phoneCode, setPhoneCode] = useState("");
   const [phoneChallengeId, setPhoneChallengeId] = useState<string | null>(null);
 
-  const [emailReqPassword, setEmailReqPassword] = useState("");
   const [emailCode, setEmailCode] = useState("");
   const [emailChallengeId, setEmailChallengeId] = useState<string | null>(null);
 
@@ -121,15 +121,27 @@ export function NoticePreferences({
   const [baseline, setBaseline] = useState<ConsentDraft>({});
   const [draft, setDraft] = useState<ConsentDraft>({});
   const [liftSelfOptOut, setLiftSelfOptOut] = useState(false);
-  const [consentPassword, setConsentPassword] = useState("");
 
   // Immediate opt-out state
   const [optOutChannel, setOptOutChannel] =
     useState<(typeof OPT_OUT_CHANNELS)[number]>("all");
   const [optOutConfirmed, setOptOutConfirmed] = useState(false);
-  const [optOutPassword, setOptOutPassword] = useState("");
+
+  // One password covers this screen for a few minutes, then it is forgotten
+  const [password, setPassword] = useState("");
+  const [passwordKept, setPasswordKept] = useState(false);
 
   const activeAbort = useRef<AbortController | null>(null);
+
+  function forgetPassword() {
+    setPassword("");
+    setPasswordKept(false);
+  }
+  useEffect(() => {
+    if (!passwordKept) return;
+    const timer = window.setTimeout(forgetPassword, PASSWORD_MS);
+    return () => window.clearTimeout(timer);
+  }, [passwordKept]);
 
   const errorText = (code: string) =>
     t("portalErrors." + code, { defaultValue: t("error") });
@@ -196,14 +208,9 @@ export function NoticePreferences({
       activeAbort.current?.abort();
       setProfile(null);
       setPushConfig(null);
-      setPushPassword("");
       setPushDeviceLabel("");
       setUnlinkConfirmId(null);
       setUnlinkAllConfirm(false);
-      setPhoneReqPassword("");
-      setEmailReqPassword("");
-      setConsentPassword("");
-      setOptOutPassword("");
       setPhoneCode("");
       setEmailCode("");
     };
@@ -226,7 +233,6 @@ export function NoticePreferences({
   async function requestVerification(
     destType: DestinationType,
     channel: "sms" | "whatsapp" | "email",
-    password: string,
   ) {
     if (busy) return;
     setBusy(true);
@@ -246,11 +252,10 @@ export function NoticePreferences({
         },
         csrf,
       );
+      setPasswordKept(true);
       if (destType === "phone") {
-        setPhoneReqPassword("");
         setPhoneChallengeId(res.challenge_id);
       } else {
-        setEmailReqPassword("");
         setEmailChallengeId(res.challenge_id);
       }
       setStatus(
@@ -258,6 +263,7 @@ export function NoticePreferences({
       );
       await load();
     } catch (err) {
+      setPasswordKept(false);
       if (err instanceof PortalError && err.message === "expired") {
         onSessionExpired();
         return;
@@ -338,17 +344,18 @@ export function NoticePreferences({
         "account",
         {
           action: "contact_consent_set",
-          password: consentPassword,
+          password,
           decisions,
           lift_self_opt_out: liftSelfOptOut,
         },
         csrf,
       );
-      setConsentPassword("");
+      setPasswordKept(true);
       setLiftSelfOptOut(false);
       setStatus(t("noticePrefs.consentsSaved"));
       await load();
     } catch (err) {
+      setPasswordKept(false);
       if (err instanceof PortalError && err.message === "expired") {
         onSessionExpired();
         return;
@@ -370,20 +377,21 @@ export function NoticePreferences({
         "account",
         {
           action: "contact_opt_out",
-          password: optOutPassword,
+          password,
           channel: optOutChannel,
           confirmed: true,
         },
         csrf,
       );
+      setPasswordKept(true);
       if (optOutChannel === "all" || optOutChannel === "push") {
         await unsubscribeBrowserPush();
       }
       setOptOutConfirmed(false);
-      setOptOutPassword("");
       setStatus(t("noticePrefs.optOutDone"));
       await load();
     } catch (err) {
+      setPasswordKept(false);
       if (err instanceof PortalError && err.message === "expired") {
         onSessionExpired();
         return;
@@ -406,7 +414,7 @@ export function NoticePreferences({
         "account",
         {
           action: "push_subscribe",
-          password: pushPassword,
+          password,
           endpoint: subData.endpoint,
           p256dh: subData.p256dh,
           auth: subData.auth,
@@ -414,12 +422,13 @@ export function NoticePreferences({
         },
         csrf,
       );
-      setPushPassword("");
+      setPasswordKept(true);
       setPushDeviceLabel("");
       setPushPermission(currentNotificationPermission());
       setStatus(t("noticePrefs.pushLinkedSuccess"));
       await load();
     } catch (err) {
+      setPasswordKept(false);
       setPushPermission(currentNotificationPermission());
       if (err instanceof PortalError && err.message === "expired") {
         onSessionExpired();
@@ -499,6 +508,47 @@ export function NoticePreferences({
     }
   }
 
+  const passwordField = !passwordKept && (
+    <label>
+      {t("myData.reauthPassword")}
+      <Input
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        required
+        minLength={12}
+        maxLength={128}
+        autoComplete="current-password"
+      />
+    </label>
+  );
+  const pushReady = Boolean(
+    pushConfig?.enabled && pushConfig.configured && pushConfig.vapid_public_key,
+  );
+  /** Say what a channel still needs, or nothing when notices can reach it. */
+  function missing(channel: ContactChannel): string | undefined {
+    if (!profile || channel === "portal") return undefined;
+    if (channel === "push")
+      return pushConfig?.subscriptions.length
+        ? undefined
+        : pushReady
+          ? "push_not_subscribed"
+          : "store_disabled";
+    const email = channel === "email";
+    if (!(email ? profile.email : profile.phone)) return "no_destination";
+    if (channel === "whatsapp" && !profile.whatsapp_available)
+      return "whatsapp_unavailable";
+    return profile.contact.verification[email ? "email" : "phone"].verified
+      ? undefined
+      : "destination_unverified";
+  }
+  // A permission given before stays visible, so it can always be withdrawn
+  const usable = CHANNELS.filter(
+    (channel) =>
+      !missing(channel) ||
+      CONFIGURABLE_PURPOSES.some((p) => baseline[consentKey(p, channel)]),
+  );
+  const unavailable = CHANNELS.filter((channel) => !usable.includes(channel));
   const hasChanges = CONFIGURABLE_PURPOSES.some((p) =>
     CHANNELS.some(
       (ch) => draft[consentKey(p, ch)] !== baseline[consentKey(p, ch)],
@@ -534,6 +584,14 @@ export function NoticePreferences({
         <p className="text-sm text-secondary-foreground">
           {t("noticePrefs.intro")}
         </p>
+        {passwordKept && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>{t("noticePrefs.passwordKept")}</span>
+            <Button type="button" variant="secondary" onClick={forgetPassword}>
+              {t("noticePrefs.passwordForget")}
+            </Button>
+          </div>
+        )}
         {loading && <p role="status">{t("loading")}</p>}
         {status && (
           <p role="status" className="rounded-lg border border-selected p-3">
@@ -611,11 +669,7 @@ export function NoticePreferences({
                     className="grid gap-2 sm:grid-cols-2"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void requestVerification(
-                        "phone",
-                        phoneVerifyChannel,
-                        phoneReqPassword,
-                      );
+                      void requestVerification("phone", phoneVerifyChannel);
                     }}
                   >
                     <label>
@@ -638,23 +692,12 @@ export function NoticePreferences({
                         )}
                       </select>
                     </label>
-                    <label>
-                      {t("myData.reauthPassword")}
-                      <Input
-                        type="password"
-                        value={phoneReqPassword}
-                        onChange={(e) => setPhoneReqPassword(e.target.value)}
-                        required
-                        minLength={12}
-                        maxLength={128}
-                        autoComplete="current-password"
-                      />
-                    </label>
+                    {passwordField}
                     <div className="sm:col-span-2">
                       <Button
                         type="submit"
                         variant="secondary"
-                        disabled={phoneReqPassword.length < 12}
+                        disabled={password.length < 12}
                       >
                         {t("noticePrefs.requestPhoneCode")}
                       </Button>
@@ -735,29 +778,14 @@ export function NoticePreferences({
                     className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void requestVerification(
-                        "email",
-                        "email",
-                        emailReqPassword,
-                      );
+                      void requestVerification("email", "email");
                     }}
                   >
-                    <label>
-                      {t("myData.reauthPassword")}
-                      <Input
-                        type="password"
-                        value={emailReqPassword}
-                        onChange={(e) => setEmailReqPassword(e.target.value)}
-                        required
-                        minLength={12}
-                        maxLength={128}
-                        autoComplete="current-password"
-                      />
-                    </label>
+                    {passwordField}
                     <Button
                       type="submit"
                       variant="secondary"
-                      disabled={emailReqPassword.length < 12}
+                      disabled={password.length < 12}
                     >
                       {t("noticePrefs.requestEmailCode")}
                     </Button>
@@ -803,166 +831,164 @@ export function NoticePreferences({
         </section>
       )}
 
-      {profile && pushConfig && (
-        <section className="panel grid gap-4">
-          <h3 className="flex items-center gap-2 font-semibold">
-            <Smartphone size={18} />
-            {t("noticePrefs.pushTitle")}
-          </h3>
-          <p className="text-xs text-secondary-foreground">
-            {t("noticePrefs.pushIntro")}
-          </p>
-          <p className="rounded border p-2 text-xs text-secondary-foreground">
-            {t("noticePrefs.pushSharedDeviceHint")}
-          </p>
+      {profile &&
+        pushConfig &&
+        (pushReady || pushConfig.subscriptions.length > 0) && (
+          <section className="panel grid gap-4">
+            <h3 className="flex items-center gap-2 font-semibold">
+              <Smartphone size={18} />
+              {t("noticePrefs.pushTitle")}
+            </h3>
+            <p className="text-xs text-secondary-foreground">
+              {t("noticePrefs.pushIntro")}
+            </p>
+            <p className="rounded border p-2 text-xs text-secondary-foreground">
+              {t("noticePrefs.pushSharedDeviceHint")}
+            </p>
 
-          {!pushConfig.enabled ||
-          !pushConfig.configured ||
-          !pushConfig.vapid_public_key ? (
-            <p className="text-sm text-secondary-foreground">
-              {t("noticePrefs.pushStoreDisabled")}
-            </p>
-          ) : !pushSupported ? (
-            <p className="text-sm text-secondary-foreground">
-              {t("noticePrefs.pushUnsupported")}
-            </p>
-          ) : pushPermission === "denied" ? (
-            <p className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
-              {t("noticePrefs.pushPermissionBlocked")}
-            </p>
-          ) : (
-            <form
-              className="grid gap-3 rounded-lg border p-3"
-              onSubmit={linkCurrentPushDevice}
-            >
-              <p className="text-xs text-secondary-foreground">
-                {t("noticePrefs.pushConsentNote")}
-              </p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label>
-                  {t("noticePrefs.pushDeviceLabel")}
-                  <Input
-                    value={pushDeviceLabel}
-                    onChange={(e) => setPushDeviceLabel(e.target.value)}
-                    maxLength={64}
-                    placeholder={t("noticePrefs.pushDevicePlaceholder")}
-                  />
-                </label>
-                <label>
-                  {t("myData.reauthPassword")}
-                  <Input
-                    type="password"
-                    value={pushPassword}
-                    onChange={(e) => setPushPassword(e.target.value)}
-                    required
-                    minLength={12}
-                    maxLength={128}
-                    autoComplete="current-password"
-                  />
-                </label>
-              </div>
-              <div>
-                <Button
-                  type="submit"
-                  variant="secondary"
-                  disabled={pushPassword.length < 12}
-                >
-                  {t("noticePrefs.pushLinkButton")}
-                </Button>
-              </div>
-            </form>
-          )}
-
-          <div className="grid gap-2">
-            {pushConfig.subscriptions.length === 0 ? (
+            {!pushConfig.enabled ||
+            !pushConfig.configured ||
+            !pushConfig.vapid_public_key ? (
               <p className="text-sm text-secondary-foreground">
-                {t("noticePrefs.pushNoDevices")}
+                {t("noticePrefs.pushStoreDisabled")}
+              </p>
+            ) : !pushSupported ? (
+              <p className="text-sm text-secondary-foreground">
+                {t(
+                  needsHomeScreen()
+                    ? "noticePrefs.pushHomeScreen"
+                    : "noticePrefs.pushUnsupported",
+                )}
+              </p>
+            ) : pushPermission === "denied" ? (
+              <p className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+                {t("noticePrefs.pushPermissionBlocked")}
               </p>
             ) : (
-              pushConfig.subscriptions.map((sub) => (
-                <div
-                  key={sub.id}
-                  className="grid gap-2 rounded-lg border p-3 text-sm"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <strong>{sub.device_label}</strong>
-                      <p className="text-xs text-secondary-foreground">
-                        {t("noticePrefs.pushLinkedAt", {
-                          date: date(sub.created_ts),
-                        })}
-                        {sub.last_used_ts
-                          ? " · " +
-                            t("noticePrefs.pushLastUsed", {
-                              date: date(sub.last_used_ts),
-                            })
-                          : ""}
-                      </p>
-                    </div>
-                    {sub.current_session && (
-                      <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium">
-                        {t("noticePrefs.pushCurrentSession")}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="flex items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        className="size-4 shrink-0 accent-selected"
-                        checked={unlinkConfirmId === sub.id}
-                        onChange={(e) =>
-                          setUnlinkConfirmId(e.target.checked ? sub.id : null)
-                        }
-                      />
-                      {t("noticePrefs.pushUnlinkConfirm")}
-                    </label>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={unlinkConfirmId !== sub.id}
-                      onClick={() =>
-                        void unlinkPushDevice(sub.id, sub.current_session)
-                      }
-                    >
-                      {t("noticePrefs.pushUnlinkButton")}
-                    </Button>
-                  </div>
+              <form
+                className="grid gap-3 rounded-lg border p-3"
+                onSubmit={linkCurrentPushDevice}
+              >
+                <p className="text-xs text-secondary-foreground">
+                  {t("noticePrefs.pushConsentNote")}
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label>
+                    {t("noticePrefs.pushDeviceLabel")}
+                    <Input
+                      value={pushDeviceLabel}
+                      onChange={(e) => setPushDeviceLabel(e.target.value)}
+                      maxLength={64}
+                      placeholder={t("noticePrefs.pushDevicePlaceholder")}
+                    />
+                  </label>
+                  {passwordField}
                 </div>
-              ))
-            )}
-          </div>
-
-          {pushConfig.subscriptions.length > 0 && (
-            <details className="rounded-lg border p-3">
-              <summary className="cursor-pointer text-sm font-medium">
-                {t("noticePrefs.pushUnlinkAllSummary")}
-              </summary>
-              <form className="mt-3 grid gap-3" onSubmit={unlinkAllPushDevices}>
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 shrink-0 accent-selected"
-                    checked={unlinkAllConfirm}
-                    onChange={(e) => setUnlinkAllConfirm(e.target.checked)}
-                    required
-                  />
-                  {t("noticePrefs.pushUnlinkAllConfirm")}
-                </label>
                 <div>
                   <Button
                     type="submit"
                     variant="secondary"
-                    disabled={!unlinkAllConfirm}
+                    disabled={password.length < 12}
                   >
-                    {t("noticePrefs.pushUnlinkAllButton")}
+                    {t("noticePrefs.pushLinkButton")}
                   </Button>
                 </div>
               </form>
-            </details>
-          )}
-        </section>
-      )}
+            )}
+
+            <div className="grid gap-2">
+              {pushConfig.subscriptions.length === 0 ? (
+                <p className="text-sm text-secondary-foreground">
+                  {t("noticePrefs.pushNoDevices")}
+                </p>
+              ) : (
+                pushConfig.subscriptions.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="grid gap-2 rounded-lg border p-3 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <strong>{sub.device_label}</strong>
+                        <p className="text-xs text-secondary-foreground">
+                          {t("noticePrefs.pushLinkedAt", {
+                            date: date(sub.created_ts),
+                          })}
+                          {sub.last_used_ts
+                            ? " · " +
+                              t("noticePrefs.pushLastUsed", {
+                                date: date(sub.last_used_ts),
+                              })
+                            : ""}
+                        </p>
+                      </div>
+                      {sub.current_session && (
+                        <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium">
+                          {t("noticePrefs.pushCurrentSession")}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          className="size-4 shrink-0 accent-selected"
+                          checked={unlinkConfirmId === sub.id}
+                          onChange={(e) =>
+                            setUnlinkConfirmId(e.target.checked ? sub.id : null)
+                          }
+                        />
+                        {t("noticePrefs.pushUnlinkConfirm")}
+                      </label>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={unlinkConfirmId !== sub.id}
+                        onClick={() =>
+                          void unlinkPushDevice(sub.id, sub.current_session)
+                        }
+                      >
+                        {t("noticePrefs.pushUnlinkButton")}
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {pushConfig.subscriptions.length > 0 && (
+              <details className="rounded-lg border p-3">
+                <summary className="cursor-pointer text-sm font-medium">
+                  {t("noticePrefs.pushUnlinkAllSummary")}
+                </summary>
+                <form
+                  className="mt-3 grid gap-3"
+                  onSubmit={unlinkAllPushDevices}
+                >
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 shrink-0 accent-selected"
+                      checked={unlinkAllConfirm}
+                      onChange={(e) => setUnlinkAllConfirm(e.target.checked)}
+                      required
+                    />
+                    {t("noticePrefs.pushUnlinkAllConfirm")}
+                  </label>
+                  <div>
+                    <Button
+                      type="submit"
+                      variant="secondary"
+                      disabled={!unlinkAllConfirm}
+                    >
+                      {t("noticePrefs.pushUnlinkAllButton")}
+                    </Button>
+                  </div>
+                </form>
+              </details>
+            )}
+          </section>
+        )}
 
       {profile && (
         <section className="panel grid gap-4">
@@ -986,7 +1012,7 @@ export function NoticePreferences({
                   </p>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {CHANNELS.map((channel) => {
+                  {usable.map((channel) => {
                     const key = consentKey(purpose, channel);
                     const elig =
                       profile.contact.eligibility[purpose]?.[channel];
@@ -1030,6 +1056,20 @@ export function NoticePreferences({
               </div>
             ))}
 
+            {unavailable.length > 0 && (
+              <div className="text-sm text-secondary-foreground">
+                <p>{t("noticePrefs.unavailableTitle")}</p>
+                <ul className="list-disc pl-5">
+                  {unavailable.map((channel) => (
+                    <li key={channel}>
+                      {t("noticePrefs.channels." + channel)}:{" "}
+                      {t("noticePrefs.reasons." + missing(channel))}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {hasSelfSuppression && (
               <label className="flex items-start gap-2 text-sm">
                 <input
@@ -1042,23 +1082,12 @@ export function NoticePreferences({
               </label>
             )}
 
-            <label>
-              {t("myData.reauthPassword")}
-              <Input
-                type="password"
-                value={consentPassword}
-                onChange={(e) => setConsentPassword(e.target.value)}
-                required
-                minLength={12}
-                maxLength={128}
-                autoComplete="current-password"
-              />
-            </label>
+            {passwordField}
             <div>
               <Button
                 type="submit"
                 variant="select"
-                disabled={!hasChanges || consentPassword.length < 12}
+                disabled={!hasChanges || password.length < 12}
               >
                 {t("noticePrefs.saveConsents")}
               </Button>
@@ -1104,23 +1133,12 @@ export function NoticePreferences({
               />
               {t("noticePrefs.optOutConfirm")}
             </label>
-            <label>
-              {t("myData.reauthPassword")}
-              <Input
-                type="password"
-                value={optOutPassword}
-                onChange={(e) => setOptOutPassword(e.target.value)}
-                required
-                minLength={12}
-                maxLength={128}
-                autoComplete="current-password"
-              />
-            </label>
+            {passwordField}
             <div>
               <Button
                 type="submit"
                 variant="secondary"
-                disabled={!optOutConfirmed || optOutPassword.length < 12}
+                disabled={!optOutConfirmed || password.length < 12}
               >
                 {t("noticePrefs.optOutButton")}
               </Button>

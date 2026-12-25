@@ -16,6 +16,8 @@ import {
 import { ParentPicker } from "./Resources";
 import { useTime } from "./Monitoring";
 import { PrivateProfilePanel } from "./PrivateProfile";
+import { confirmAction } from "./Confirm";
+import { ShortId, shortId } from "./ShortId";
 
 interface Match {
   id: string;
@@ -447,7 +449,9 @@ function Detail({
           <section className="panel grid gap-4">
             <div className="break-all">
               <h2 className="text-lg font-semibold">{profile.name}</h2>
-              <p className="text-xs text-secondary-foreground">{profile.id}</p>
+              <p className="text-xs text-secondary-foreground">
+                <ShortId id={profile.id} />
+              </p>
             </div>
             <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {Object.entries({
@@ -503,11 +507,11 @@ function Detail({
                     key={action}
                     type="button"
                     disabled={recovery.busy}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        !window.confirm(
+                        !(await confirmAction(
                           t("pos.verified") + " · " + profile.name,
-                        )
+                        ))
                       )
                         return;
                       void recovery.write<{ id: string; code?: string }>(
@@ -606,8 +610,8 @@ function CommercialExport({ scope, id }: { scope: Scope; id: string }) {
     <>
       <Button
         disabled={command.busy}
-        onClick={() => {
-          if (window.confirm(t("client.exportHint")))
+        onClick={async () => {
+          if (await confirmAction(t("client.exportHint")))
             command.write<{ items: unknown[]; next: number | null }>(
               "sales/read",
               {
@@ -679,7 +683,7 @@ function ExportPage({
       }}
     >
       <p className="break-all">
-        {profile.name} · {profile.id}
+        {profile.name} · {shortId(profile.id)}
       </p>
       <p>{t("client.exportHint")}</p>
       <Actions {...command} label="client.export" />
@@ -733,7 +737,7 @@ function Editor({
     >
       {profile && (
         <strong className="break-all">
-          {profile.name} · {profile.id}
+          {profile.name} · {shortId(profile.id)}
         </strong>
       )}
       {(enroll || action === "edit") && (

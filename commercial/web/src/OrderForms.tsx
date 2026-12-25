@@ -6,6 +6,7 @@ import { ErrorNotice } from "./Common";
 import { Field } from "./Till";
 import { type Command, cents } from "./salesApi";
 import { CreditFields, readCredit, type Order } from "./Credit";
+import { confirmAction } from "./Confirm";
 type Run = (body: Command) => Promise<void>;
 type Rules = {
   orders?: boolean | null;
@@ -195,7 +196,7 @@ export function Settings({ policy, run }: { policy: Policy; run: Run }) {
       <form
         key={level}
         className="grid gap-2"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           const prices: Record<string, number> = Object.create(null);
@@ -244,7 +245,7 @@ export function Settings({ policy, run }: { policy: Policy; run: Run }) {
               : t("orders.off")
             : t("orders.manual");
           if (
-            window.confirm(
+            await confirmAction(
               [
                 t("orders.approve"),
                 ...effective,

@@ -27,6 +27,7 @@ from . import (
     orders,
     private_photo,
     private_profile,
+    readiness,
     reward_email,
     reward_notices,
     reward_push,
@@ -441,6 +442,11 @@ def create_app(
     def read_staff_notices(body: staff_notices.Command, session: _Auth) -> Row:
         """List or acknowledge the notices addressed to this worker."""
         return staff_notices.execute(service, session, body)
+
+    @api.post("/readiness")
+    def read_readiness(body: readiness.Command, session: _Auth) -> Row:
+        """Show what each feature needs before real use, or record a review."""
+        return readiness.execute(service, session, body)
 
     @api.post("/sales/import")
     def pos_import(body: import_inputs.Command, session: _Auth) -> Row:

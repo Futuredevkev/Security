@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { ErrorNotice, Loading } from "./Common";
+import { RehearsalNotice } from "./Readiness";
 import { useRead, useWrite, type Session } from "./api";
 import { useTime } from "./Monitoring";
 import { useMoney } from "./salesApi";
@@ -76,6 +77,7 @@ export default function Team({
       className="min-w-0 space-y-4 break-words"
     >
       <legend className="font-semibold">{t("pos.team")}</legend>
+      <RehearsalNotice session={session} feature="team" />
       <p>{t("team.notice")}</p>
       <Button onClick={q.refresh}>{t("team.refresh")}</Button>
       <ErrorNotice error={error} />

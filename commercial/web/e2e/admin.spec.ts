@@ -111,11 +111,50 @@ async function setup(page: Page) {
 function button(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true });
 }
-// A sales tab gains a pending count in its name once the count loads.
-function salesTab(page: Page, name: "Approvals" | "Orders") {
-  return page.getByRole("button", {
-    name: new RegExp(`^${name}(\\s*\\d+ pending)?$`),
-  });
+const areas = {
+  Counter: ["Checkout", "Orders", "Operations", "Approvals", "Imports"],
+  "Customer club": ["Membership", "Campaigns"],
+  Management: [
+    "Reports",
+    "Reconciliation",
+    "Incentives",
+    "Team",
+    "Staff assistant",
+  ],
+  Setup: ["Program", "Register access"],
+};
+// Areas and tabs gain a pending count in their names once the count loads.
+function counted(name: string) {
+  return new RegExp(`^${name}(\\s*\\d+ pending)?$`);
+}
+function salesTab(page: Page, name: string) {
+  return page.getByRole("button", { name: counted(name) });
+}
+async function openTab(page: Page, name: string) {
+  const area = Object.entries(areas).find(([, tabs]) =>
+    tabs.includes(name),
+  )![0];
+  await page
+    .getByRole("group", { name: "Sales areas" })
+    .getByRole("button", { name: counted(area) })
+    .click();
+  await page
+    .getByRole("group", { name: area })
+    .getByRole("button", { name: counted(name) })
+    .click();
+}
+const confirmed = new WeakMap<Page, string>();
+/** Accept every confirmation, and keep the last question to check its text. */
+async function acceptAll(page: Page) {
+  await page.addLocatorHandler(
+    page.getByRole("alertdialog"),
+    async (dialog) => {
+      confirmed.set(page, await dialog.innerText());
+      await dialog
+        .getByRole("button", { name: "Confirm", exact: true })
+        .click();
+    },
+  );
 }
 async function navigate(page: Page, name: string, redirected = false) {
   const menu = page.locator("#section-menu");
@@ -651,7 +690,7 @@ async function salesSetup(page: Page) {
   await create(page, "Businesses", "business", "Market");
   await create(page, "Branches", "branch", "Centro");
   await create(page, "Registers", "register", "Register 1");
-  page.on("dialog", (dialog) => dialog.accept());
+  await acceptAll(page);
 }
 async function selectTill(page: Page) {
   await navigate(page, "Sales and loyalty");
@@ -663,15 +702,13 @@ async function selectTill(page: Page) {
     .selectOption({ index: 1 });
 }
 async function openTill(page: Page) {
-  await button(page, "Register access").click();
-  const grant = page.waitForEvent("dialog");
+  await openTab(page, "Register access");
   await button(page, "Grant").click();
-  expect((await grant).message()).toContain("Grant");
-  expect((await grant).message()).toContain("Centro");
-  expect((await grant).message()).toContain("operator");
   await expect(page.getByText(/Changes saved ·/)).toBeVisible();
+  for (const detail of ["Grant", "Centro", "operator"])
+    expect(confirmed.get(page)).toContain(detail);
   const checkoutStart = performance.now();
-  await button(page, "Checkout").click();
+  await openTab(page, "Checkout");
   await expect(page.getByLabel("Opening cash")).toBeVisible();
   const elapsed = performance.now() - checkoutStart;
   process.stdout.write(
@@ -687,15 +724,14 @@ test("register access identifies the action, operator and branch", async ({
 }) => {
   await salesSetup(page);
   await selectTill(page);
-  await button(page, "Register access").click();
+  await openTab(page, "Register access");
   for (const action of ["Grant", "Revoke"]) {
-    const dialog = page.waitForEvent("dialog");
     await button(page, action).click();
-    const message = (await dialog).message();
+    await expect(page.getByText(/Changes saved ·/)).toBeVisible();
+    const message = confirmed.get(page) ?? "";
     expect(message.split("\n")).toContain(action);
     expect(message).toContain("operator");
     expect(message).toContain("Centro");
-    await expect(page.getByText(/Changes saved ·/)).toBeVisible();
     await button(page, "Close").click();
   }
 });
@@ -703,7 +739,7 @@ test("register access identifies the action, operator and branch", async ({
 test("team: scoped synthetic history", async ({ admin: page }) => {
   await salesSetup(page);
   await selectTill(page);
-  await button(page, "Team").click();
+  await openTab(page, "Team");
   await expect(page.getByText("No goals for this register")).toBeVisible();
   const refresh = button(page, "Refresh goals");
   await refresh.focus();
@@ -720,7 +756,7 @@ test("team: scoped synthetic history", async ({ admin: page }) => {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBeTruthy();
-  await expect(page.getByText(/Synthetic only/)).toBeVisible();
+  await expect(page.getByText(/use made-up data only/)).toBeVisible();
 });
 test("sales: split payments, duplicate receipt, shift and report", async ({
   admin: page,
@@ -754,7 +790,7 @@ test("sales: split payments, duplicate receipt, shift and report", async ({
   await page.getByLabel("Counted cash").fill("100");
   await button(page, "Close shift").click();
   await expect(button(page, "Open shift")).toBeVisible();
-  await button(page, "Reports").click();
+  await openTab(page, "Reports");
   await expect(page.getByRole("cell", { name: /100.50/ })).toHaveCount(1);
   await expect(page.getByText("Sales comparison")).toBeVisible();
   await page.getByLabel("Guided question").selectOption("returning");
@@ -766,7 +802,7 @@ test("sales: split payments, duplicate receipt, shift and report", async ({
   const pending = page.waitForEvent("download");
   await button(page, "Export daily CSV").click();
   expect((await pending).suggestedFilename()).toBe("sales.csv");
-  await button(page, "Reconciliation").click();
+  await openTab(page, "Reconciliation");
   await expect(page.getByText("Balance discrepancies · 0")).toBeVisible();
 });
 test("sales: program, enrollment, scanner and identified sale", async ({
@@ -780,7 +816,7 @@ test("sales: program, enrollment, scanner and identified sale", async ({
   const code = await registerCustomer(page);
   await selectTill(page);
   await openTill(page);
-  await button(page, "Program").click();
+  await openTab(page, "Program");
   await button(page, "Add · Rewards").click();
   await page.getByLabel("Stable reference").fill("coffee");
   await page.getByLabel("Name", { exact: true }).last().fill("Coffee");
@@ -791,13 +827,13 @@ test("sales: program, enrollment, scanner and identified sale", async ({
   await expect(
     page.getByRole("heading", { name: "Program · 1" }),
   ).toBeVisible();
-  await button(page, "Membership").click();
+  await openTab(page, "Membership");
   await page.getByLabel("Customer QR or code").fill(code);
   await page.getByLabel("Customer QR or code").press("Enter");
   await page.getByLabel(/customer accepted/).check();
   await button(page, "Join loyalty program").click();
   await expect(page.getByLabel("Customer QR or code")).toBeVisible();
-  await button(page, "Checkout").click();
+  await openTab(page, "Checkout");
   const qr = page.getByLabel("Customer QR or code");
   await qr.fill(code);
   await qr.press("Enter");
@@ -839,9 +875,10 @@ test("sales: program, enrollment, scanner and identified sale", async ({
     await field.fill(code);
     await field.press("Enter");
   }
-  await button(page, "Membership").click();
+  await openTab(page, "Membership");
   await present();
   await button(page, "Issue physical authorization").click();
+  await expect(page.locator("code")).toBeVisible();
   const proof = await page.locator("code").innerText();
   await button(page, "Close").click();
   await present();
@@ -849,7 +886,7 @@ test("sales: program, enrollment, scanner and identified sale", async ({
   await button(page, "Redeem").click();
   await present();
   await expect(page.getByText(/2 Points ·/)).toBeVisible();
-  await button(page, "Checkout").click();
+  await openTab(page, "Checkout");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -883,7 +920,7 @@ test("sales: interrupted response body retains the committed purchase key", asyn
   await expect(page.getByText("Expected cash", { exact: false })).toContainText(
     "73.00",
   );
-  await button(page, "Operations").click();
+  await openTab(page, "Operations");
   await expect(page.getByText(/TEST-BODY/)).toHaveCount(1);
 });
 
@@ -904,7 +941,7 @@ test("sales: lost purchase acknowledgment survives reload and resolves once", as
   await expect(page.getByText("Expected cash", { exact: false })).toContainText(
     "73.00",
   );
-  await button(page, "Operations").click();
+  await openTab(page, "Operations");
   await expect(page.getByText(/TEST-LOST-ACK/)).toHaveCount(1);
 });
 
@@ -938,7 +975,7 @@ test("sales: cashier requests partial refund and owner approves original channel
   await button(page, "Review purchase").click();
   await button(page, "Confirm purchase").click();
   await expect(page.getByText(/Expected cash ·/)).toContainText("135.00");
-  await button(page, "Operations").click();
+  await openTab(page, "Operations");
   await page.locator("summary").first().click();
   await page.getByLabel("Amount", { exact: true }).fill("10");
   await page.getByLabel("Cash", { exact: true }).fill("10");
@@ -947,11 +984,11 @@ test("sales: cashier requests partial refund and owner approves original channel
   await expect(page.getByText(/Partial return/)).toBeVisible();
   await change("operator");
   await selectTill(page);
-  await salesTab(page, "Approvals").click();
+  await openTab(page, "Approvals");
   await expect(page.getByText(/Cash ·/)).toContainText("10.00");
   await button(page, "Approve").click();
   await expect(page.getByText(/Changes saved ·/)).toBeVisible();
-  await button(page, "Checkout").click();
+  await openTab(page, "Checkout");
   await expect(page.getByText(/Expected cash ·/)).toContainText("125.00");
 });
 
@@ -961,7 +998,7 @@ test("imports: reviewed offline delivery and recovery", async ({
   await salesSetup(page);
   await selectTill(page);
   await openTill(page);
-  await button(page, "Imports").click();
+  await openTab(page, "Imports");
   await page
     .getByLabel("Source text")
     .fill("reference,amount,channel,currency\nA,123,cash,UYU");
@@ -971,8 +1008,8 @@ test("imports: reviewed offline delivery and recovery", async ({
   await button(page, "Approve and queue").click();
   await button(page, "Simulate outage").click();
   await expect(page.getByText(/Failed attempts 1/)).toBeVisible();
-  await button(page, "Checkout").click();
-  await button(page, "Imports").click();
+  await openTab(page, "Checkout");
+  await openTab(page, "Imports");
   await button(page, "Check latest batch").click();
   await button(page, "Post next ticket").click();
   await expect(page.getByText(/Batch reconciled/)).toBeVisible();
@@ -1045,7 +1082,7 @@ if (process.env.COMMERCIAL_WALKTHROUGH === "1") {
     await button(page, "Review purchase").click();
     await button(page, "Confirm purchase").click();
     await expect(page.getByText(/Changes saved ·/)).toBeVisible();
-    page.removeAllListeners("dialog");
+    await page.removeLocatorHandler(page.getByRole("alertdialog"));
     await navigate(page, "Business Insights");
     await button(page, "Switch to Spanish").click();
     await expect(
@@ -1077,7 +1114,7 @@ test("orders: separate seller and register recover a lost confirmation", async (
   }
   await selectTill(page);
 
-  await salesTab(page, "Orders").click();
+  await openTab(page, "Orders");
   await page.getByText("Order and credit settings").click();
   await page.locator('[name="orders"]').selectOption("on");
   await page.locator('[name="attribution"]').selectOption("on");
@@ -1108,13 +1145,13 @@ test("orders: separate seller and register recover a lost confirmation", async (
       );
     await cashier.getByLabel("Username").fill("cashier");
     await cashier.getByLabel("Password").fill(password);
-    cashier.on("dialog", (dialog) => dialog.accept());
+    await acceptAll(cashier);
     await button(cashier, "Sign in").click();
     await selectRegister();
     await cashier.getByLabel("Opening cash").fill("50");
     await button(cashier, "Open shift").click();
     await expect(cashier.getByText(/Expected cash ·/)).toBeVisible();
-    await salesTab(cashier, "Orders").click();
+    await openTab(cashier, "Orders");
     await seller.route("**/*", bridges.get(page)!);
     await seller.goto("https://admin.test");
     await seller
@@ -1180,16 +1217,14 @@ test("orders: separate seller and register recover a lost confirmation", async (
         expect(token === displayed, "QR must match the manual code").toBe(true);
       }
     }
-    await button(cashier, "Staff assistant").click();
+    await openTab(cashier, "Staff assistant");
     await button(cashier, "Which orders are waiting at my register?").click();
     await expect(cashier.getByRole("article")).toContainText("Reference");
     await expect(cashier.getByRole("article")).not.toContainText(token);
     await expect(
-      cashier.getByRole("button", { name: /^Orders\s+1 pending$/ }),
+      cashier.getByRole("button", { name: /^Counter\s+1 pending$/ }),
     ).toBeVisible();
-    await cashier
-      .getByRole("button", { name: /^Orders(\s+\d+ pending)?$/ })
-      .click();
+    await openTab(cashier, "Orders");
     await cashier.getByLabel("Order code").fill(token);
     await cashier.getByLabel("Order code").press("Enter");
     await cashier.getByLabel("Receipt number").fill("TEST-LOST-ACK");
@@ -1242,7 +1277,7 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await expect(page.getByText(username, { exact: true })).toBeVisible();
   }
   await selectTill(page);
-  await salesTab(page, "Orders").click();
+  await openTab(page, "Orders");
   await page.getByText("Order and credit settings").click();
   await page.locator('[name="orders"]').selectOption("on");
   await page.locator('[name="attribution"]').selectOption("on");
@@ -1299,7 +1334,7 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await cashier.getByLabel("Organization ID").fill(orgId);
     await cashier.getByLabel("Username").fill("cashier");
     await cashier.getByLabel("Password").fill(password);
-    cashier.on("dialog", (dialog) => dialog.accept());
+    await acceptAll(cashier);
     await button(cashier, "Sign in").click();
     await navigate(cashier, "Sales and loyalty");
     await cashier
@@ -1311,9 +1346,7 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await expect(
       cashier.getByRole("button", { name: /^Orders\s+1 pending$/ }),
     ).toBeVisible();
-    await cashier
-      .getByRole("button", { name: /^Orders(\s+\d+ pending)?$/ })
-      .click();
+    await openTab(cashier, "Orders");
     await cashier.getByLabel("Order code").fill(token);
     await cashier.getByLabel("Order code").press("Enter");
     await button(cashier, "Review purchase").click();
@@ -1323,9 +1356,9 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await expect(seller1.getByText(/Sale confirmed/)).toBeVisible();
     await button(seller1, "Review credit").first().click();
     await expect(
-      seller1.getByText(/Mobile order · [a-f0-9]{32} · v\d+ · Prepared by/),
+      seller1.getByText(/Mobile order · [a-f0-9]{8} · v\d+ · Prepared by/),
     ).toBeVisible();
-    await expect(seller1.getByText(ids.seller1).first()).toBeVisible();
+    await expect(seller1.getByTitle(ids.seller1).first()).toBeVisible();
     await button(seller1, "Dispute").click();
     await expect(button(seller1, "Dispute")).toHaveCount(0);
     await page.getByRole("button", { name: /^Notices/ }).click();
@@ -1340,7 +1373,7 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await expect(button(page, "Notices")).toBeVisible();
     await button(page, "Refresh").click();
     await page
-      .getByRole("button", { name: /^Review required · [a-f0-9]{32}$/ })
+      .getByRole("button", { name: /^Review required · [a-f0-9]{8}$/ })
       .click();
     await page.getByLabel("Staff ID 1", { exact: true }).fill(ids.seller2);
     await button(page, "Correct credit").click();
@@ -1366,10 +1399,10 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     await seller2.getByLabel("Password").fill(password);
     await button(seller2, "Sign in").click();
     await seller2
-      .getByRole("button", { name: /^Awaiting your response · [a-f0-9]{32}$/ })
+      .getByRole("button", { name: /^Awaiting your response · [a-f0-9]{8}$/ })
       .click();
     await expect(
-      seller2.getByText(/Mobile order · [a-f0-9]{32} · v\d+ · Prepared by/),
+      seller2.getByText(/Mobile order · [a-f0-9]{8} · v\d+ · Prepared by/),
     ).toBeVisible();
     await button(seller2, "Accept").click();
     await expect(seller2.getByRole("alert")).toHaveCount(0);
@@ -1378,7 +1411,7 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBeTruthy();
-    await button(page, "Imports").click();
+    await openTab(page, "Imports");
     const ta = await page.locator("textarea").evaluate((el) => {
       const style = getComputedStyle(el);
       return {
@@ -1388,7 +1421,7 @@ test("orders: draft expiry, provenance, 320px layout and credit reassignment", a
     });
     expect(ta.border).toBeGreaterThanOrEqual(1);
     expect(ta.padding).toBeGreaterThan(0);
-    await button(page, "Reports").click();
+    await openTab(page, "Reports");
     await expect(page.getByText("Sales comparison")).toBeVisible();
     await expect(page.locator("div.overflow-auto").first()).toHaveAttribute(
       "tabindex",
@@ -1405,13 +1438,13 @@ test("campaigns: owner simulates, approves and pauses", async ({
 }) => {
   await salesSetup(page);
   await selectTill(page);
-  await button(page, "Program").click();
+  await openTab(page, "Program");
   await button(page, "Simulate purchase").click();
   await button(page, "Publish program").click();
   await expect(
     page.getByRole("heading", { name: "Program · 1" }),
   ).toBeVisible();
-  await button(page, "Campaigns").click();
+  await openTab(page, "Campaigns");
   await page.getByText("Campaign editor").click();
   await page.getByLabel("Campaign name").fill("December");
   await page.getByLabel("Local start").fill("2099-12-01");
@@ -1424,7 +1457,7 @@ test("campaigns: owner simulates, approves and pauses", async ({
   await button(page, "Resume").click();
   await button(page, "Review ranking").click();
   await expect(page.getByText(/Private · first/)).toBeVisible();
-  await button(page, "Staff assistant").click();
+  await openTab(page, "Staff assistant");
   await button(page, "Campaign outcomes").click();
   const article = page.getByRole("article");
   await expect(article).toContainText("Choose an authorized edition");
@@ -1478,7 +1511,7 @@ test("incentives: manager proposes, owner publishes, seller declines privately",
     }
     const [lead, seller] = sessions;
     await navigate(lead, "Sales and loyalty");
-    await button(lead, "Incentives").click();
+    await openTab(lead, "Incentives");
     await lead
       .locator("summary")
       .filter({ hasText: "Preview proposal" })
@@ -1495,7 +1528,7 @@ test("incentives: manager proposes, owner publishes, seller declines privately",
     ).toBeVisible();
     await expect(button(lead, "Approve period")).toHaveCount(0);
     await selectTill(page);
-    await button(page, "Incentives").click();
+    await openTab(page, "Incentives");
     await page
       .getByRole("button", { name: "Weekend · Draft", exact: true })
       .click();
@@ -1554,7 +1587,7 @@ test("staff questions: verified sales, evidence, keyboard, history and abstentio
   await expect(page.getByText("Expected cash", { exact: false })).toContainText(
     "150.51",
   );
-  await button(page, "Staff assistant").click();
+  await openTab(page, "Staff assistant");
   const field = page.getByLabel("Staff question", { exact: true });
   await field.fill("Sales");
   await field.press("Enter");
@@ -1569,7 +1602,7 @@ test("staff questions: verified sales, evidence, keyboard, history and abstentio
   await button(page, "Reports").last().click();
   await expect(page.getByLabel("Reporting days")).toHaveValue("1");
   await expect(page.getByText("Sales comparison")).toBeVisible();
-  await button(page, "Staff assistant").click();
+  await openTab(page, "Staff assistant");
   await expect(field).toBeVisible();
   await button(page, "New conversation").click();
   await field.fill("How long was the queue?");
@@ -1603,7 +1636,7 @@ test("adaptive staff questions use measured queues and abstain on missing weeks"
 }) => {
   await salesSetup(page);
   await selectTill(page);
-  await button(page, "Staff assistant").click();
+  await openTab(page, "Staff assistant");
   const article = page.getByRole("article");
   await page.getByText("Branch analysis settings", { exact: true }).click();
   await button(page, "Pause Net sales forecast").click();
@@ -1713,7 +1746,7 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
   await create(page, "Businesses", "business", "Market");
   await create(page, "Branches", "branch", "Premios");
   await create(page, "Registers", "register", "Register 1");
-  page.on("dialog", (dialog) => dialog.accept());
+  await acceptAll(page);
 
   // Create branch manager account for strict isolation verification.
   await navigate(page, "Staff access");
@@ -1749,9 +1782,9 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
   await expect(button(page, "View private profile")).toBeVisible();
   const winnerCustomerId = await page
     .locator("main")
-    .getByText(/^[a-f0-9]{32}$/)
+    .getByRole("button", { name: /^Copy identifier/ })
     .first()
-    .innerText();
+    .getAttribute("title");
   expect(winnerCustomerId).toMatch(/^[a-f0-9]{32}$/);
 
   await button(page, "View private profile").click();
@@ -1821,7 +1854,7 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
 
   // Configure loyalty program with reward, enroll both customers, create and approve campaign, post purchases.
   await selectTill(page);
-  await button(page, "Register access").click();
+  await openTab(page, "Register access");
   await page
     .locator("div")
     .filter({ hasText: /^operator · Owner/ })
@@ -1830,11 +1863,11 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
     .click();
   await expect(page.getByText(/Changes saved ·/)).toBeVisible();
   await button(page, "Close").click();
-  await button(page, "Checkout").click();
+  await openTab(page, "Checkout");
   await page.getByLabel("Opening cash").fill("50");
   await button(page, "Open shift").click();
   await expect(page.getByText("Expected cash", { exact: false })).toBeVisible();
-  await button(page, "Program").click();
+  await openTab(page, "Program");
   await button(page, "Add · Rewards").click();
   await page.getByLabel("Stable reference").fill("coffee");
   await page.getByLabel("Name", { exact: true }).last().fill("Coffee");
@@ -1846,7 +1879,7 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
     page.getByRole("heading", { name: "Program · 1" }),
   ).toBeVisible();
 
-  await button(page, "Membership").click();
+  await openTab(page, "Membership");
   for (const qrCode of [codeWinner, codeRunner]) {
     await page.getByLabel("Customer QR or code").fill(qrCode);
     await page.getByLabel("Customer QR or code").press("Enter");
@@ -1858,7 +1891,7 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
     await button(page, "Close").click();
   }
 
-  await button(page, "Campaigns").click();
+  await openTab(page, "Campaigns");
   await page.getByText("Campaign editor").click();
   await page.getByLabel("Campaign name").fill("Premios-E2E");
   const fmtLocal = (ms: number) =>
@@ -1881,7 +1914,7 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
   await button(page, "Approve campaign").click();
 
   // Post qualifying purchases for both customers (PREMIOS-P2 triggers E2E date alignment + verification fixture).
-  await button(page, "Checkout").click();
+  await openTab(page, "Checkout");
   for (const [qrCode, amount, ref] of [
     [codeWinner, "500", "PREMIOS-P1"],
     [codeRunner, "200", "PREMIOS-P2"],
@@ -1896,7 +1929,7 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
   }
 
   // Close campaign and review awards table: verify ZERO per-row private profile reads on review!
-  await button(page, "Campaigns").click();
+  await openTab(page, "Campaigns");
   await button(page, "Close and reserve stock").click();
 
   let privateReadCount = 0;
@@ -1920,7 +1953,7 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
   await page.getByLabel("Enable channel: WhatsApp").check();
   await page
     .getByLabel("Rehearsal synthetic customer IDs (comma separated)")
-    .fill(winnerCustomerId);
+    .fill(winnerCustomerId!);
   await page.getByLabel("Quiet hours start (0-23 local)").fill("0");
   await page.getByLabel("Quiet hours end (0-23 local)").fill("0");
   await button(page, "Save dispatch policy").click();
@@ -2005,7 +2038,7 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
     await manager.getByLabel("Password").fill(password);
     await button(manager, "Sign in").click();
     await navigate(manager, "Sales and loyalty");
-    await button(manager, "Campaigns").click();
+    await openTab(manager, "Campaigns");
     await button(manager, "Review ranking").click();
     await expect(
       manager.getByRole("cell", { name: /Winner Uno/ }),
@@ -2035,4 +2068,39 @@ test("rewards contact ui: owner on-demand private profile, photo, notice dispatc
   } finally {
     if (!manager.isClosed()) await manager.close();
   }
+});
+
+test("readiness: owner records and withdraws a review", async ({
+  admin: page,
+}) => {
+  await setup(page);
+  await navigate(page, "Rehearsal and real use");
+  const card = page.getByRole("region", { name: "Sales and register" });
+  await expect(card.getByText("Rehearsal", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "Record review" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel(/Who reviewed it/).fill("Accountant, file 12");
+  await form.getByRole("button", { name: "Record review" }).click();
+  await expect(card.getByText("Ready for real use")).toBeVisible();
+  await expect(card.getByText(/Accountant, file 12/)).toBeVisible();
+
+  // A refused question changes nothing and gives the focus back
+  const withdraw = card.getByRole("button", { name: "Withdraw" });
+  await withdraw.click();
+  const question = page.getByRole("alertdialog");
+  await expect(question.getByRole("button", { name: "Confirm" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(withdraw).toBeFocused();
+  await expect(card.getByText("Ready for real use")).toBeVisible();
+  await withdraw.click();
+  await question.getByRole("button", { name: "Confirm" }).click();
+  await expect(card.getByText("Rehearsal", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
+  await navigate(page, "Audit log");
+  await expect(page.getByText("Review withdrawn").first()).toBeVisible();
 });

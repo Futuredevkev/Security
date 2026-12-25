@@ -23,6 +23,7 @@ import {
   Pager,
   useCursor,
 } from "./Common";
+import { shortId } from "./ShortId";
 
 function Name({ value }: { value?: string }) {
   const { t } = useTranslation();
@@ -219,11 +220,13 @@ export function ParentPicker({
             {t(items.length || next_cursor ? "choose" : "noParents")}
           </option>
           {selected && !items.some((x) => x.id === selected) && (
-            <option value={selected}>{selected}</option>
+            <option value={selected}>{shortId(selected)}</option>
           )}
           {items.map((row) => (
             <option key={row.id} value={row.id}>
-              {row.name} · {row.id}
+              {row.name}
+              {items.some((x) => x.id !== row.id && x.name === row.name) &&
+                " · " + shortId(row.id)}
             </option>
           ))}
         </select>

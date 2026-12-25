@@ -1,4 +1,58 @@
 {
+  "confirmDialog": {
+    "title": "Confirmá esta acción",
+    "accept": "Confirmar"
+  },
+  "shortId": {
+    "copy": "Copiar identificador {{id}}"
+  },
+  "rollout": "Ensayo y uso real",
+  "readiness": {
+    "hint": "Cada función empieza en ensayo. Acá ves qué le falta a cada una antes de usarla con clientes y personal reales. Registrar una revisión guarda quién la hizo y cuándo. No prende ni apaga nada.",
+    "notice": "En ensayo: usá solo datos ficticios. El propietario todavía no registró la revisión laboral.",
+    "off": "Apagadas en esta instalación:",
+    "done": "Cumplido",
+    "missing": "Falta",
+    "record": "Registrar revisión",
+    "recordHint": "Registrala solo cuando una persona idónea haya terminado esta revisión fuera de la aplicación. Se guardan tu usuario y la fecha.",
+    "note": "Quién la revisó y dónde está el resultado",
+    "withdraw": "Retirar",
+    "withdrawConfirm": "Retirar esta revisión: {{name}}. La función vuelve a figurar en ensayo en esta pantalla. La auditoría conserva los dos registros.",
+    "state": {
+      "off": "Apagada",
+      "rehearsal": "En ensayo",
+      "ready": "Lista para uso real"
+    },
+    "feature": {
+      "sales": "Ventas y caja",
+      "customers": "Registro de clientes",
+      "private_profiles": "Fichas privadas de clientes",
+      "portal": "Portal de clientes",
+      "campaigns": "Campañas y premios",
+      "team": "Metas por turno",
+      "incentives": "Incentivos al personal",
+      "reward_email": "Avisos de premios por correo",
+      "reward_sms": "Avisos de premios por SMS",
+      "reward_whatsapp": "Avisos de premios por WhatsApp",
+      "reward_push": "Avisos de premios por push",
+      "staff_chat": "Chat del personal en Telegram",
+      "imports": "Importación desde el punto de venta",
+      "assistance": "Ejercicio voluntario de asistencia"
+    },
+    "condition": {
+      "fiscal_review": "Revisión fiscal: estos comprobantes no sustituyen tus facturas",
+      "legal_review": "Revisión legal de las condiciones y del uso de datos personales",
+      "privacy_notice": "Aviso de privacidad entregado a los clientes",
+      "key_custody": "Claves de cifrado guardadas en lugar seguro, con una copia fuera de esta computadora",
+      "labor_review": "Revisión laboral de las metas y los incentivos",
+      "provider_tested": "Canal probado con el proveedor real",
+      "provider_live": "Canal declarado listo para usar en la configuración",
+      "sending": "Envío automático prendido, con este canal habilitado",
+      "real_recipients": "Destinatarios de ensayo desactivados en la política de envío",
+      "pos_connector": "Conexión con un punto de venta real. Hoy solo existe la simulación local",
+      "exercise_only": "Uso real. Este ejercicio solo funciona con datos ficticios"
+    }
+  },
   "brief": {
     "title": "Comparación de ventas",
     "limit": "Registros parciales. Se compara solo si ambos períodos tienen movimientos todos los días y terminan antes de hoy. Tras una corrección, actualizá esta vista por separado.",
@@ -286,6 +340,10 @@
       "console_reset": "Contraseña del propietario restablecida desde la consola"
     },
     "logout": "Cierre de sesión",
+    "readiness": {
+      "approve": "Revisión registrada",
+      "withdraw": "Revisión retirada"
+    },
     "login": "Inicio de sesión",
     "setup": "Propietario creado",
     "organization": {
@@ -638,7 +696,7 @@
       "grant": "Excepción otorgada",
       "uphold": "Cálculo confirmado"
     },
-    "notice": "Solo simulación. Una estrella al cerrar si alcanzás la meta. Acreditá solo compras manuales propias posteriores a la aceptación (hasta 100). Cualquier devolución descuenta ese ticket. Podés apelar una vez después del cierre. Sin efectos salariales ni disciplinarios.",
+    "notice": "Una estrella al cerrar si alcanzás la meta. Acreditá solo compras manuales propias posteriores a la aceptación (hasta 100). Cualquier devolución descuenta ese ticket. Podés apelar una vez después del cierre. Sin efectos salariales ni disciplinarios.",
     "refresh": "Actualizar metas",
     "review": "Para un turno de cajero, revisá oportunidades, descansos e igualdad de trato. Multiplicá horas productivas restantes por una tasa comparable. Omití si no corresponde.",
     "hours": "Horas productivas (1–12)",
@@ -792,7 +850,7 @@
     "interest": "Posible conflicto de interés",
     "split": "Ventas próximas",
     "correction": "Reparto corregido",
-    "notice": "Solo ensayo. Sin nómina, pagos ni decisiones laborales. Participar es opcional.",
+    "notice": "Sin nómina, pagos ni decisiones laborales. Participar es opcional.",
     "refresh": "Actualizar períodos",
     "restrict": "Guardar restricciones",
     "deny": "Las restricciones rigen para nuevas ediciones. Siempre se respetan los bloqueos superiores.",
@@ -923,6 +981,13 @@
     }
   },
   "pos": {
+    "groups": {
+      "label": "Áreas de ventas",
+      "counter": "Mostrador",
+      "club": "Club de clientes",
+      "manage": "Gestión",
+      "setup": "Configuración"
+    },
     "pendingBadge": "pendientes",
     "incentives": "Incentivos",
     "orders": "Pedidos",

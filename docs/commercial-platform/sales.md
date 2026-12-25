@@ -32,3 +32,18 @@ Points issued and spent measure gross flows. The issuance cohort measures alloca
 A single transaction covers receipt, journal, payment allocation, points, stock, audit and a durable verification job. The local worker processes at most 50 jobs per transaction and backs off on contention. Check pending count, oldest age, last success and failures. Schedule full reconciliation outside busy periods. A failed check freezes the organization. Preserve evidence, investigate and reconcile against independent till records. Never clear failed jobs or edit balances manually.
 
 Disable the portal at the gateway and stop its process first. Set sales off and remove portal configuration, restart staff and retain the upgraded database. For recovery, use the [backup and restore procedure](foundation.md) to a new private path. A restore freezes sales, invalidates sessions and assignments, revokes portal credentials and unlinks memberships. Verify every branch, including inactive tills, against independent receipts, refunds, redemptions and counts since the snapshot. Resolve differences before the owner records a resume reason. Internal agreement cannot prove that a snapshot contains every later transaction. Reauthorize staff and verify customers independently before new enrollment or approved adjustments. Never revive old proofs. An older release requires its matching pre-upgrade backup and a separate plan for newer transactions. Never point it at a newer schema. Revision 007 indexes closed membership links. Upgrade staff and portal together.
+
+## Where each screen is
+
+| Area | Screens |
+| --- | --- |
+| Counter | Checkout, orders, operations, approvals, imports |
+| Customer club | Membership, campaigns |
+| Management | Reports, reconciliation, incentives, team, staff assistant |
+| Setup | Program, register access |
+
+Each worker only sees the screens of their role. An area reopens the last screen
+used in it, and its counter adds up what is waiting inside.
+
+Screens show the first 8 characters of an identifier. Select it to copy the
+full one, for forms that ask for it.

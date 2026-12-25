@@ -29,6 +29,8 @@ class PackageTest(unittest.TestCase):
         (self.web / "portal/dist/sw.js").write_bytes(
             b"self.addEventListener('push',()=>{});"
         )
+        for folder in ("public", "dist"):
+            (self.web / "portal" / folder / "icon-192.png").write_bytes(b"icon")
         (self.web / "package-lock.json").write_bytes(b"lock")
         tree = io.BytesIO()
         with zipfile.ZipFile(tree, "w") as source:
@@ -38,6 +40,7 @@ class PackageTest(unittest.TestCase):
                 "commercial/web/portal/public/sw.js",
                 b"self.addEventListener('push',()=>{});",
             )
+            source.writestr("commercial/web/portal/public/icon-192.png", b"icon")
             source.writestr("commercial/web/package-lock.json", b"lock")
             source.writestr("commercial/api.py", b"runtime")
             source.writestr("commercial/benchmark.py", b"fixture")
@@ -60,7 +63,7 @@ class PackageTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             package(self.root, first)
         with zipfile.ZipFile(first) as archive:
-            self.assertEqual(len(archive.namelist()), 9)
+            self.assertEqual(len(archive.namelist()), 10)
             self.assertEqual(archive.read("LICENSE"), b"license")
             self.assertEqual(archive.read("commercial/api.py"), b"runtime")
             self.assertIn("commercial/web/portal/dist/sw.js", archive.namelist())
@@ -81,10 +84,10 @@ class PackageTest(unittest.TestCase):
             collect(self.root)
         (self.web / "dist/qr-license.txt").write_bytes(b"notice")
         (self.web / "portal/dist/sw.js").write_bytes(b"tampered")
-        with self.assertRaisesRegex(ValueError, "service worker"):
+        with self.assertRaisesRegex(ValueError, "Changed portal public file"):
             collect(self.root)
         (self.web / "portal/dist/sw.js").unlink()
-        with self.assertRaisesRegex(ValueError, "Missing portal service worker"):
+        with self.assertRaisesRegex(ValueError, "Missing portal public file"):
             collect(self.root)
         (self.web / "portal/dist/sw.js").write_bytes(
             b"self.addEventListener('push',()=>{});"

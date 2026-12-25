@@ -11,6 +11,8 @@ import { CreditFields, readCredit, type Order, type Credit } from "./Credit";
 import { useTime } from "./Monitoring";
 
 import { Editor, Settings, type Policy } from "./OrderForms";
+import { confirmAction } from "./Confirm";
+import { ShortId, shortId } from "./ShortId";
 type Data = {
   mine: string[];
   mine_status?: Record<string, string>;
@@ -262,7 +264,7 @@ export default function Orders({
       {expired && <p role="status">{t("orders.draftExpired")}</p>}
       {seller && (
         <code className="break-all">
-          {t("orders.person")} · {session.id}
+          {t("orders.person")} · <ShortId id={session.id} />
         </code>
       )}
       {session.role === "owner" && <Settings policy={policy} run={run} />}
@@ -355,7 +357,7 @@ export default function Orders({
               )}
             </strong>
             <code className="break-all">
-              {id} · v{version} · {time(row.expires)}
+              <ShortId id={id} /> · v{version} · {time(row.expires)}
             </code>
             <p>
               {t("orders.creator")} ·{" "}
@@ -431,7 +433,7 @@ export default function Orders({
               )}
               {row.sale && (
                 <>
-                  <code className="break-all">{row.sale}</code>
+                  <ShortId id={row.sale} />
                   {(mine.includes(row.sale) ||
                     ["owner", "manager"].includes(session.role)) && (
                     <Button
@@ -523,7 +525,7 @@ export default function Orders({
                   className="h-auto whitespace-normal break-all"
                   onClick={() => run({ action: "history", id })}
                 >
-                  {badge} · {id}
+                  {badge} · {shortId(id)}
                 </Button>
               );
             })}
@@ -545,7 +547,7 @@ export default function Orders({
                   className="h-auto whitespace-normal break-all"
                   onClick={() => run({ action: "history", id })}
                 >
-                  {t("orders.history")} · {t("orders." + st)} · {id}
+                  {t("orders.history")} · {t("orders." + st)} · {shortId(id)}
                 </Button>
               );
             })}
@@ -599,8 +601,7 @@ export default function Orders({
             <p>
               {x.order && (
                 <>
-                  {t("orders.order")} ·{" "}
-                  <code className="break-all">{x.order}</code>
+                  {t("orders.order")} · <ShortId id={x.order} />
                   {x.order_version ? ` · v${x.order_version}` : ""}
                 </>
               )}
@@ -624,7 +625,7 @@ export default function Orders({
               {x.batch && (
                 <>
                   {x.kind || x.seller ? " · " : ""}
-                  <code className="break-all">{x.batch}</code>
+                  <ShortId id={x.batch} />
                 </>
               )}
             </p>
@@ -658,10 +659,10 @@ export default function Orders({
             (review.settle_reasons?.length ?? 0) > 0 && (
               <form
                 className="grid gap-2 rounded-lg border p-3"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
-                  if (!window.confirm(t("orders.settleConfirm"))) return;
+                  if (!(await confirmAction(t("orders.settleConfirm")))) return;
                   run({
                     action: "settle",
                     id: review.id,

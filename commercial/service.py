@@ -13,6 +13,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 
 from . import Refusal as Refusal
+from . import readiness_rules
 from .db import Database
 from .insights.access import Access, revise
 from .insights.occupancy import Anchor, reconcile
@@ -108,9 +109,12 @@ class Service:
     def _identity(self, store: Store, session: Session) -> Row:
         actor = self.actor(store, session, allow_seller=True)
         org = actor["organization_id"]
+        branch = actor["branch_id"] and store.find("branches", org, actor["branch_id"])
         return {
             **actor,
             "organization": store.find("organizations", org, org),
+            "branch_name": branch["name"] if branch else None,
+            "rehearsal": readiness_rules.in_rehearsal(store.conn, self.settings, org),
             "csrf": self._csrf(session),
             "customers": self.settings.customers,
             "private_profiles": self.settings.customers

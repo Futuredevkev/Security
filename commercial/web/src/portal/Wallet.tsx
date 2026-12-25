@@ -1,5 +1,5 @@
 import Challenges from "./Challenges";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@ui/button";
 import {
@@ -73,6 +73,49 @@ function Pager({
         {title} · {stack.length + 1}
       </span>
     </div>
+  );
+}
+
+const LATEST = 5;
+/** Show the latest entries and keep the rest one tap away. */
+function Latest<T>({
+  items,
+  title,
+  more = false,
+  open: initiallyOpen = false,
+  row,
+  pager,
+}: {
+  items: T[];
+  title: string;
+  more?: boolean;
+  open?: boolean;
+  row: (item: T) => ReactNode;
+  pager?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(initiallyOpen);
+  if (!items.length && !initiallyOpen) return <p>{t("empty")}</p>;
+  const hidden = items.length > LATEST || more || initiallyOpen;
+  return (
+    <>
+      {(open ? items : items.slice(0, LATEST)).map(row)}
+      {open && pager}
+      {hidden && (
+        <Button
+          type="button"
+          variant="secondary"
+          aria-expanded={open}
+          aria-label={t("pageAction", {
+            action: t(open ? "showLess" : "showAll"),
+            list: title,
+          })}
+          onClick={() => setOpen(!open)}
+        >
+          {t(open ? "showLess" : "showAll")}
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -155,55 +198,64 @@ function Approval({
         <Gift size={19} />
         {t("rewards")}
       </h2>
-      {!account.rewards.length && <p>{t("empty")}</p>}
-      {account.rewards.map((r) => (
-        <div
-          key={r.id}
-          className="flex items-center justify-between gap-2 border-t pt-3"
-        >
-          <div>
-            <strong>{r.name}</strong>
-            <p>
-              {t("actions." + r.kind)} · {t("points", { value: r.cost })}
-            </p>
-            {r.kind === "coupon" && <p>{t("validity", { days: r.days })}</p>}
-          </div>
-          <Button
-            variant="secondary"
-            disabled={!r.eligible}
-            onClick={() => setItem(r)}
+      <Latest
+        items={account.rewards}
+        title={t("rewards")}
+        row={(r) => (
+          <div
+            key={r.id}
+            className="flex items-center justify-between gap-2 border-t pt-3"
           >
-            {t(r.eligible ? "redeem" : "unavailable")}
-          </Button>
-        </div>
-      ))}
+            <div>
+              <strong>{r.name}</strong>
+              <p>
+                {t("actions." + r.kind)} · {t("points", { value: r.cost })}
+              </p>
+              {r.kind === "coupon" && <p>{t("validity", { days: r.days })}</p>}
+            </div>
+            <Button
+              variant="secondary"
+              disabled={!r.eligible}
+              onClick={() => setItem(r)}
+            >
+              {t(r.eligible ? "redeem" : "unavailable")}
+            </Button>
+          </div>
+        )}
+      />
       <h2 className="text-lg font-semibold">{t("coupons")}</h2>
-      {!account.coupons.length && <p>{t("empty")}</p>}
       {account.coupons.length >= 50 && <p>{t("historyLimit")}</p>}
-      {account.coupons.map((c) => (
-        <div
-          key={c.id}
-          className="flex items-center justify-between gap-2 border-t pt-3"
-        >
-          <div>
-            <strong>{c.name}</strong>
-            <p>
-              {t("expires", {
-                date: new Date(c.expires * 1000).toLocaleString(i18n.language, {
-                  timeZone: program.timezone,
-                }),
-              })}
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            disabled={account.held}
-            onClick={() => setItem({ ...c, cost: 0 })}
+      <Latest
+        items={account.coupons}
+        title={t("coupons")}
+        row={(c) => (
+          <div
+            key={c.id}
+            className="flex items-center justify-between gap-2 border-t pt-3"
           >
-            {t("use")}
-          </Button>
-        </div>
-      ))}
+            <div>
+              <strong>{c.name}</strong>
+              <p>
+                {t("expires", {
+                  date: new Date(c.expires * 1000).toLocaleString(
+                    i18n.language,
+                    {
+                      timeZone: program.timezone,
+                    },
+                  ),
+                })}
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              disabled={account.held}
+              onClick={() => setItem({ ...c, cost: 0 })}
+            >
+              {t("use")}
+            </Button>
+          </div>
+        )}
+      />
     </section>
   );
 }
@@ -602,50 +654,64 @@ export function Wallet({
             <>
               <section className="panel space-y-3">
                 <h2 className="text-lg font-semibold">{t("history")}</h2>
-                {!account.movements.length && <p>{t("empty")}</p>}
-                {account.movements.map((m) => (
-                  <div
-                    key={m.seq}
-                    className="flex items-center justify-between gap-2 border-t pt-2"
-                  >
-                    <div>
-                      {t("actions." + m.kind)}
-                      <p className="text-xs">{date(m.ts)}</p>
+                <Latest
+                  items={account.movements}
+                  title={t("history")}
+                  more={Boolean(account.next)}
+                  open={Boolean(navigation.pages.movements?.length)}
+                  row={(m) => (
+                    <div
+                      key={m.seq}
+                      className="flex items-center justify-between gap-2 border-t pt-2"
+                    >
+                      <div>
+                        {t("actions." + m.kind)}
+                        <p className="text-xs">{date(m.ts)}</p>
+                      </div>
+                      <strong>{t("points", { value: m.points })}</strong>
                     </div>
-                    <strong>{t("points", { value: m.points })}</strong>
-                  </div>
-                ))}
-                <Pager
-                  navigation={navigation}
-                  list="movements"
-                  next={account.next}
+                  )}
+                  pager={
+                    <Pager
+                      navigation={navigation}
+                      list="movements"
+                      next={account.next}
+                    />
+                  }
                 />
               </section>
               <section className="panel space-y-3">
                 <h2 className="text-lg font-semibold">{t("purchases")}</h2>
-                {!account.purchases.items.length && <p>{t("empty")}</p>}
-                {account.purchases.items.map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex flex-wrap justify-between gap-2 border-t pt-2"
-                  >
-                    {date(m.ts)}
-                    <div>
-                      <strong>{money(m.amount, m.currency)}</strong>
-                      {m.refunded > 0 && (
-                        <p>
-                          {t("refunded", {
-                            value: money(m.refunded, m.currency),
-                          })}
-                        </p>
-                      )}
+                <Latest
+                  items={account.purchases.items}
+                  title={t("purchases")}
+                  more={Boolean(account.purchases.next)}
+                  open={Boolean(navigation.pages.purchases?.length)}
+                  row={(m) => (
+                    <div
+                      key={m.id}
+                      className="flex flex-wrap justify-between gap-2 border-t pt-2"
+                    >
+                      {date(m.ts)}
+                      <div>
+                        <strong>{money(m.amount, m.currency)}</strong>
+                        {m.refunded > 0 && (
+                          <p>
+                            {t("refunded", {
+                              value: money(m.refunded, m.currency),
+                            })}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
-                <Pager
-                  navigation={navigation}
-                  list="purchases"
-                  next={account.purchases.next}
+                  )}
+                  pager={
+                    <Pager
+                      navigation={navigation}
+                      list="purchases"
+                      next={account.purchases.next}
+                    />
+                  }
                 />
               </section>
             </>

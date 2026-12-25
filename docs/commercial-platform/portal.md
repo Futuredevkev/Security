@@ -43,3 +43,16 @@ Stop the portal worker and disable its gateway to suspend access. Remove `portal
 ## Verification
 
 From the repository root run `python -m unittest commercial.tests.test_portal`. From `commercial/web` build both interfaces, set `COMMERCIAL_PYTHON` to the absolute commercial interpreter path and run `npm run e2e -- e2e/portal.spec.ts`. The tests use isolated ASGI clients, intercepted requests and synthetic records. They do not validate real gateway configuration, physical code handoff, scanner behavior or customer comprehension.
+
+## Home screen and push notices
+
+The portal has a web app manifest, so a customer can add it to the home screen.
+On iPhone and iPad, push notices only work from that icon, and the notice
+settings explain how to add it. The customer signs in again there, because the
+icon does not share the session of the browser. This was not tested on a
+physical iPhone.
+
+The notice settings only offer channels that can reach the customer, and list
+what the others still need. A permission given before stays visible, so the
+customer can always withdraw it. The screen asks for the password once and
+forgets it after 5 minutes, or when the customer leaves the screen.

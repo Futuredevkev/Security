@@ -4,9 +4,12 @@ import { Button } from "@ui/button";
 import { Input } from "@ui/input";
 import { useRead, useWrite } from "./api";
 import { Loading, ErrorNotice } from "./Common";
+import { RehearsalNotice } from "./Readiness";
 import { useMoney, type Scope } from "./salesApi";
 import { useTime } from "./Monitoring";
 import { IncentiveEditor, type Layers, type Send } from "./IncentiveEditor";
+import { confirmAction } from "./Confirm";
+import { ShortId } from "./ShortId";
 
 const path = "team/incentives";
 const REVERSE_REASONS = [
@@ -175,6 +178,7 @@ export default function Incentives({
       className="panel min-w-0 space-y-3 break-words"
     >
       <legend>{t("pos.incentives")}</legend>
+      <RehearsalNotice session={session} feature="incentives" />
       <p>{t("trial.notice")}</p>
       <Button onClick={q.refresh}>{t("trial.refresh")}</Button>
       <ErrorNotice error={error} />
@@ -332,7 +336,7 @@ function Period({
               className="flex flex-wrap items-center gap-2 text-sm"
             >
               <span>
-                {l("pending")} · <code className="break-all">{item.id}</code>
+                {l("pending")} · <ShortId id={item.id} />
                 {item.reasons.length > 0 && (
                   <>
                     {" "}
@@ -354,7 +358,8 @@ function Period({
             const review = v.reviews[s.id];
             return (
               <p key={s.id}>
-                {l("signal")} · {s.id} · {s.reasons.map(l).join(", ")}{" "}
+                {l("signal")} · <ShortId id={s.id} /> ·{" "}
+                {s.reasons.map(l).join(", ")}{" "}
                 {review &&
                 review.signal.version === s.version &&
                 review.signal.refund === s.refund
@@ -492,8 +497,9 @@ function Period({
             <summary>{l("lines")}</summary>
             {p.lines.map((line) => (
               <p key={line.id}>
-                {time(line.ts)} · {line.id} · {line.version} · {line.bp / 100}%
-                · {fmt(line.net)} · {l("return")} {fmt(line.refund)} ·{" "}
+                {time(line.ts)} · <ShortId id={line.id} /> · {line.version} ·{" "}
+                {line.bp / 100}% · {fmt(line.net)} · {l("return")}{" "}
+                {fmt(line.refund)} ·{" "}
                 {line.fee == null ? l("pending") : fmt(line.fee)}
               </p>
             ))}
@@ -657,9 +663,9 @@ function Period({
                 {o.status !== "deliver" && (
                   <Button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
+                        await confirmAction(
                           t("trial.confirm." + nextAction, { code: o.code }),
                         )
                       ) {
@@ -691,9 +697,9 @@ function Period({
                 </label>
                 <Button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     if (
-                      window.confirm(
+                      await confirmAction(
                         t("trial.confirm.reverse", {
                           code: o.code,
                           reason: l(reverseReason),

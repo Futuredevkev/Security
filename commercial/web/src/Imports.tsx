@@ -4,6 +4,8 @@ import { Button } from "@ui/button";
 import { api, code } from "./api";
 import { ErrorNotice } from "./Common";
 import { type Scope, useMoney } from "./salesApi";
+import { confirmAction } from "./Confirm";
+import { ShortId } from "./ShortId";
 
 type Batch = {
   id: string;
@@ -197,7 +199,7 @@ export default function Imports({ session, branch_id, register_id }: Scope) {
         <>
           <p role="status" className="break-all">
             {t("imports." + batch.status)} · {t("imports." + batch.kind)} ·{" "}
-            {batch.id}
+            <ShortId id={batch.id} />
           </p>
           {batch.status === "conflict" && batch.conflict_reference && (
             <p role="alert" className="break-all font-medium">
@@ -263,8 +265,8 @@ export default function Imports({ session, branch_id, register_id }: Scope) {
           {session.role !== "cashier" &&
             ["paused", "pending", "conflict"].includes(batch.status) && (
               <Button
-                onClick={() => {
-                  if (window.confirm(t("imports.confirm")))
+                onClick={async () => {
+                  if (await confirmAction(t("imports.confirm")))
                     void send("resolve");
                 }}
               >

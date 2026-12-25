@@ -134,7 +134,7 @@ export default function Challenges({
                 {date(a.expires)}
               </div>
               <p className="font-mono text-xs text-secondary-foreground">
-                {a.id}
+                {a.id.slice(0, 8)}
               </p>
               {a.proof && (
                 <div className="grid gap-2">
