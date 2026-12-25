@@ -127,6 +127,7 @@ class SecurityAlertsConfig(Settings):
     offline_threshold_seconds: Seconds = 30
     disk_min_mb: int = Field(default=1024, ge=0)
     per_minute: int = Field(default=30, ge=1, le=600)
+    retention_days: int | None = Field(default=None, ge=7, le=3650)
     timeout_seconds: int = Field(default=5, ge=1, le=15)
     public_url: HttpUrl | None = None
     wan_url: HttpUrl | None = None

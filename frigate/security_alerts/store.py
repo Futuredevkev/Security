@@ -15,6 +15,13 @@ from .policy import Clock
 
 Record = dict[str, Any]
 
+# Outbound channels that tell a person about an incident
+NOTIFICATIONS = ("telegram", "email", "webhook")
+# Doubling waits cover an outage of about three minutes
+NOTIFICATION_ATTEMPTS = 8
+# From here on, an incident nobody was told about moves on to the voice call
+DEGRADED_ATTEMPTS = 3
+
 
 class EscalationStateMachine:
     transitions = {
@@ -62,17 +69,30 @@ class IncidentRepository:
         CREATE INDEX IF NOT EXISTS frequency ON journal(action,ts);
         CREATE INDEX IF NOT EXISTS history ON journal(incident,seq);
         CREATE TRIGGER IF NOT EXISTS immutable BEFORE UPDATE ON journal BEGIN SELECT RAISE(ABORT,'append only'); END;
-        CREATE TRIGGER IF NOT EXISTS permanent BEFORE DELETE ON journal BEGIN SELECT RAISE(ABORT,'append only'); END;
         CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, incident TEXT, channel TEXT, due REAL, status TEXT, attempts INTEGER, started REAL, dry INTEGER);
         CREATE INDEX IF NOT EXISTS pending ON jobs(channel,status,due);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);
         CREATE TABLE IF NOT EXISTS seen(key TEXT PRIMARY KEY,ts REAL);
         """)
+        # Only rows past the configured retention may ever be deleted
+        expired = "FALSE"
+        if config.retention_days is not None:
+            expired = f"OLD.ts < unixepoch() - {config.retention_days * 86400}"
+        self.db.executescript(f"""
+        BEGIN;
+        DROP TRIGGER IF EXISTS permanent;
+        CREATE TRIGGER permanent BEFORE DELETE ON journal WHEN NOT ({expired}) BEGIN SELECT RAISE(ABORT,'append only'); END;
+        COMMIT;
+        """)
+        # Incidents whose notification was cut off by the previous shutdown
+        self.interrupted: set[str] = set()
         with self.transaction():
             for job in self.rows(
                 "SELECT * FROM jobs WHERE status='running' AND channel NOT IN ('verify','off')"
             ):
                 self.audit(job["incident"], "uncertain", job=job["id"])
+                if job["channel"] in NOTIFICATIONS and not job["dry"]:
+                    self.interrupted.add(job["incident"])
             self.db.execute(
                 "UPDATE jobs SET status=CASE WHEN channel IN ('verify','off') THEN 'pending' ELSE 'uncertain' END WHERE status='running'"
             )
@@ -322,9 +342,12 @@ class IncidentRepository:
                 self.cancel(job, "expired_or_closed")
                 return None
             if channel not in ("verify", "off"):
+                # Calls are already bounded by the contact list, so a burst of
+                # ordinary messages must not hold them back
                 if (
-                    self.rows(
-                        "SELECT count(*) AS n FROM journal WHERE action='dispatch' AND ts>?",
+                    channel != "voice"
+                    and self.rows(
+                        "SELECT count(*) AS n FROM journal WHERE action='dispatch' AND ts>? AND json_extract(detail,'$.channel')<>'voice'",
                         now - 60,
                     )[0]["n"]
                     >= self.config.per_minute
@@ -352,16 +375,28 @@ class IncidentRepository:
         if voice and index < len(voice.contacts):
             self.enqueue(job["incident"], "voice", voice.fallback_seconds, str(index))
 
-    def finish(self, job: Record, ok: bool) -> None:
-        """Retry transient failures with bounded jitter and never replay a call."""
+    def finish(self, job: Record, ok: bool) -> str | None:
+        """Retry transient failures with bounded jitter and never replay a call.
+
+        Returns "undelivered" or "unattended" when this result means that a
+        person has to find out about the incident some other way.
+        """
         channel = job["channel"]
+        i = job["incident"]
+        # claim() returns the row as it was before counting this attempt
+        attempt = job["attempts"] + 1
+        limit = 4
+        if channel == "clip":
+            limit = 9
+        elif channel in NOTIFICATIONS:
+            limit = NOTIFICATION_ATTEMPTS
         retry = (
             not ok
             and channel not in ("voice", "on")
-            and (job["attempts"] < (8 if channel == "clip" else 3) or channel == "off")
+            and (attempt < limit or channel == "off")
         )
         status = "pending" if retry else ("sent" if ok else "failed")
-        delay = 2 ** min(job["attempts"], 6) + random.random()
+        delay = 2 ** min(attempt, 6) + random.random()
         self.db.execute(
             "UPDATE jobs SET status=?,due=? WHERE id=?",
             (status, self.clock() + delay, job["id"]),
@@ -372,3 +407,79 @@ class IncidentRepository:
                 "UPDATE jobs SET due=? WHERE incident=? AND channel='voice' AND status='pending'",
                 (self.clock(), job["incident"]),
             )
+        if channel in NOTIFICATIONS and not ok:
+            return self._unreached(i, attempt)
+        if channel == "voice":
+            return self._unanswered(i)
+        return None
+
+    def _unreached(self, i: str, attempt: int) -> str | None:
+        """Move on to a call once every message is failing, then give up aloud."""
+        state = self.delivery(i)
+        if state == "failed":
+            self.audit(i, "undelivered")
+            return "undelivered"
+        if (
+            state == "retrying"
+            and attempt >= DEGRADED_ATTEMPTS
+            and self.once(f"degraded/{i}")
+        ):
+            self.audit(i, "delivery_degraded")
+            self.db.execute(
+                "UPDATE jobs SET due=min(due,?) WHERE incident=? AND channel='voice' AND status='pending'",
+                (self.clock(), i),
+            )
+        return None
+
+    def _unanswered(self, i: str) -> str | None:
+        """Report an escalation that ran out of operators without a decision."""
+        if self.get(i)["state"] != "escalated" or self.rows(
+            "SELECT id FROM jobs WHERE incident=? AND channel='voice' AND status IN ('pending','running')",
+            i,
+        ):
+            return None
+        self.audit(i, "unattended")
+        return "unattended"
+
+    def delivery(self, i: str) -> str:
+        """Summarize what is known about telling a person.
+
+        The incident state "notified" only means that messages were scheduled.
+        """
+        jobs = self.rows(
+            "SELECT channel,status,attempts,dry FROM jobs WHERE incident=? AND channel IN ('preview','telegram','email','webhook')",
+            i,
+        )
+        if not jobs:
+            return "none"
+        if any(job["dry"] or job["channel"] == "preview" for job in jobs):
+            return "simulated"
+        found = {job["status"] for job in jobs}
+        if "sent" in found:
+            return "partial" if found - {"sent"} else "sent"
+        if "uncertain" in found:
+            return "uncertain"
+        if found & {"pending", "running"}:
+            waiting = [j for j in jobs if j["status"] in ("pending", "running")]
+            tried = min(job["attempts"] for job in waiting)
+            return "retrying" if tried or "failed" in found else "scheduled"
+        return "failed" if "failed" in found else "cancelled"
+
+    def purge(self) -> int:
+        """Delete closed incidents and journal rows past the retention period."""
+        if self.config.retention_days is None:
+            return 0
+        cutoff = time.time() - self.config.retention_days * 86400
+        closed = "SELECT id FROM incidents WHERE created<? AND state IN ('resolved','false_alarm')"
+        with self.transaction():
+            self.db.execute(f"DELETE FROM jobs WHERE incident IN ({closed})", (cutoff,))
+            gone = self.db.execute(
+                f"DELETE FROM journal WHERE ts<? AND (incident='' OR incident IN ({closed}) OR incident NOT IN (SELECT id FROM incidents))",
+                (cutoff, cutoff),
+            ).rowcount
+            self.db.execute(
+                "DELETE FROM incidents WHERE created<? AND state IN ('resolved','false_alarm') AND id NOT IN (SELECT incident FROM journal)",
+                (cutoff,),
+            )
+            self.db.execute("DELETE FROM seen WHERE ts<?", (cutoff,))
+        return gone
