@@ -21,6 +21,10 @@ NOTIFICATIONS = ("telegram", "email", "webhook")
 NOTIFICATION_ATTEMPTS = 8
 # From here on, an incident nobody was told about moves on to the voice call
 DEGRADED_ATTEMPTS = 3
+# Incidents that a person may need to look at again after recordings expire
+RECORDED = ("intrusion", "glass_shatter", "audio_critical")
+# Jobs that are safe to run again after an interruption
+REPLAYABLE = "('verify','off','evidence')"
 
 
 class EscalationStateMachine:
@@ -87,20 +91,23 @@ class IncidentRepository:
         """)
         # Incidents whose notification was cut off by the previous shutdown
         self.interrupted: set[str] = set()
+        # Set by the service, which knows when a recording is complete
+        self.evidence_delay = 0.0
         with self.transaction():
             for job in self.rows(
-                "SELECT * FROM jobs WHERE status='running' AND channel NOT IN ('verify','off')"
+                f"SELECT * FROM jobs WHERE status='running' AND channel NOT IN {REPLAYABLE}"
             ):
                 self.audit(job["incident"], "uncertain", job=job["id"])
                 if job["channel"] in NOTIFICATIONS and not job["dry"]:
                     self.interrupted.add(job["incident"])
             self.db.execute(
-                "UPDATE jobs SET status=CASE WHEN channel IN ('verify','off') THEN 'pending' ELSE 'uncertain' END WHERE status='running'"
+                f"UPDATE jobs SET status=CASE WHEN channel IN {REPLAYABLE} THEN 'pending' ELSE 'uncertain' END WHERE status='running'"
             )
             for job in self.rows("SELECT * FROM jobs WHERE status='pending'"):
                 channel = job["channel"]
                 enabled = (
                     channel in ("verify", "preview")
+                    or (channel == "evidence" and config.preserve_video)
                     or (channel == "clip" and config.telegram and config.public_url)
                     or getattr(config, channel, None)
                     or (channel in ("on", "off") and config.relay)
@@ -270,12 +277,14 @@ class IncidentRepository:
                     self.enqueue(i, channel, index=str(chat))
             else:
                 self.enqueue(i, channel)
-        voice = self.config.voice
-        if voice and item["category"] in (
-            "intrusion",
-            "glass_shatter",
-            "audio_critical",
+        if (
+            self.config.preserve_video
+            and not self.config.dry_run
+            and item["category"] in RECORDED
         ):
+            self.enqueue(i, "evidence", self.evidence_delay)
+        voice = self.config.voice
+        if voice and item["category"] in RECORDED:
             immediate = voice.immediate_critical and item["severity"] == "critical"
             self.enqueue(
                 i, "voice", 0 if immediate else self.config.ack_timeout_seconds, "0"
@@ -342,7 +351,10 @@ class IncidentRepository:
             ):
                 self.cancel(job, "expired_or_closed")
                 return None
-            if channel not in ("verify", "off"):
+            if channel == "evidence" and self.get(i)["state"] == "false_alarm":
+                self.cancel(job, "expired_or_closed")
+                return None
+            if channel not in ("verify", "off", "evidence"):
                 # Calls are already bounded by the contact list, so a burst of
                 # ordinary messages must not hold them back
                 if (
@@ -376,6 +388,13 @@ class IncidentRepository:
         if voice and index < len(voice.contacts):
             self.enqueue(job["incident"], "voice", voice.fallback_seconds, str(index))
 
+    def postpone(self, job: Record, seconds: float) -> None:
+        """Look again later without using up an attempt."""
+        self.db.execute(
+            "UPDATE jobs SET status='pending',due=?,attempts=? WHERE id=?",
+            (self.clock() + seconds, job["attempts"], job["id"]),
+        )
+
     def finish(self, job: Record, ok: bool) -> str | None:
         """Retry transient failures with bounded jitter and never replay a call.
 
@@ -387,7 +406,7 @@ class IncidentRepository:
         # claim() returns the row as it was before counting this attempt
         attempt = job["attempts"] + 1
         limit = 4
-        if channel == "clip":
+        if channel in ("clip", "evidence"):
             limit = 9
         elif channel in NOTIFICATIONS:
             limit = NOTIFICATION_ATTEMPTS
@@ -412,6 +431,9 @@ class IncidentRepository:
             return self._unreached(i, attempt)
         if channel == "voice":
             return self._unanswered(i)
+        if channel == "evidence" and status == "failed":
+            self.audit(i, "unsaved")
+            return "unsaved"
         return None
 
     def _unreached(self, i: str, attempt: int) -> str | None:
@@ -465,6 +487,13 @@ class IncidentRepository:
             tried = min(job["attempts"] for job in waiting)
             return "retrying" if tried or "failed" in found else "scheduled"
         return "failed" if "failed" in found else "cancelled"
+
+    def recording(self, i: str) -> str:
+        """Tell how saving the incident's video is going."""
+        jobs = self.rows(
+            "SELECT status FROM jobs WHERE incident=? AND channel='evidence'", i
+        )
+        return jobs[0]["status"] if jobs else "none"
 
     def unresolved(self, problem: str) -> int:
         """Count incidents with a delivery problem that nobody has taken yet."""

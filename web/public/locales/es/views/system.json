@@ -265,6 +265,7 @@
     "kinds": {
       "security_alert_undelivered": "No hay constancia de que se haya entregado un aviso sobre un incidente de {{category}} en {{camera}}. Revisalo ahora",
       "security_alert_unattended": "Se llamó a todos los operadores por un incidente de {{category}} en {{camera}} y nadie lo tomó",
+      "security_alert_unsaved": "No se pudo guardar la grabación de un incidente de {{category}} en {{camera}}. Exportala antes de que venza",
       "security_events_dropped": "Las alertas de seguridad no dieron abasto y omitieron actualizaciones de las cámaras"
     }
   }

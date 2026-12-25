@@ -106,6 +106,14 @@ _KINDS = (
         reportable=False,
     ),
     NoticeKind(
+        "security_alert_unsaved",
+        NoticeSeverity.warning,
+        "system",
+        link="/incidents?id={incident}",
+        keep_latest=50,
+        reportable=False,
+    ),
+    NoticeKind(
         "security_events_dropped",
         NoticeSeverity.warning,
         "system",

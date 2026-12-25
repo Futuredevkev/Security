@@ -46,6 +46,8 @@ type Incident = {
 type Detail = Incident & {
   event: string;
   now: number;
+  recording: "none" | "pending" | "running" | "sent" | "failed" | "cancelled";
+  export: string | null;
   vlm_status?: string;
   verdict?: { summary: string };
   history: { seq: number; ts: number; action: string; actor: string }[];
@@ -60,6 +62,8 @@ type Detail = Incident & {
 type Action = "ack" | "confirm_threat" | "false_alarm" | "resolve" | "silence";
 
 const MODES: Mode[] = ["disarmed", "armed_home", "armed_away"];
+// Work that does not tell anyone about the incident
+const INTERNAL = ["verify", "evidence"];
 const HOURS = [1, 8, 24];
 const PAGE = 25;
 const WAITING = ["notified", "escalated"];
@@ -478,6 +482,20 @@ function Case({
         <p className="text-sm">{t("model", { text: data.verdict.summary })}</p>
       )}
       {data.event && <Evidence event={data.event} />}
+      {data.recording !== "none" && (
+        <p className="text-sm">
+          {data.export ? (
+            <Link
+              className="underline"
+              to={`/export?id=${encodeURIComponent(data.export)}`}
+            >
+              {t("recording.open")}
+            </Link>
+          ) : (
+            t("recording." + data.recording)
+          )}
+        </p>
+      )}
       {actions.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {actions.map((action) => (
@@ -497,12 +515,12 @@ function Case({
       <p role="status" className="text-sm">
         {message}
       </p>
-      {data.deliveries.some((job) => job.channel !== "verify") && (
+      {data.deliveries.some((job) => !INTERNAL.includes(job.channel)) && (
         <section>
           <h3 className="font-semibold">{t("messages")}</h3>
           <ul className="text-sm">
             {data.deliveries
-              .filter((job) => job.channel !== "verify")
+              .filter((job) => !INTERNAL.includes(job.channel))
               .map((job) => (
                 <li key={job.id}>
                   {label(job.channel)} · {label(job.status)} ·{" "}

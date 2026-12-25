@@ -138,6 +138,15 @@
     "undelivered": "No se pudo confirmar ningún aviso",
     "delivery_degraded": "Los avisos están fallando",
     "unattended": "Ningún operador respondió",
-    "call_cancelled": "Llamada cancelada"
+    "call_cancelled": "Llamada cancelada",
+    "unsaved": "Grabación sin guardar"
+  },
+  "recording": {
+    "open": "Abrir la grabación guardada",
+    "pending": "Se está guardando la grabación",
+    "running": "Se está guardando la grabación",
+    "sent": "La grabación guardada ya no está en Exportaciones",
+    "failed": "No se pudo guardar la grabación. Exportala antes de que venza",
+    "cancelled": "No se guardó la grabación"
   }
 }

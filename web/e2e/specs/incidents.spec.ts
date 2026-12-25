@@ -69,6 +69,8 @@ async function mockIncidents(page: Page) {
         ...summary(),
         event: "1700000000.1-abc",
         now: 1700000010,
+        recording: "sent",
+        export: "incident_0123456789abcdef",
         history: [
           {
             seq: 1,
@@ -116,6 +118,9 @@ test.describe("Incidents @critical @mobile", () => {
     await page.getByRole("button", { name: /Intrusion · front_door/ }).click();
     await expect(page.getByText("Next call in 30 seconds")).toBeVisible();
     await expect(page.getByText("No snapshot available")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Open the saved recording" }),
+    ).toHaveAttribute("href", "/export?id=incident_0123456789abcdef");
     await page.getByRole("button", { name: "Take incident" }).click();
     await expect(page.getByText("You took this incident")).toBeVisible();
     await expect(page.getByText("Next call in")).toHaveCount(0);

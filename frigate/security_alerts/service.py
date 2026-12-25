@@ -39,11 +39,15 @@ from .store import IncidentRepository, Record
 if TYPE_CHECKING:
     from sensors.bridge import Bridge
 
+    from .evidence import RecordingEvidence
+
 logger = logging.getLogger(__name__)
 
 QUEUE_SIZE = 4096
 # Motion only helps to correlate audio, so it gives way to detections first
 MOTION_LIMIT = QUEUE_SIZE * 3 // 4
+# The recording around an incident is complete by then
+EVIDENCE_SECONDS = 90
 
 
 class SecurityService(Communicator):
@@ -55,6 +59,7 @@ class SecurityService(Communicator):
         broker: Any = None,
         path: str = f"{CONFIG_DIR}/security-alerts.db",
         clock: Clock = time.time,
+        evidence: "RecordingEvidence | None" = None,
     ) -> None:
         self.config = config
         self.metrics = metrics
@@ -62,6 +67,8 @@ class SecurityService(Communicator):
         self.broker = broker
         self.clock = clock
         self.repo = IncidentRepository(path, config, clock)
+        self.evidence = evidence
+        self.repo.evidence_delay = EVIDENCE_SECONDS
         self.next_review_cleanup = 0.0
         self.review_references: dict[str, Record] = {}
         self.sensors: Bridge | None = None
@@ -132,6 +139,8 @@ class SecurityService(Communicator):
             tasks["sensors"] = (self.sensors.work, 0.25)
         if self.config.telegram and not self.config.dry_run:
             tasks["callbacks"] = (self.poll, 1.0)
+        if self.evidence and self.config.preserve_video and not self.config.dry_run:
+            tasks["evidence"] = (partial(self.work, "evidence"), 1.0)
         for name in ["verify", *self.channels]:
             if (
                 name in ("verify", "preview")
@@ -310,6 +319,16 @@ class SecurityService(Communicator):
                 self.repo.finish(job, True)
             return True
         try:
+            if channel == "evidence":
+                if not self.evidence:
+                    raise RuntimeError("Recorder unavailable")
+                saved = self.evidence.save(item)
+                with self.repo.transaction():
+                    if saved:
+                        self.repo.finish(job, True)
+                    else:
+                        self.repo.postpone(job, 10)
+                return True
             adapter = self.preview if self.config.dry_run else self.channels[channel]
             image = self._image(item) if channel in ("email", "telegram") else b""
             if channel == "voice" and self.repo.get(i)["state"] != "escalated":

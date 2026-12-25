@@ -132,6 +132,15 @@
     "undelivered": "No message could be confirmed",
     "delivery_degraded": "Messages are failing",
     "unattended": "No operator answered",
-    "call_cancelled": "Call cancelled"
+    "call_cancelled": "Call cancelled",
+    "unsaved": "Recording not saved"
+  },
+  "recording": {
+    "open": "Open the saved recording",
+    "pending": "The recording is being saved",
+    "running": "The recording is being saved",
+    "sent": "The saved recording is no longer in Exports",
+    "failed": "The recording could not be saved. Export it before it expires",
+    "cancelled": "The recording was not saved"
   }
 }

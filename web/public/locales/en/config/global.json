@@ -228,6 +228,12 @@
     "retention_days": {
       "label": "Retention Days"
     },
+    "preserve_video": {
+      "label": "Preserve Video"
+    },
+    "evidence_max_mb": {
+      "label": "Evidence Max Mb"
+    },
     "timeout_seconds": {
       "label": "Timeout Seconds"
     },

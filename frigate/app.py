@@ -368,6 +368,7 @@ class FrigateApp:
             comms.append(WebPushClient(self.config, self.stop_event))
 
         if self.config.security_alerts.enabled:
+            from frigate.security_alerts.evidence import RecordingEvidence
             from frigate.security_alerts.service import SecurityService
 
             broker = next((c for c in comms if isinstance(c, MqttClient)), None)
@@ -377,6 +378,7 @@ class FrigateApp:
                     self.camera_metrics,
                     self.config.cameras,
                     broker,
+                    evidence=RecordingEvidence(self.config),
                 )
             )
 

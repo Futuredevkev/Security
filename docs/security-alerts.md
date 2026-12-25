@@ -126,6 +126,8 @@ security_alerts:
   cooldown_seconds: 90
   per_minute: 30
   # retention_days: 180
+  preserve_video: true
+  evidence_max_mb: 5120
 ~~~
 
 Monday is 0. First matching schedule wins. An overnight tail belongs to the
@@ -190,6 +192,18 @@ and says so when the connection is lost. It shows the current mode, open
 incidents, delivery results, the next scheduled call and the history. It
 records decisions and changes the mode for a limited time. It never activates
 a relay. Everything is served by the recorder, so it works without internet.
+
+## Incident video
+
+In live mode the service saves the recording of every intrusion, broken glass
+and critical sound, from 30 seconds before to 60 seconds after detection. It
+uses the recorder's export queue, so the file appears under Exports and is not
+deleted by recording retention. Turn it off with preserve_video. New incidents
+stop being saved once saved files reach evidence_max_mb. Nothing is deleted
+automatically. Delete exports by hand to make room, including those of
+incidents removed by retention_days. A recording that cannot be saved after
+nine attempts raises a notice, for example when recording is off. An incident
+marked as a false alarm before its recording is saved keeps no video.
 
 ## API and transport contracts
 

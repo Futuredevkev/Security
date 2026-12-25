@@ -156,6 +156,12 @@ def incident_detail(incident_id: IncidentId, svc: Service) -> Record:
             raise HTTPException(404, "Incident not found") from exc
         item["delivery"] = svc.repo.delivery(incident_id)
         item["now"] = svc.clock()
+        item["recording"] = svc.repo.recording(incident_id)
+        item["export"] = (
+            svc.evidence.available(incident_id)
+            if svc.evidence and item["recording"] == "sent"
+            else None
+        )
         item["history"] = svc.repo.rows(
             "SELECT * FROM journal WHERE incident=? ORDER BY seq", incident_id
         )

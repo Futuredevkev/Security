@@ -467,9 +467,7 @@ class TestSecurityAlerts(TestCase):
             reply = client.delete(f"{base}/mode").json()
             self.assertEqual((reply["mode"], reply["override"]), ("disarmed", None))
         self.assertEqual(
-            len(
-                svc.repo.rows("SELECT 1 FROM journal WHERE action='override_cleared'")
-            ),
+            len(svc.repo.rows("SELECT 1 FROM journal WHERE action='override_cleared'")),
             1,
         )
 
@@ -568,7 +566,13 @@ class TestSecurityAlerts(TestCase):
             i = self.alarm(svc)
         self.assertEqual(svc.repo.get(i)["vlm_status"], "unavailable")
         self.assertEqual(
-            len(svc.repo.rows("SELECT * FROM jobs WHERE status='pending'")), 2
+            [
+                job["channel"]
+                for job in svc.repo.rows(
+                    "SELECT channel FROM jobs WHERE status='pending' ORDER BY channel"
+                )
+            ],
+            ["evidence", "voice", "webhook"],
         )
 
     def test_failed_first_operator_falls_back_and_ack_stops_calls(self) -> None:
@@ -751,6 +755,61 @@ class TestSecurityAlerts(TestCase):
         with patch.object(svc.channels["voice"], "send", return_value="ack"):
             self.assertTrue(svc.work("voice"))
         self.assertEqual(svc.repo.get(i)["state"], "acknowledged")
+
+    def evidence(self, **settings: object) -> tuple[SecurityService, Mock, str]:
+        svc = self.create(dry_run=False, webhook=ENDPOINT, **settings)
+        svc.evidence = Mock()
+        i = self.alarm(svc)
+        return svc, svc.evidence.save, i
+
+    def test_video_waits_for_the_export_without_using_attempts(self) -> None:
+        svc, save, i = self.evidence()
+        self.assertFalse(svc.work("evidence"))
+        self.now += 90
+        save.return_value = False
+        for _ in range(20):
+            self.assertTrue(svc.work("evidence"))
+            self.assertFalse(svc.work("evidence"))
+            self.now += 10
+        self.assertEqual(svc.repo.recording(i), "pending")
+        svc.repo.action(i, "resolve", "admin/owner")
+        save.return_value = True
+        self.assertTrue(svc.work("evidence"))
+        self.assertEqual(svc.repo.recording(i), "sent")
+        self.assertEqual(svc.repo.delivery(i), "scheduled")
+
+    def test_unsaved_video_is_reported_once(self) -> None:
+        svc, save, i = self.evidence()
+        save.side_effect = RuntimeError
+        self.now += 90
+        with patch(NOTICE) as notice:
+            for _ in range(9):
+                notice.assert_not_called()
+                self.assertTrue(svc.work("evidence"))
+                self.now += 70
+            self.assertFalse(svc.work("evidence"))
+        self.assertEqual(notice.call_args.args, ("security_alert_unsaved",))
+        self.assertEqual(svc.repo.recording(i), "failed")
+
+    def test_video_is_skipped_when_not_wanted(self) -> None:
+        svc, save, i = self.evidence()
+        svc.repo.action(i, "false_alarm", "admin/owner")
+        self.now += 90
+        self.assertFalse(svc.work("evidence"))
+        self.assertEqual(svc.repo.recording(i), "cancelled")
+        save.assert_not_called()
+        for settings in ({"dry_run": True}, {"preserve_video": False}):
+            svc = self.create(**{"webhook": ENDPOINT, "dry_run": False, **settings})
+            self.assertEqual(svc.repo.recording(self.alarm(svc)), "none")
+
+    def test_interrupted_video_is_resumed(self) -> None:
+        path = f"{self.tmp}/evidence.db"
+        settings = {"path": path, "dry_run": False, "webhook": ENDPOINT}
+        svc = self.create(**settings)
+        i = self.alarm(svc)
+        self.now += 90
+        self.assertIsNotNone(svc.repo.claim("evidence"))
+        self.assertEqual(self.create(**settings).repo.recording(i), "pending")
 
     def test_one_delivered_channel_is_not_a_failure(self) -> None:
         svc = self.create(
