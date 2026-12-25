@@ -113,8 +113,8 @@ effort and consequences. Technical findings keep their original IDs.
 | F18 | Recommended | `local-ai.md` records no approved runtime or weights. |
 | F19 to F21 | Optional | Suggestions without a documented requirement. |
 
-Technical findings A3, A5, M1 to M11 remain open unless a branch below resolves
-them. A6 is resolved on `fix/login-rate-limit`.
+Technical findings A3, A4, M1 to M9 and M11 remain open unless a branch below
+resolves them. A6 is resolved on `fix/login-rate-limit`.
 
 ## Decisions and criteria
 
@@ -132,7 +132,9 @@ them. A6 is resolved on `fix/login-rate-limit`.
 | --- | --- |
 | `test/commercial-ci` | Complete, pushed. Remote CI result not checked. |
 | `fix/login-rate-limit` | Complete, pushed at `99c706346`. 388 tests, mypy and Ruff passed. Browser tests not run on this change. |
-| `fix/security-alert-delivery` | Partial, local only at `124cd930b`. Existing 33 alert and 18 lab tests pass. New states are not wired to the service, API, notices or docs, and have no tests of their own. |
+| `fix/security-alert-delivery` | Complete, pushed at `96547ac58`. Full recorder suite passed, 2,772 tests. Resolves F02, A5 and M10. |
+| `feature/security-incident-inbox` | F01. Committed locally at `33841c967`. Alert tests passed. Lint, types and browser tests pending. |
+| `feature/incident-evidence` | F07. In progress, uncommitted. |
 | `docs/product-audit` | This record, local only. |
 
 The owner approved the updated plan in full on December 25, 2026, with an
@@ -149,7 +151,6 @@ owner-operated receiver outside the store as the default for F03.
 
 ## Next tasks
 
-1. Finish `fix/security-alert-delivery`: wire delivery states into the service,
-   API, notices, tests and docs.
+1. Verify and push the inbox, then finish and push incident evidence.
 2. Follow the approved order in [propuestas.md](propuestas.md#plan-actualizado).
    Update the progress table after each branch.
