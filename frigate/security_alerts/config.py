@@ -188,6 +188,23 @@ class Heartbeat(Endpoint):
     interval_seconds: int = Field(default=60, ge=30, le=3600)
 
 
+class Tamper(Settings):
+    """Fixed cameras whose usual view is compared from time to time."""
+
+    cameras: list[Name] = Field(min_length=1)
+    night_vision: list[Name] = []
+    interval_seconds: int = Field(default=30, ge=10, le=600)
+    confirm_seconds: int = Field(default=120, ge=30, le=3600)
+    severity: Severity = "high"
+
+    @model_validator(mode="after")
+    def validate_cameras(self) -> Self:
+        """Night vision describes cameras of this list."""
+        if not set(self.night_vision) <= set(self.cameras):
+            raise ValueError("Add the night vision cameras to cameras")
+        return self
+
+
 class SecurityAlertsConfig(Settings):
     enabled: bool = Field(default=False, strict=True)
     dry_run: bool = Field(default=True, strict=True)
@@ -221,6 +238,7 @@ class SecurityAlertsConfig(Settings):
     relay: Relay | None = None
     vlm: Vision | None = None
     heartbeat: Heartbeat | None = None
+    tamper: Tamper | None = None
     responders: list[Responder] = []
     shifts: list[Shift] = []
     backup_after_seconds: Seconds = 60

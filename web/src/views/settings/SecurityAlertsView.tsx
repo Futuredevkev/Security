@@ -379,6 +379,45 @@ function Fields({
   );
 }
 
+/** A part that is off until someone switches it on. */
+function Optional({
+  name,
+  fields,
+  start,
+  value,
+  onChange,
+}: {
+  name: string;
+  fields: Field[];
+  start: Item;
+  value: Item | null | undefined;
+  onChange: (value: Item | null) => void;
+}) {
+  const { t } = useText();
+  return (
+    <div
+      role="group"
+      aria-label={t("sections." + name)}
+      className="space-y-3 rounded-md border border-secondary p-3"
+    >
+      <div className="flex items-start gap-3">
+        <Switch
+          id={"channel-" + name}
+          checked={!!value}
+          onCheckedChange={(on) => onChange(on ? start : null)}
+        />
+        <label htmlFor={"channel-" + name} className="text-sm">
+          {t("sections." + name)}
+          <span className="block text-xs text-muted-foreground">
+            {t("sectionHints." + name)}
+          </span>
+        </label>
+      </div>
+      {value && <Fields fields={fields} value={value} onChange={onChange} />}
+    </div>
+  );
+}
+
 function Section({ name, children }: { name: string; children: ReactNode }) {
   const { t, optional } = useText();
   const hint = optional("sectionHints." + name);
@@ -807,39 +846,40 @@ function Editor({
           }}
         />
       </Section>
+      <Section name="equipment">
+        <Optional
+          name="tamper"
+          fields={[
+            { key: "cameras", type: "many", options: cameras },
+            { key: "night_vision", type: "many", options: cameras },
+            select("severity", SEVERITIES),
+            number("interval_seconds"),
+            number("confirm_seconds"),
+          ]}
+          start={
+            (saved.settings.tamper as Item) ?? {
+              cameras: [],
+              night_vision: [],
+              severity: "high",
+              interval_seconds: 30,
+              confirm_seconds: 120,
+            }
+          }
+          value={draft.tamper as Item | null | undefined}
+          onChange={set("tamper")}
+        />
+      </Section>
       <Section name="channels">
-        {CHANNELS.map(({ key, fields, start }) => {
-          const value = draft[key] as Item | null | undefined;
-          return (
-            <div
-              key={key}
-              role="group"
-              aria-label={t("sections." + key)}
-              className="space-y-3 rounded-md border border-secondary p-3"
-            >
-              <div className="flex items-start gap-3">
-                <Switch
-                  id={"channel-" + key}
-                  checked={!!value}
-                  onCheckedChange={(on) =>
-                    set(key)(
-                      on ? ((saved.settings[key] as Item) ?? start) : null,
-                    )
-                  }
-                />
-                <label htmlFor={"channel-" + key} className="text-sm">
-                  {t("sections." + key)}
-                  <span className="block text-xs text-muted-foreground">
-                    {t("sectionHints." + key)}
-                  </span>
-                </label>
-              </div>
-              {value && (
-                <Fields fields={fields} value={value} onChange={set(key)} />
-              )}
-            </div>
-          );
-        })}
+        {CHANNELS.map(({ key, fields, start }) => (
+          <Optional
+            key={key}
+            name={key}
+            fields={fields}
+            start={(saved.settings[key] as Item) ?? start}
+            value={draft[key] as Item | null | undefined}
+            onChange={set(key)}
+          />
+        ))}
         {saved.running && (
           <div className="space-y-1">
             <Button variant="outline" disabled={busy} onClick={sendTest}>

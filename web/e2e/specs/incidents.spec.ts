@@ -46,7 +46,8 @@ async function mockIncidents(page: Page) {
       return route.fulfill({
         json: {
           signals: {},
-          failed: ["camera_offline/garage"],
+          failed: ["camera_offline/garage", "camera_obscured/front_door"],
+          unlearned: ["backyard"],
           open: closed ? 0 : 1,
           queued: 0,
           dropped: 0,

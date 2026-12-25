@@ -31,6 +31,8 @@
     "zone": "Toda la cámara"
   },
   "sections": {
+    "equipment": "Cámaras",
+    "tamper": "Cámaras tapadas o movidas",
     "general": "General",
     "schedules": "Horarios",
     "rules": "Reglas",
@@ -47,6 +49,7 @@
     "voice": "Llamada"
   },
   "sectionHints": {
+    "tamper": "Compara cada cámara fija con su vista habitual y pide una revisión si queda tapada, borrosa o apuntando a otro lado. No distingue un sabotaje de un accidente.",
     "schedules": "Fuera de estos horarios vale el modo habitual.",
     "rules": "Una regla crea un incidente cuando una cámara nota algo en uno de sus modos.",
     "channels": "Por dónde se avisa. Las contraseñas y claves quedan en variables de entorno: acá va solo el nombre de la variable.",
@@ -62,6 +65,9 @@
     "voice": "Necesita tu propia central telefónica."
   },
   "fields": {
+    "night_vision": "Cámaras que ven en la oscuridad",
+    "interval_seconds": "Segundos entre controles",
+    "confirm_seconds": "Segundos antes de avisar",
     "enabled": "Alertas activas",
     "dry_run": "Ensayo",
     "base_mode": "Modo habitual",
@@ -119,6 +125,7 @@
     "at": "Fecha y hora"
   },
   "hints": {
+    "night_vision": "En las demás, una imagen negra de noche es normal.",
     "secretName": "Nombre de una variable de entorno que empieza con FRIGATE_",
     "dry_run": "Los incidentes se registran, pero no sale ningún mensaje.",
     "timezone": "Por ejemplo, America/Montevideo",
@@ -177,6 +184,8 @@
     "disabled": "Las alertas están apagadas, así que nada de esto pasaría."
   },
   "problems": {
+    "add_the_night_vision_cameras_to_cameras": "una cámara que ve en la oscuridad no está entre las cámaras",
+    "list_should_have_at_least_1_item_after_validation_not_0": "elegí al menos una",
     "secret": "la variable de entorno {{variable}} no existe o está vacía",
     "field_required": "falta completar este dato",
     "use_a_sender_or_a_messaging_service": "completá el remitente o el servicio de mensajes, no los dos",

@@ -67,6 +67,31 @@ async function open(page: Page, reply: object) {
 }
 
 test.describe("Security alert settings @critical @mobile", () => {
+  test("choose the cameras whose view is checked", async ({ frigateApp }) => {
+    const { page } = frigateApp;
+    const calls = await open(page, { problems: [], outcome: null });
+    await frigateApp.goto("/settings?page=securityAlerts");
+    await page.getByLabel("Covered or moved cameras").first().click();
+    const part = page.getByRole("group", { name: "Covered or moved cameras" });
+    await part
+      .getByRole("group", { name: "Cameras", exact: true })
+      .getByText("backyard")
+      .click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText(/waiting for a restart/)).toBeVisible();
+    expect(calls.at(-1)).toMatchObject({
+      path: "save",
+      body: {
+        config_data: {
+          security_alerts: {
+            tamper: { cameras: ["backyard"], confirm_seconds: 120 },
+          },
+        },
+        replace_paths: ["security_alerts.tamper"],
+      },
+    });
+  });
+
   test("write only what changed and ask for a restart", async ({
     frigateApp,
   }) => {

@@ -19,6 +19,7 @@
   "warnings": {
     "heartbeat": "The outside monitor cannot be reached",
     "title": "Warnings",
+    "unlearned": "Still learning its usual view, so it cannot be checked yet",
     "undelivered_one": "{{count}} open incident has no confirmed message",
     "undelivered_other": "{{count}} open incidents have no confirmed message",
     "unattended_one": "{{count}} open incident went through every call unanswered",
@@ -96,6 +97,10 @@
     "audio_critical": "Critical sound",
     "test": "Test",
     "unexpected_restart": "Unexpected restart",
+    "camera_obscured": "Camera covered",
+    "camera_blurred": "Camera blurred",
+    "camera_moved": "Camera shows another view",
+    "view_restored": "The usual view returned",
     "camera_offline": "Camera offline",
     "camera_recovered": "Camera recovered",
     "mqtt_offline": "MQTT offline",

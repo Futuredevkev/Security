@@ -34,6 +34,7 @@ from .channels import (
     VlmVerifier,
     WebhookChannel,
     WhatsAppChannel,
+    fetch_image,
     message,
     post,
     snapshot,
@@ -41,6 +42,7 @@ from .channels import (
 from .config import Rule, SecurityAlertsConfig
 from .policy import CameraHealthWatchdog, Clock, SecurityPolicyEngine
 from .store import IncidentRepository, Record
+from .tamper import Sample, ViewGuard
 
 if TYPE_CHECKING:
     from sensors.bridge import Bridge
@@ -56,6 +58,7 @@ MOTION_LIMIT = QUEUE_SIZE * 3 // 4
 EVIDENCE_SECONDS = 90
 # One lost signal is ordinary, several in a row need a person
 HEARTBEAT_FAILURES = 3
+VIEW_PROBLEMS = ("camera_obscured", "camera_blurred", "camera_moved")
 
 
 class SecurityService(Communicator):
@@ -93,6 +96,8 @@ class SecurityService(Communicator):
         self.policy = SecurityPolicyEngine(config, clock)
         self.watch = CameraHealthWatchdog(config.offline_threshold_seconds, clock)
         self.watch.failed.update(self.repo.load("outages", []))
+        self.guards = self._guards()
+        self.view_since: dict[str, float] = {}
         self.verifier = VlmVerifier(config)
         self.verification: threading.Thread | None = None
         self.inbox: queue.Queue[tuple[str, Any]] = queue.Queue(QUEUE_SIZE)
@@ -157,6 +162,8 @@ class SecurityService(Communicator):
             tasks["callbacks"] = (self.poll, 1.0)
         if self.evidence and self.config.preserve_video and not self.config.dry_run:
             tasks["evidence"] = (partial(self.work, "evidence"), 1.0)
+        if self.config.tamper:
+            tasks["views"] = (self.look, self.config.tamper.interval_seconds)
         if self.config.heartbeat and not self.config.dry_run:
             tasks["heartbeat"] = (self.beat, self.config.heartbeat.interval_seconds)
         for name in ["verify", *self.channels]:
@@ -444,6 +451,95 @@ class SecurityService(Communicator):
                 "low" if kind.endswith("_recovered") else "high",
                 verify=False,
             )
+
+    def _guards(self) -> dict[str, ViewGuard]:
+        """Load the usual views and forget problems of cameras no longer watched."""
+        tamper = self.config.tamper
+        names = tamper.cameras if tamper else []
+        for key in list(self.watch.failed):
+            kind, _, name = key.partition("/")
+            if kind in VIEW_PROBLEMS and name not in names:
+                self.watch.failed.discard(key)
+        return {
+            name: ViewGuard(
+                self.repo.load(f"view/{name}", {}),
+                tamper.confirm_seconds,
+                name in tamper.night_vision,
+            )
+            for name in names
+            if tamper
+        }
+
+    def look(self) -> None:
+        """Compare what each camera shows with its usual view."""
+        for name in self.guards:
+            key, camera = f"camera_offline/{name}", self.cameras.get(name)
+            if (
+                not (camera and camera.enabled)
+                or key in self.watch.failed
+                or not self.watch.status.get(key)
+            ):
+                self.view_since.pop(name, None)
+                continue
+            try:
+                image = fetch_image(
+                    f"{name}/latest.jpg?height=360", self.config.timeout_seconds
+                )
+            except requests.RequestException as exc:
+                logger.warning("Camera view unavailable (%s)", type(exc).__name__)
+                continue
+            sample = Sample.read(image)
+            if sample:
+                self.judge(name, sample)
+
+    def judge(self, name: str, sample: Sample) -> None:
+        """Open one incident per lasting problem and close it when the view returns."""
+        guard, now = self.guards[name], self.clock()
+        active = next(
+            (
+                f"{k}/{name}"
+                for k in VIEW_PROBLEMS
+                if f"{k}/{name}" in self.watch.failed
+            ),
+            None,
+        )
+        incident = self.repo.load(f"view_incident/{name}")
+        if active and not active.startswith("camera_obscured"):
+            rows = self.repo.rows("SELECT state FROM incidents WHERE id=?", incident)
+            if not rows or rows[0]["state"] in ("resolved", "false_alarm"):
+                # A person looked at it, so what it shows now is the usual view
+                guard.references.clear()
+                self._view_changed(active, False)
+                active = None
+        view, changed = guard.look(sample, now)
+        if changed:
+            with self.repo.transaction():
+                self.repo.save(f"view/{name}", guard.saved())
+        if view in ("dark", "learning"):
+            self.view_since.pop(name, None)
+        elif (view == "ok") == (active is None):
+            # Nothing new: a good view, or a problem that is already known
+            self.view_since.pop(name, None)
+        elif now - self.view_since.setdefault(name, now) >= guard.confirm:
+            self.view_since.pop(name)
+            if active:
+                self._view_changed(active, False)
+                with self.repo.transaction():
+                    self.repo.audit(incident or "", "view_restored")
+                return
+            key = f"camera_{view}/{name}"
+            assert self.config.tamper
+            created = self.repo.detect(
+                name, "", f"camera_{view}", self.config.tamper.severity, verify=False
+            )
+            with self.repo.transaction():
+                self.repo.save(f"view_incident/{name}", created)
+            self._view_changed(key, True)
+
+    def _view_changed(self, key: str, failed: bool) -> None:
+        (self.watch.failed.add if failed else self.watch.failed.discard)(key)
+        with self.repo.transaction():
+            self.repo.save("outages", sorted(self.watch.failed))
 
     def health(self) -> None:
         """Read the same capture and frame metrics used by Frigate."""

@@ -1493,6 +1493,13 @@ class FrigateConfig(FrigateBaseModel):
 
     def check_security_alerts(self, alerts: SecurityAlertsConfig) -> None:
         """Reject alerts that the cameras or notifications cannot serve."""
+        for name in alerts.tamper.cameras if alerts.tamper else []:
+            if name not in self.cameras:
+                raise ValueError(f"Unknown camera in security_alerts.tamper: {name}")
+            if self.cameras[name].onvif.host:
+                raise ValueError(
+                    f"Camera {name} can turn by itself, so security_alerts.tamper cannot watch its view"
+                )
         if alerts.push and not (
             self.notifications.email
             and (

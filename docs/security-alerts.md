@@ -202,6 +202,45 @@ The page asks for the names of environment variables, never for passwords.
 Holidays, authorized faces, the deterrent, the image model, the outside monitor
 and retention are still set in the configuration file.
 
+## Covered or moved cameras
+
+A camera with tape on its lens still sends video, so camera_offline does not
+notice it. The tamper section compares what a fixed camera shows with its usual
+view and opens an incident that asks for a review.
+
+~~~yaml
+  tamper:
+    cameras: [tienda, deposito]
+    night_vision: [deposito]
+    interval_seconds: 30
+    confirm_seconds: 120
+    severity: high
+~~~
+
+- camera_obscured means a plain image, camera_blurred an image without detail
+  and camera_moved a different scene. None of them says who did it or why.
+- Each camera first learns its usual view, once with daylight and once with
+  infrared light, and keeps a 128 by 128 gray copy in the local database. Until
+  then Incidents says that the camera cannot be checked. Check that the camera
+  sees well on that first day, because what it shows becomes the reference.
+- The reference follows slow changes once an hour. Someone patient enough to
+  move a camera a little every hour would not be noticed.
+- After moving a camera on purpose, resolve the incident or mark it as a false
+  alarm. The current view becomes the usual one. After uncovering a camera there
+  is nothing to do: the warning ends by itself and the history says so.
+- List in night_vision only the cameras that see without light. For the others
+  a black image is normal, so covering them in the dark is not noticed.
+- Cameras that turn by themselves are rejected. Problems shorter than
+  confirm_seconds are ignored, such as a person in front of the lens.
+- It also works in rehearsal, without sending messages. Start that way for a
+  week and look at what it would have reported.
+
+It was measured on 20 photographs with simulated changes. Dim and strong light,
+shadows, a lamp, rain, vibration, a person and a van gave no false alarm in
+1,120 comparisons. Tape, a bag, spray, a blurred lens, and turned, tilted and
+rotated views were missed once in 1,200. It has not been measured with a real
+store camera over days, so expect to tune confirm_seconds.
+
 ## Incident inbox
 
 Named administrators and responders open Incidents from the main navigation

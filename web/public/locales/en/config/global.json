@@ -380,6 +380,23 @@
         "label": "Interval Seconds"
       }
     },
+    "tamper": {
+      "cameras": {
+        "label": "Cameras"
+      },
+      "night_vision": {
+        "label": "Night Vision"
+      },
+      "interval_seconds": {
+        "label": "Interval Seconds"
+      },
+      "confirm_seconds": {
+        "label": "Confirm Seconds"
+      },
+      "severity": {
+        "label": "Severity"
+      }
+    },
     "responders": {
       "label": "Responders",
       "name": {

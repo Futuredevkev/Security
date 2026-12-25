@@ -31,6 +31,8 @@
     "zone": "Whole camera"
   },
   "sections": {
+    "equipment": "Cameras",
+    "tamper": "Covered or moved cameras",
     "general": "General",
     "schedules": "Schedule",
     "rules": "Rules",
@@ -47,6 +49,7 @@
     "voice": "Phone call"
   },
   "sectionHints": {
+    "tamper": "Compares each fixed camera with its usual view and asks for a review when it stays covered, blurred or pointing elsewhere. It cannot tell sabotage from an accident.",
     "schedules": "Outside every period the usual mode applies.",
     "rules": "A rule creates an incident when a camera notices something in one of its modes.",
     "channels": "How people are told. Passwords and tokens stay in environment variables: write only the name of the variable.",
@@ -62,6 +65,9 @@
     "voice": "Needs your own telephone gateway."
   },
   "fields": {
+    "night_vision": "Cameras that see in the dark",
+    "interval_seconds": "Seconds between checks",
+    "confirm_seconds": "Seconds before warning",
     "enabled": "Alerts on",
     "dry_run": "Rehearsal",
     "base_mode": "Usual mode",
@@ -119,6 +125,7 @@
     "at": "Date and time"
   },
   "hints": {
+    "night_vision": "For the others, a black image at night is normal.",
     "secretName": "Name of an environment variable that starts with FRIGATE_",
     "dry_run": "Incidents are recorded, but no message goes out.",
     "timezone": "For example, America/Montevideo",
@@ -177,6 +184,8 @@
     "disabled": "Alerts are off, so none of this would happen."
   },
   "problems": {
+    "add_the_night_vision_cameras_to_cameras": "a camera that sees in the dark is missing from the cameras",
+    "list_should_have_at_least_1_item_after_validation_not_0": "choose at least one",
     "secret": "the environment variable {{variable}} does not exist or is empty",
     "field_required": "this value is required",
     "use_a_sender_or_a_messaging_service": "fill in the sender or the messaging service, not both",

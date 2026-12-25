@@ -20,6 +20,7 @@
   "warnings": {
     "heartbeat": "No se puede contactar al monitor externo",
     "title": "Advertencias",
+    "unlearned": "Todavía está aprendiendo su vista habitual, así que no se puede controlar",
     "undelivered_one": "{{count}} incidente abierto sin aviso confirmado",
     "undelivered_many": "{{count}} incidentes abiertos sin aviso confirmado",
     "undelivered_other": "{{count}} incidentes abiertos sin aviso confirmado",
@@ -102,6 +103,10 @@
     "audio_critical": "Sonido crítico",
     "test": "Prueba",
     "unexpected_restart": "Reinicio inesperado",
+    "camera_obscured": "Cámara tapada",
+    "camera_blurred": "Cámara borrosa",
+    "camera_moved": "La cámara muestra otra vista",
+    "view_restored": "Volvió la vista habitual",
     "camera_offline": "Cámara sin conexión",
     "camera_recovered": "Cámara recuperada",
     "mqtt_offline": "MQTT sin conexión",

@@ -31,6 +31,7 @@ type ModeStatus = {
 type Duty = { primary: string[]; backup: string[] };
 type Health = {
   failed: string[];
+  unlearned?: string[];
   open: number;
   dropped: number;
   undelivered: number;
@@ -358,6 +359,9 @@ function Warnings({ health }: { health: Health }) {
       const [kind, source] = key.split("/");
       return source ? `${label(kind)}: ${source}` : label(kind);
     }),
+    ...(health.unlearned ?? []).map(
+      (camera) => `${camera}: ${t("warnings.unlearned")}`,
+    ),
   ].filter(Boolean);
   if (!lines.length) return null;
   return (

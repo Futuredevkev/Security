@@ -57,21 +57,8 @@ def clip_ready(item: Record) -> bool:
     return bool(event and event.has_clip and event.end_time is not None)
 
 
-def snapshot(item: Record, timeout: int) -> bytes:
-    """Use only the internal Frigate origin and known camera or event IDs."""
-    from frigate.models import Event
-
-    camera = item["camera"]
-    event = item["event"]
-    if not re.fullmatch(r"[\w-]{1,64}", camera, re.ASCII) or camera == "system":
-        return b""
-    path = f"{camera}/latest.jpg"
-    if event:
-        if not re.fullmatch(
-            r"[0-9]+\.[0-9]+-[a-zA-Z0-9]+", event
-        ) or not Event.get_or_none(Event.id == event, Event.camera == camera):
-            return b""
-        path = f"events/{event}/snapshot.jpg"
+def fetch_image(path: str, timeout: int) -> bytes:
+    """Read one JPEG from the internal Frigate origin."""
     with requests.Session() as session:
         session.trust_env = False
         with session.get(
@@ -91,6 +78,24 @@ def snapshot(item: Record, timeout: int) -> bytes:
                 ):
                     return data
     return b""
+
+
+def snapshot(item: Record, timeout: int) -> bytes:
+    """Use only the internal Frigate origin and known camera or event IDs."""
+    from frigate.models import Event
+
+    camera = item["camera"]
+    event = item["event"]
+    if not re.fullmatch(r"[\w-]{1,64}", camera, re.ASCII) or camera == "system":
+        return b""
+    path = f"{camera}/latest.jpg"
+    if event:
+        if not re.fullmatch(
+            r"[0-9]+\.[0-9]+-[a-zA-Z0-9]+", event
+        ) or not Event.get_or_none(Event.id == event, Event.camera == camera):
+            return b""
+        path = f"events/{event}/snapshot.jpg"
+    return fetch_image(path, timeout)
 
 
 def post(
@@ -392,6 +397,12 @@ def brief(item: Record, config: SecurityAlertsConfig) -> str:
         "glass_shatter": ("Rotura de vidrio", "Broken glass"),
         "audio_critical": ("Sonido crítico", "Critical sound"),
         "camera_offline": ("Cámara sin conexión", "Camera offline"),
+        "camera_obscured": ("Cámara tapada, revisala", "Camera covered, check it"),
+        "camera_blurred": ("Cámara borrosa, revisala", "Camera blurred, check it"),
+        "camera_moved": (
+            "La cámara muestra otra vista, revisala",
+            "Camera shows another view, check it",
+        ),
         "test": ("Prueba", "Test"),
     }
     names_for = names.get(item["category"])

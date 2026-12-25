@@ -191,7 +191,7 @@ def security_health(person: Person) -> Record:
 
     def visible(key: str) -> bool:
         kind, _, source = key.partition("/")
-        return person.sees(source if kind == "camera_offline" else "system")
+        return person.sees(source if kind.startswith("camera_") else "system")
 
     where, args = scoped(person)
     return {
@@ -204,6 +204,11 @@ def security_health(person: Person) -> Record:
         )[0]["n"],
         "queued": svc.inbox.qsize(),
         "dropped": svc.dropped,
+        "unlearned": sorted(
+            name
+            for name, guard in svc.guards.items()
+            if not guard.references and person.sees(name)
+        ),
         "undelivered": svc.repo.unresolved("undelivered"),
         "unattended": svc.repo.unresolved("unattended"),
         "heartbeat": {
