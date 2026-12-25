@@ -133,8 +133,16 @@ resolves them. A6 is resolved on `fix/login-rate-limit`.
 | `test/commercial-ci` | Complete, pushed. Remote CI result not checked. |
 | `fix/login-rate-limit` | Complete, pushed at `99c706346`. 388 tests, mypy and Ruff passed. Browser tests not run on this change. |
 | `fix/security-alert-delivery` | Complete, pushed at `96547ac58`. Full recorder suite passed, 2,772 tests. Resolves F02, A5 and M10. |
-| `feature/security-incident-inbox` | F01. Committed locally at `33841c967`. Alert tests passed. Lint, types and browser tests pending. |
-| `feature/incident-evidence` | F07. In progress, uncommitted. |
+| `feature/security-incident-inbox` | Complete, pushed. Resolves F01. |
+| `feature/incident-evidence` | Complete, pushed. Resolves F07. |
+| `refactor/notification-transport` | Complete, pushed. Resolves M9. |
+| `feature/installation-heartbeat` | Complete, pushed. Resolves F03. |
+| `feature/notification-callbacks` | Complete, pushed. Resolves A3, M1 and M2. |
+| `feature/unified-notifications` | Complete, pushed at `19124cabc`. Resolves A4, M3 and M4. 377 commercial tests, mypy and Ruff passed. Orders and rewards browser tests passed in three sizes. |
+| `feature/security-responders` | Complete, pushed at `f80cc69b2`. Resolves F04. 86 alert, chat and console tests passed. |
+| `feature/security-incident-channels` | Complete, pushed at `ec13ca60b`. Resolves F06. Alert, web push and configuration tests passed. No real provider or device used. |
+| `feature/security-rule-editor` | Complete, pushed at `5abd6d08d`. Resolves F05. Settings, navigation and command menu browser tests passed. |
+| `feature/commercial-navigation` | In progress, uncommitted. Covers M5 to M8, F09, F14 and the native confirmations. |
 | `docs/product-audit` | This record, local only. |
 
 The owner approved the updated plan in full on December 25, 2026, with an
@@ -142,7 +150,6 @@ owner-operated receiver outside the store as the default for F03.
 
 ## Still to investigate
 
-- Correlation between native reviews and incidents, required before F06.
 - iPhone behavior of the customer portal, on a physical device.
 - Which POS and export formats candidate stores use.
 - Remote CI result for the pushed branches.
@@ -151,6 +158,10 @@ owner-operated receiver outside the store as the default for F03.
 
 ## Next tasks
 
-1. Verify and push the inbox, then finish and push incident evidence.
-2. Follow the approved order in [propuestas.md](propuestas.md#plan-actualizado).
-   Update the progress table after each branch.
+1. Finish the commercial navigation branch: browser tests, documents, push.
+2. Continue with stages 14 to 17 of [propuestas.md](propuestas.md#plan-actualizado),
+   each on a new branch from the previous one.
+3. Run the full recorder suite and both full browser suites. Neither has run
+   since stage 3.
+4. Deliver the final report. State that customers get no Telegram notices, and
+   that no real provider, iPhone, sensor or POS was tested.
